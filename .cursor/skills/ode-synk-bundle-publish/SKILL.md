@@ -16,8 +16,8 @@ description: >-
 
 ## What to do
 
-1. Use **[Synkronus CLI](https://opendataensemble.org/docs/reference/synkronus-cli)** as the primary command reference.
-2. Ensure the ZIP matches **[App bundle format](https://opendataensemble.org/docs/reference/app-bundle-format)** before upload.
+1. Use **[Synkronus CLI](https://docs.opendataensemble.org/docs/reference/synkronus-cli)** as the primary command reference.
+2. Ensure the ZIP matches **[App bundle format](https://docs.opendataensemble.org/docs/reference/app-bundle-format)** before upload.
 3. Store **API URLs and tokens** in CI secrets; never embed production credentials in source.
 4. For bundle structure reminders, see **[CONTEXT_BUNDLE_AND_CI.md](https://github.com/OpenDataEnsemble/custom_app/blob/main/CONTEXT_BUNDLE_AND_CI.md)** in **custom_app** (summary only).
 
@@ -48,5 +48,5 @@ Alternative: `ghcr.io/opendataensemble/synkronus-cli:vX.Y.Z` for Docker-based lo
 
 ## Related
 
-- [App bundles (using)](https://opendataensemble.org/docs/using/app-bundles)
-- [Deployment](https://opendataensemble.org/docs/guides/deployment)
+- [App bundles (using)](https://docs.opendataensemble.org/docs/using/app-bundles)
+- [Deployment](https://docs.opendataensemble.org/docs/guides/deployment)

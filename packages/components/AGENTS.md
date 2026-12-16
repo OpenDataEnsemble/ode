@@ -4,7 +4,7 @@
 
 **See also:** [../../AGENTS.md](../../AGENTS.md). **Tokens:** [../tokens/AGENTS.md](../tokens/AGENTS.md).
 
-**User-facing docs:** [Components](https://opendataensemble.org/docs/reference/components) on [opendataensemble.org](https://opendataensemble.org/).
+**User-facing docs:** [Components](https://docs.opendataensemble.org/docs/reference/components) on [opendataensemble.org](https://opendataensemble.org/).
 
 ---
 

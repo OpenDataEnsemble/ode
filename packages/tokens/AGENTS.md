@@ -4,7 +4,7 @@
 
 **See also:** [../../AGENTS.md](../../AGENTS.md). **Consumers:** [formulus-formplayer](../../formulus-formplayer/AGENTS.md), [components](../components/README.md).
 
-**User-facing docs:** [Components](https://opendataensemble.org/docs/reference/components) (tokens usage appears in the broader UI system).
+**User-facing docs:** [Components](https://docs.opendataensemble.org/docs/reference/components) (tokens usage appears in the broader UI system).
 
 ---
 

@@ -7,7 +7,7 @@ const config: Config = {
   tagline: 'A symphony of data instruments to support your data collection and analysis.',
   favicon: 'img/favicon.ico',
 
-  url: 'https://opendataensemble.org',
+  url: 'https://docs.opendataensemble.org',
   baseUrl: '/',
 
   organizationName: 'OpenDataEnsemble',
@@ -67,6 +67,11 @@ const config: Config = {
       },
       hideOnScroll: false,
       items: [
+        {
+          href: 'https://opendataensemble.org',
+          label: 'Website',
+          position: 'right',
+        },
         {
           type: 'docSidebar',
           sidebarId: 'docs',
@@ -192,6 +197,10 @@ const config: Config = {
         {
           title: 'Community',
           items: [
+            {
+              label: 'Website',
+              href: 'https://opendataensemble.org',
+            },
             {
               label: 'Forum',
               href: 'https://forum.opendataensemble.org',

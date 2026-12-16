@@ -202,7 +202,7 @@ The File Selection question type allows users to pick files from device storage 
 }
 ```
 
-**UI Schema:** JSON Forms — use a **Control** whose `scope` points at the property (see [ODE form specifications](https://opendataensemble.org/docs/reference/form-specifications)).
+**UI Schema:** JSON Forms — use a **Control** whose `scope` points at the property (see [ODE form specifications](https://docs.opendataensemble.org/docs/reference/form-specifications)).
 
 **Features:**
 
