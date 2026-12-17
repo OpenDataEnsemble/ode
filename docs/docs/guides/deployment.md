@@ -2,9 +2,9 @@
 sidebar_position: 3
 ---
 
-# Deployment
+# Deploy Synkronus to production
 
-Complete guide to deploying ODE in production environments using containers (Docker or Podman).
+How to deploy the Synkronus server in production with containers (Docker or Podman). To back up or upgrade a running server, see [Back up and restore](/docs/guides/back-up-and-restore) and [Upgrade Synkronus](/docs/guides/upgrade-synkronus).
 
 > **IT overview?** See [Server Architecture for IT](./server-architecture-for-it) for a one-page infrastructure summary.  
 > **Quick start?** For a fast setup with automated TLS, see the [Synkronus Quickstart](../getting-started/synkronus-quickstart.md) (Podman/Docker + Caddy + PostgreSQL 17).
@@ -29,7 +29,7 @@ For production deployment, we recommend:
 
 Optional: **Cloudflared tunnel** or similar if you prefer zero-trust ingress without opening inbound ports (not required when using a standard reverse proxy).
 
-## Quick Start
+## Deploy with Docker Compose
 
 ### Server Preparation
 
@@ -384,36 +384,6 @@ docker compose up -d
 
 # Remove old images
 docker image prune -f
-```
-
-## Backup and Restore
-
-### Database Backup
-
-```bash
-# Create backup
-docker compose exec postgres pg_dump -U synkronus_user synkronus > backup-$(date +%Y%m%d).sql
-
-# Automated daily backups (add to crontab)
-0 2 * * * cd ~/synkronus && docker compose exec -T postgres pg_dump -U synkronus_user synkronus > /backups/synkronus-$(date +\%Y\%m\%d).sql
-```
-
-### Database Restore
-
-```bash
-# Restore from backup
-docker compose exec -T postgres psql -U synkronus_user synkronus < backup-20250114.sql
-```
-
-### Full System Backup
-
-```bash
-# Backup everything
-tar czf synkronus-full-backup-$(date +%Y%m%d).tar.gz \
-  docker-compose.yml \
-  nginx.conf \
-  $(docker volume inspect synkronus_postgres-data --format '{{ .Mountpoint }}') \
-  $(docker volume inspect synkronus_app-bundles --format '{{ .Mountpoint }}')
 ```
 
 ## Security Best Practices
