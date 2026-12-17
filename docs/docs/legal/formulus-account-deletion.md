@@ -67,4 +67,4 @@ Formulus does **not** currently offer a single in-app control to delete all serv
 
 - [Formulus privacy policy](./formulus-privacy-policy)
 - [Formulus terms of use](./formulus-terms)
-- [Synkronus documentation](https://opendataensemble.org/docs/reference/synkronus-server)
+- [Synkronus documentation](https://docs.opendataensemble.org/docs/reference/synkronus-server)

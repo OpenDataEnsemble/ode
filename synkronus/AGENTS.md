@@ -4,7 +4,7 @@
 
 **See also:** [../AGENTS.md](../AGENTS.md).
 
-**User-facing docs:** [Synkronus server](https://opendataensemble.org/docs/reference/synkronus-server), [REST API](https://opendataensemble.org/docs/reference/rest-api/overview), deployment guides linked from the docs site.
+**User-facing docs:** [Synkronus server](https://docs.opendataensemble.org/docs/reference/synkronus-server), [REST API](https://docs.opendataensemble.org/docs/reference/rest-api/overview), deployment guides linked from the docs site.
 
 ---
 

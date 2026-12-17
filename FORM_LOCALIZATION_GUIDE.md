@@ -4,7 +4,7 @@ How **user-defined forms** (JSON Schema + `ui.json` in custom app bundles) suppo
 
 **Audience:** platform developers editing Formplayer/Formulus, and custom app authors shipping forms in app bundles.
 
-**Published user guide:** [Form translations](https://opendataensemble.org/docs/guides/form-translations) on opendataensemble.org (kept in sync conceptually; this file is the monorepo implementation reference).
+**Published user guide:** [Form translations](https://docs.opendataensemble.org/docs/guides/form-translations) on opendataensemble.org (kept in sync conceptually; this file is the monorepo implementation reference).
 
 ---
 
@@ -233,7 +233,7 @@ Behavioral config (`maxStars`, filters, …) stays in **`schema.json`** (`config
 | UI locale preference (host) | `formulus/src/lib/locale.ts`, Settings → Language |
 | Linked child specs for sub-obs columns | `FormInitData.linkedFormSpecs` (built in Formulus / ODE Desktop) |
 
-When changing merge rules or label resolution, update **`applyFormUiTranslations.test.ts`**, affected renderers, and the [published form translations guide](https://opendataensemble.org/docs/guides/form-translations) in **`docs/docs/guides/form-translations.md`**.
+When changing merge rules or label resolution, update **`applyFormUiTranslations.test.ts`**, affected renderers, and the [published form translations guide](https://docs.opendataensemble.org/docs/guides/form-translations) in **`docs/docs/guides/form-translations.md`**.
 
 ---
 

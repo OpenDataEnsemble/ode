@@ -1,6 +1,6 @@
 # ODE Documentation Site
 
-The ODE documentation site, built with [Docusaurus](https://docusaurus.io/) and published at [opendataensemble.org](https://opendataensemble.org/).
+The ODE documentation site, built with [Docusaurus](https://docusaurus.io/) and published at [docs.opendataensemble.org](https://docs.opendataensemble.org/). The main ODE website at [opendataensemble.org](https://opendataensemble.org/) lives in its own repository, [`OpenDataEnsemble/website`](https://github.com/OpenDataEnsemble/website).
 
 This site lives in the [`OpenDataEnsemble/ode`](https://github.com/OpenDataEnsemble/ode) monorepo under `docs/`. Like the other JavaScript projects in the monorepo, it uses **pnpm**. Run the commands below from this directory.
 
@@ -47,7 +47,7 @@ pnpm run validate  # both of the above
 | Push to `dev` touching `docs/**` | Validate, build, and deploy |
 | Manual (`workflow_dispatch`) | Validate and build |
 
-The deployed branch is **`dev`**, so the site reflects the latest merged work rather than the last release. Deploys run with `actions/deploy-pages` and require no secrets.
+The custom domain is `docs.opendataensemble.org` (`static/CNAME`, and **Settings → Pages → Custom domain** in this repository). The deployed branch is **`dev`**, so the site reflects the latest merged work rather than the last release. Deploys run with `actions/deploy-pages` and require no secrets.
 
 :::note Versioning
 Docusaurus versioning is currently **disabled** (`disableVersioning: true` in `docusaurus.config.ts`, and `versions.json` is empty). There is no version dropdown: every visitor sees the current docs.
