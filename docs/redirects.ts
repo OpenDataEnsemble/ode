@@ -33,6 +33,7 @@ const redirects: Redirect[] = [
     from: "/docs/guides/configuration",
     to: "/docs/reference/configuration/server",
   },
+  { from: "/docs/downloads", to: "/downloads" },
 ];
 
 export default redirects;

@@ -69,8 +69,8 @@ const sidebars: SidebarsConfig = {
       ),
       items: [
         "collector/collector-getting-started",
-        "using/your-first-form",
         "getting-started/synkronus-quickstart",
+        "using/your-first-form",
         "development/quick-start",
         "guides/building-custom-apps-v1",
         "guides/building-custom-apps-v2",

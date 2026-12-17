@@ -561,7 +561,7 @@ If you cannot resolve an issue:
 2. Check [GitHub Issues](https://github.com/OpenDataEnsemble/ode/issues) for similar problems
 3. Search the [Community section](/community/getting-help) for solutions
 4. Review [API Reference](/docs/reference/rest-api/overview) for technical details
-5. Report issues following the [guidelines](/community/reporting-issues)
+5. Report issues following the [guidelines](/docs/community/getting-help#reporting-issues)
 
 ## Next Steps
 

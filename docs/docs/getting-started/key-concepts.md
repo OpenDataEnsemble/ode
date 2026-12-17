@@ -16,7 +16,7 @@ Forms are the primary mechanism for data collection in ODE. A form consists of:
 - **UI Schema**: Defines how the form is presented to users
 - **Question Types**: Define the input methods available (text, number, date, etc.)
 
-Forms are defined using JSON and follow the JSON Forms specification. See the [Form Design guide](/guides/forms/overview) for details.
+Forms are defined using JSON and follow the JSON Forms specification. See the [Form Design guide](/docs/guides/form-design) for details.
 
 ### Observations
 
@@ -48,7 +48,7 @@ An app bundle is a collection of resources that define a custom application. It 
 - Custom renderers for question types
 - Configuration files
 
-App bundles are uploaded to the server and downloaded by mobile devices during synchronization. See [Custom Applications](/guides/custom-apps/overview) for details.
+App bundles are uploaded to the server and downloaded by mobile devices during synchronization. See [Custom Applications](/docs/guides/building-custom-apps) for details.
 
 ### Custom Applications
 
@@ -95,8 +95,8 @@ User Input → Form → Observation (Local) → Sync → Server → Database
 
 ## Related Documentation
 
-- [Form Design Guide](/guides/forms/overview)
+- [Form Design Guide](/docs/guides/form-design)
 - [Synchronization Details](/using/synchronization)
-- [Custom Applications](/guides/custom-apps/overview)
-- [Architecture Overview](/development/architecture/overview)
+- [Custom Applications](/docs/guides/building-custom-apps)
+- [Architecture Overview](/docs/development/architecture)
 
