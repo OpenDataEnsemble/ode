@@ -131,7 +131,7 @@ Now that you have a working setup:
 
 - Learn about [form design](/guides/form-design) to create more complex forms
 - Explore [custom applications](/guides/custom-applications) for specialized workflows
-- Review the [API reference](/reference/api) for integration options
+- Review the [API reference](/docs/reference/rest-api/overview) for integration options
 - Read about [synchronization](/using/synchronization) to understand data flow
 
 ## Troubleshooting

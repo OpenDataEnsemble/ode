@@ -425,7 +425,7 @@ For problems on the device, see [Troubleshooting](/docs/using/troubleshooting) a
 
 For complete API documentation, see:
 
-- [Synkronus API Reference](/reference/api) - Server API endpoints
+- [Synkronus API Reference](/docs/reference/rest-api/overview) - Server API endpoints
 - [Custom Applications Guide](/guides/custom-applications) - Building custom apps
 - [Form Design Guide](/guides/form-design) - Creating forms
 

@@ -184,5 +184,5 @@ Administrators can:
 - [Architecture](/docs/development/architecture) - System overview
 - [Formulus Features](/docs/using/formulus-features) - Mobile app capabilities
 - [API: Sync Endpoints](/docs/reference/rest-api/sync) - Technical API reference
-- Explore [API endpoints](/reference/api/endpoints) for sync operations
+- Explore [API endpoints](/docs/reference/rest-api/overview) for sync operations
 

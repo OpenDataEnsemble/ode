@@ -500,12 +500,12 @@ If you cannot resolve an issue:
 1. Review relevant documentation sections
 2. Check [GitHub Issues](https://github.com/OpenDataEnsemble/ode/issues) for similar problems
 3. Search the [Community section](/community/getting-help) for solutions
-4. Review [API Reference](/reference/api/overview) for technical details
+4. Review [API Reference](/docs/reference/rest-api/overview) for technical details
 5. Report issues following the [guidelines](/community/reporting-issues)
 
 ## Next Steps
 
 - Review [Synchronization](/using/synchronization) for sync-related issues
 - Check [Installation guides](/docs/getting-started/installation) for setup problems
-- Explore [API Reference](/reference/api/overview) for integration issues
+- Explore [API Reference](/docs/reference/rest-api/overview) for integration issues
 

@@ -562,4 +562,4 @@ Before going live:
 
 - [Installation Guide](/docs/getting-started/installation)
 - [Configuration Guide](/guides/configuration)
-- [API Reference](/reference/api)
+- [API Reference](/docs/reference/rest-api/overview)

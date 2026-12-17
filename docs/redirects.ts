@@ -28,6 +28,7 @@ const redirects: Redirect[] = [
     from: "/docs/guides/dynamic-choice-lists",
     to: "/docs/guides/choice-lists",
   },
+  { from: "/docs/reference/api", to: "/docs/reference/rest-api/overview" },
 ];
 
 export default redirects;

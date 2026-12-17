@@ -197,7 +197,6 @@ const sidebars: SidebarsConfig = {
           type: "category",
           label: "API",
           items: [
-            "reference/api",
             "reference/rest-api/overview",
             "reference/rest-api/authentication",
             "reference/rest-api/sync",

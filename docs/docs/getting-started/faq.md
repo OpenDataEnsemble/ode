@@ -110,7 +110,7 @@ ODE uses React Native for mobile apps, React for web components, and Go for the 
 If you cannot find an answer to your question:
 
 - Check the [Troubleshooting guide](/using/troubleshooting)
-- Review the [API Reference](/reference/api/overview)
+- Review the [API Reference](/docs/reference/rest-api/overview)
 - Search [GitHub Issues](https://github.com/OpenDataEnsemble/ode/issues)
 - Ask questions in the [Community section](/community/getting-help)
 

@@ -357,4 +357,4 @@ curl http://localhost:8080/health
 
 - [Installation Guide](/docs/getting-started/installation)
 - [Deployment Guide](/guides/deployment)
-- [API Reference](/reference/api)
+- [API Reference](/docs/reference/rest-api/overview)

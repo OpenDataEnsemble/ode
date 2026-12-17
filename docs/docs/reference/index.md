@@ -16,7 +16,7 @@ Complete technical reference for all ODE components, APIs, and specifications.
       </div>
       <div className="card__body">
         <p>Complete REST API reference for the Synkronus server.</p>
-        <a className="button button--primary button--sm button--block" href="/docs/reference/api">View API →</a>
+        <a className="button button--primary button--sm button--block" href="/docs/reference/rest-api/overview">View API →</a>
       </div>
     </div>
   </div>

@@ -72,6 +72,10 @@ Some validation errors use the RFC 7807 problem format (`type`, `title`, `status
 | 409 | The repository epoch doesn't match the server; the client must pull and realign |
 | 500 | Server error; check the server logs |
 
+## Interactive spec
+
+Each server also serves its own copy of the specification at `/openapi/synkronus.yaml`, with Swagger UI at `/openapi/swagger`.
+
 ## Versions
 
 `GET /api/versions` lists the API contract versions the server supports, and `GET /api/version` returns the server build and system information. Clients send their own version in `x-ode-version`, and the server rejects clients whose major version differs.

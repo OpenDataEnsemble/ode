@@ -512,7 +512,7 @@ Version negotiation allows clients to request specific API versions.
 
 ## Related Documentation
 
-- [API Reference](/reference/api) - Complete API documentation
+- [API Reference](/docs/reference/rest-api/overview) - Complete API documentation
 - [Deployment Guide](/guides/deployment) - Production deployment
 - [Configuration Guide](/guides/configuration) - Configuration options
 - [Synkronus CLI Reference](/reference/synkronus-cli) - CLI tool
