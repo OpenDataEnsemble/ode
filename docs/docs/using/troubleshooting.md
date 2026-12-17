@@ -462,6 +462,13 @@ If you encounter errors not covered here:
 
 ## Performance Issues
 
+### App crashes or closes
+
+1. Update Formulus to the latest version from [Downloads](/downloads).
+2. Restart the device to free memory.
+3. If it crashes while opening a form, note the form name and ask your project admin to check the app bundle version.
+4. If it keeps happening, report it on the [forum](https://forum.opendataensemble.org) or as a [GitHub issue](https://github.com/OpenDataEnsemble/ode/issues) with the app version and the steps that cause it.
+
 ### Slow App Performance
 
 **Symptoms**: App is slow, forms take time to load
