@@ -11,10 +11,24 @@ This site lives in the [`OpenDataEnsemble/ode`](https://github.com/OpenDataEnsem
 | `docs/docs/` | Documentation content (Markdown/MDX). One folder per section: `getting-started/`, `guides/`, `using/`, `reference/`, `community/`, … |
 | `docs/static/` | Assets copied verbatim to the site root (`img/`, `fonts/`, `diagrams/`), plus `CNAME` and `.nojekyll` |
 | `docusaurus.config.ts` | Site config: navbar, footer, routing, plugins |
-| `sidebars.ts` | Sidebar structure (persona-based: For Data Collectors / For Implementers / For Developers) |
+| `sidebars.ts` | Sidebar structure, following the [Divio documentation system](https://docs.divio.com/documentation-system/): Tutorials, How-to guides, Reference and Explanation, plus Start here and Community |
+| `redirects.ts` | Old URLs of merged or removed pages, served as redirects by `@docusaurus/plugin-client-redirects` |
 | `plugins/` | Remark/rehype link fixups |
 | `scripts/validate-docs.ts` | Fast validation run by `pnpm run test` |
 | `src/` | Custom React components, theme overrides, and the `/downloads` page |
+
+## Where a new page goes
+
+Pick the section by what the reader is doing:
+
+| Reader wants to | Section | Write it as |
+|---|---|---|
+| Learn by doing, as a beginner | Tutorials | One path with a guaranteed result. No options or theory. |
+| Reach a specific goal | How-to guides | Numbered steps for someone who already knows what they want. |
+| Look up exact facts | Reference | Complete and accurate, structured like the code. No steps. |
+| Understand why | Explanation | Background and design choices. No steps. |
+
+If you remove or merge a page, add its old URL to `redirects.ts`.
 
 ## Local development
 
