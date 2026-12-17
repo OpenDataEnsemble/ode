@@ -135,7 +135,6 @@ const sidebars: SidebarsConfig = {
           label: "Run a server",
           items: [
             "guides/deployment",
-            "guides/configuration",
             "guides/monitor-and-troubleshoot-server",
             "guides/back-up-and-restore",
             "guides/upgrade-synkronus",

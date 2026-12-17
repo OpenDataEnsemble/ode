@@ -91,7 +91,7 @@ Configure using environment variables:
 - `PORT`: HTTP server port (default: 8080)
 - `LOG_LEVEL`: Logging level (default: info)
 
-See the [Configuration guide](/guides/configuration) for complete configuration options.
+See the [Configuration guide](/docs/reference/configuration/server) for complete configuration options.
 
 ### API
 

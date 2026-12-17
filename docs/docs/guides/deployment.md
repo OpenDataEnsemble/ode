@@ -561,5 +561,5 @@ Before going live:
 ## Related Documentation
 
 - [Installation Guide](/docs/getting-started/installation)
-- [Configuration Guide](/guides/configuration)
+- [Configuration Guide](/docs/reference/configuration/server)
 - [API Reference](/docs/reference/rest-api/overview)

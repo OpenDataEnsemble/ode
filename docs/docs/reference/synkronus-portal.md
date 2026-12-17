@@ -304,6 +304,6 @@ The portal uses ODE design tokens:
 
 - [Synkronus Server Reference](/reference/synkronus-server) - Backend API
 - [Deployment Guide](/guides/deployment) - Production deployment
-- [Configuration Guide](/guides/configuration) - Configuration options
+- [Configuration Guide](/docs/reference/configuration/server) - Configuration options
 - [API Reference](/docs/reference/rest-api/overview) - Complete API documentation
 

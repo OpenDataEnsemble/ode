@@ -29,6 +29,10 @@ const redirects: Redirect[] = [
     to: "/docs/guides/choice-lists",
   },
   { from: "/docs/reference/api", to: "/docs/reference/rest-api/overview" },
+  {
+    from: "/docs/guides/configuration",
+    to: "/docs/reference/configuration/server",
+  },
 ];
 
 export default redirects;
