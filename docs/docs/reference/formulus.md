@@ -76,7 +76,7 @@ Two-phase synchronization protocol:
 1. **Observation Sync**: JSON metadata synchronization
 2. **Attachment Sync**: Binary file synchronization
 
-Pull and push unit sizes are **adaptive** (no enumerator preset). Fresh devices start at **32** observations per pull page and **4** per push batch, grow toward 500 / 100 on a fast link, and can shrink to **1** on very poor radio. Attachment downloads are serial. See [How Formulus sizes each request](/docs/using/synchronization#how-formulus-sizes-each-request).
+Pull and push unit sizes are **adaptive** (no enumerator preset). Fresh devices start at **32** observations per pull page and **4** per push batch, grow toward 500 / 100 on a fast link, and can shrink to **1** on very poor radio. Attachment downloads are serial. See [How Formulus sizes each request](/docs/explanation/how-sync-works#how-formulus-sizes-each-request).
 
 ### Form Rendering
 

@@ -45,7 +45,7 @@ Go `ReadTimeout` / `WriteTimeout` are **unset**. Those clocks start when the req
 | Keep-alive idle | 60s | Between requests |
 | Reverse proxy send/read | 600s | Reference `nginx.conf` in the Synkronus tree |
 
-Do not wrap `/sync`, attachments, or bundle download in a short handler timeout. Pull `limit` default is 50, maximum 500 (OpenAPI). Formulus requests smaller pages first — see [Synchronization — How Formulus sizes each request](/docs/using/synchronization#how-formulus-sizes-each-request).
+Do not wrap `/sync`, attachments, or bundle download in a short handler timeout. Pull `limit` default is 50, maximum 500 (OpenAPI). Formulus requests smaller pages first — see [Synchronization — How Formulus sizes each request](/docs/explanation/how-sync-works#how-formulus-sizes-each-request).
 
 ### Project Structure
 
