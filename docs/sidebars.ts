@@ -122,6 +122,7 @@ const sidebars: SidebarsConfig = {
           label: "Build custom apps",
           items: [
             "guides/building-custom-apps",
+            "guides/quick-start-custom-app",
             "using/custom-applications",
             "guides/custom-applications",
             "using/app-bundles",
@@ -160,6 +161,7 @@ const sidebars: SidebarsConfig = {
           items: [
             "development/quick-start",
             "development/setup",
+            "development/installation",
             "development/installing-formulus-dev",
             "development/building-testing",
             "development/contributing",
