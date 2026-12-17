@@ -99,6 +99,7 @@ const sidebars: SidebarsConfig = {
           type: "category",
           label: "Collect data",
           items: [
+            "collector/everyday-tasks",
             "using/formulus-features",
             "using/working-offline",
             "using/synchronization",

@@ -6,6 +6,66 @@ sidebar_position: 7
 
 Common issues and solutions when using ODE.
 
+
+## Quick fixes for data collectors
+
+### "I can't connect to the server"
+
+**Causes:**
+- No internet connection
+- Wrong server URL
+- Server is down
+
+**Fix:**
+1. Check you have WiFi or mobile data
+2. Ask your project manager for correct server URL
+3. Try again in 5 minutes
+4. Contact your project manager if still failing
+
+### "The app says my answer is invalid"
+
+**Causes:**
+- Value is outside expected range (e.g., age > 150)
+- Wrong format (e.g., text when number expected)
+- Required field is empty
+
+**Fix:**
+1. Check the error message
+2. Review the field requirements
+3. Enter the correct format
+4. Try again
+
+### "I lost my saved form"
+
+**Causes:**
+- App was force-closed
+- Phone ran out of battery
+- Storage space ran out
+
+**Prevent:**
+1. Submit forms as soon as complete
+2. Keep phone battery charged (> 50%)
+3. Delete old submissions to free space
+4. Sync regularly
+
+:::warning Data Recovery
+Once submitted and synced, your data is safe on the server. Contact your project manager if data was lost before syncing.
+:::
+
+### "Sync keeps failing"
+
+**Causes:**
+- Poor internet connection
+- Server temporarily unavailable
+- Authentication expired
+
+**Fix:**
+1. Check internet connection (try browsing web)
+2. Wait a few minutes
+3. Log out and log back in
+4. Restart the app
+5. Contact your project manager if still failing
+
 ## Connection Issues
 
 ### App Cannot Connect to Server
