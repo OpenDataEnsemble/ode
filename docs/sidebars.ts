@@ -136,6 +136,7 @@ const sidebars: SidebarsConfig = {
           items: [
             "guides/deployment",
             "guides/configuration",
+            "guides/monitor-and-troubleshoot-server",
             "using/data-management",
           ],
         },

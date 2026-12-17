@@ -482,52 +482,7 @@ Resolution strategy:
 
 ## Deployment
 
-### Docker Deployment
-
-See [Deployment Guide](/guides/deployment) for complete deployment instructions.
-
-### Quick Start
-
-```bash
-docker compose up -d
-```
-
-### Production Setup
-
-1. Configure environment variables
-2. Set up PostgreSQL database
-3. Configure reverse proxy (Nginx)
-4. Set up SSL/TLS certificates
-5. Configure monitoring and logging
-
-## Monitoring
-
-### Health Check
-
-```bash
-curl http://localhost:8080/health
-```
-
-Returns `OK` if server is healthy.
-
-### Logging
-
-Structured logging with levels:
-
-- **Debug**: Detailed debugging information
-- **Info**: General informational messages
-- **Warn**: Warning messages
-- **Error**: Error messages
-
-### Metrics
-
-Key metrics to monitor:
-
-- Request rate
-- Response times
-- Error rates
-- Database connection pool
-- Active sync operations
+To deploy Synkronus with Docker, see the [Deployment guide](/docs/guides/deployment). To check its health and fix problems, see [Monitor and troubleshoot the server](/docs/guides/monitor-and-troubleshoot-server).
 
 ## Performance
 
@@ -544,26 +499,6 @@ Key metrics to monitor:
 - **Load Balancing**: Distribute requests across instances
 - **Database Replication**: Read replicas for database
 - **CDN**: Serve static files via CDN
-
-## Troubleshooting
-
-### Common Issues
-
-**Database Connection Errors:**
-- Verify PostgreSQL is running
-- Check connection string format
-- Verify database exists
-- Check user permissions
-
-**Authentication Failures:**
-- Verify JWT_SECRET is set
-- Check token expiration
-- Verify user credentials
-
-**Sync Failures:**
-- Check database connectivity
-- Verify client version tracking
-- Review server logs
 
 ## API Versioning
 

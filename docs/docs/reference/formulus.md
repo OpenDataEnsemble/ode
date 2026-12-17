@@ -419,28 +419,7 @@ pnpm run generate
 
 ## Troubleshooting
 
-### Common Issues
-
-#### Sync Failures
-
-- Check network connectivity
-- Verify server URL and credentials
-- Review sync logs for errors
-- Check server status
-
-#### App Crashes
-
-- Review crash logs
-- Check memory usage
-- Verify database integrity
-- Update to latest version
-
-#### Performance Issues
-
-- Clear app cache
-- Check database size
-- Review attachment storage
-- Optimize app bundle size
+For problems on the device, see [Troubleshooting](/docs/using/troubleshooting) and [Sync your data](/docs/using/synchronization#troubleshooting-sync-issues).
 
 ## API Reference
 

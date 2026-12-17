@@ -169,27 +169,7 @@ pnpm run build
 
 ## Deployment
 
-### Docker Deployment
-
-The portal can be deployed with Docker:
-
-```bash
-docker compose up -d
-```
-
-**Docker Compose Services:**
-- `synkronus-portal`: Frontend portal
-- `synkronus`: Backend API
-- `postgres`: Database
-
-### Standalone Deployment
-
-Build and serve with any static file server:
-
-```bash
-pnpm run build
-# Serve dist/ directory
-```
+The Portal ships inside the Synkronus container and is deployed with it. See the [Deployment guide](/docs/guides/deployment). For Portal problems, see [Monitor and troubleshoot the server](/docs/guides/monitor-and-troubleshoot-server#portal-problems).
 
 ## Development
 
@@ -319,25 +299,6 @@ The portal uses ODE design tokens:
 2. **Memoization**: Memoize expensive computations
 3. **Optimistic Updates**: Update UI before server response
 4. **Debouncing**: Debounce search and filter inputs
-
-## Troubleshooting
-
-### Common Issues
-
-**Portal Won't Load:**
-- Check backend is running
-- Verify API URL configuration
-- Check browser console for errors
-
-**Authentication Fails:**
-- Verify credentials
-- Check JWT_SECRET on server
-- Clear localStorage and retry
-
-**API Calls Fail:**
-- Check network connectivity
-- Verify CORS configuration
-- Check server logs
 
 ## Related Documentation
 
