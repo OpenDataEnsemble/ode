@@ -580,4 +580,4 @@ You do **not** need indexes for small pilots; add them when dropdowns feel slow.
 | Data fetch | `getDynamicChoiceList` → structured filter → `getObservationsByQuery` |
 | Fast filters | `observationIndexes` in `app.config.json` |
 
-Legacy URL: [Dynamic choice lists](./dynamic-choice-lists) redirects to this page.
+The old *Dynamic choice lists* URL redirects to this page.

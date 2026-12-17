@@ -111,7 +111,6 @@ const sidebars: SidebarsConfig = {
           items: [
             "guides/form-design",
             "guides/choice-lists",
-            "guides/dynamic-choice-lists",
             "guides/form-translations",
             "guides/custom-question-types",
             "guides/custom-extensions",
@@ -251,6 +250,7 @@ const sidebars: SidebarsConfig = {
       items: [
         "community/getting-help",
         "community/examples",
+        "community/contribute/about",
         "community/contribute/first-time",
         "community/contribute/code-of-conduct",
         {
