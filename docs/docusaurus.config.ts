@@ -1,6 +1,7 @@
 import {themes as prismThemes} from 'prism-react-renderer';
 import type {Config} from '@docusaurus/types';
 import type * as Preset from '@docusaurus/preset-classic';
+import redirects from './redirects';
 
 const config: Config = {
   title: 'ODE - Open Data Ensemble',
@@ -27,6 +28,8 @@ const config: Config = {
   },
 
   themes: ['@docusaurus/theme-mermaid'],
+
+  plugins: [['@docusaurus/plugin-client-redirects', {redirects}]],
 
   i18n: {
     defaultLocale: 'en',
