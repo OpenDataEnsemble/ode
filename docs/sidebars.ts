@@ -71,9 +71,9 @@ const sidebars: SidebarsConfig = {
         "collector/collector-getting-started",
         "using/your-first-form",
         "getting-started/synkronus-quickstart",
+        "development/quick-start",
         "guides/building-custom-apps-v1",
         "guides/building-custom-apps-v2",
-        "developer/developer-getting-started",
       ],
     },
 
@@ -160,7 +160,7 @@ const sidebars: SidebarsConfig = {
           type: "category",
           label: "Develop ODE",
           items: [
-            "development/quick-start",
+            "developer/developer-getting-started",
             "development/setup",
             "development/installation",
             "development/installing-formulus-dev",
