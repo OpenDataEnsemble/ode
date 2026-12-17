@@ -239,6 +239,7 @@ const sidebars: SidebarsConfig = {
         "getting-started/key-concepts",
         "getting-started/architecture-overview",
         "explanation/how-sync-works",
+        "explanation/how-forms-work",
         "development/observation-journey",
         "implementer/implementer-overview",
         "guides/server-architecture-for-it",

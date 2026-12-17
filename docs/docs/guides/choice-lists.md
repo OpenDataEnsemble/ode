@@ -80,7 +80,7 @@ By default, a plain `oneOf` / `$ref` field renders as a **native HTML `<select>`
 | Radio list | `"display": "radio"` |
 | Localized placeholder | `"placeholder": "Select…"` |
 
-For multi-select array fields, use `"display": "checkboxes"` or `"display": "buttons"`. See [Form design → Control options](./form-design#control-options).
+For multi-select array fields, use `"display": "checkboxes"` or `"display": "buttons"`. See [Form specifications → Control options](/docs/reference/form-specifications#control-options).
 
 ---
 
