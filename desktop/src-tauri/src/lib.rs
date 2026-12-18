@@ -1092,7 +1092,14 @@ fn quiesce_sqlite_unlocked(ctx: &AppCtxHandle) -> Result<(), CustodianError> {
     }
     let conn = sandbox::open_database(&db_path)?;
     init_db(&conn)?;
-    conn.execute_batch("PRAGMA wal_checkpoint(FULL);")?;
+    // SQLite reports a busy checkpoint in the first column even when the
+    // query itself succeeds. Never omit a WAL that still holds pending writes.
+    let busy: i32 = conn.query_row("PRAGMA wal_checkpoint(FULL)", [], |row| row.get(0))?;
+    if busy != 0 {
+        return Err(CustodianError::Message(
+            "The workspace is busy. Finish active edits and retry.".into(),
+        ));
+    }
     Ok(())
 }
 
@@ -1310,32 +1317,72 @@ fn validate_move_destination(src: &Path, dest: &Path) -> Result<(), CustodianErr
 
 fn backup_workspace_zip(ctx: &AppCtxHandle, zip_path: &Path) -> Result<(), CustodianError> {
     let ws = get_workspace_path(ctx)?;
-    let file = fs::File::create(zip_path)?;
-    let mut zip = ZipWriter::new(BufWriter::new(file));
-    let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
-
-    for entry in WalkDir::new(&ws).into_iter().filter_map(|e| e.ok()) {
-        let path = entry.path();
-        if path.is_dir() {
-            continue;
-        }
-        let rel = path
-            .strip_prefix(&ws)
-            .map_err(|e| CustodianError::Message(e.to_string()))?;
-        let name = rel.to_string_lossy();
-        if name.ends_with(".sqlite3-wal") || name.ends_with(".sqlite3-shm") {
-            continue;
-        }
-        zip.start_file(name.as_ref(), options)
-            .map_err(|e| CustodianError::Message(e.to_string()))?;
-        let mut f = fs::File::open(path)?;
-        std::io::copy(&mut f, &mut zip).map_err(|e| CustodianError::Message(e.to_string()))?;
-    }
-    zip.finish()
-        .map_err(|e| CustodianError::Message(e.to_string()))?;
-    Ok(())
+    write_workspace_backup(&ws, zip_path)
 }
 
+fn write_workspace_backup(ws: &Path, zip_path: &Path) -> Result<(), CustodianError> {
+    let ws = ws.canonicalize()?;
+    let parent = zip_path
+        .parent()
+        .ok_or_else(|| CustodianError::Message("Choose a backup folder".into()))?;
+    if parent.canonicalize()?.starts_with(&ws) {
+        return Err(CustodianError::Message(
+            "Save the backup outside the workspace.".into(),
+        ));
+    }
+    if !sqlite_path_for_workspace(&ws).is_file() {
+        return Err(CustodianError::Message(
+            "Cannot back up a workspace without its database.".into(),
+        ));
+    }
+    // Never truncate an earlier good backup if this copy fails part way through.
+    let file = fs::File::create_new(zip_path).map_err(|e| match e.kind() {
+        std::io::ErrorKind::AlreadyExists => {
+            CustodianError::Message("Backup already exists. Choose a new file name.".into())
+        }
+        _ => e.into(),
+    })?;
+    let result = write_workspace_archive(&ws, file);
+    if result.is_err() {
+        let _ = fs::remove_file(zip_path);
+    }
+    result
+}
+
+fn write_workspace_archive(ws: &Path, file: fs::File) -> Result<(), CustodianError> {
+    let mut zip = ZipWriter::new(BufWriter::new(file));
+    let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+    for entry in WalkDir::new(ws) {
+        let entry = entry.map_err(|e| CustodianError::Message(e.to_string()))?;
+        if entry.file_type().is_dir() {
+            continue;
+        }
+        let path = entry.path();
+        if !entry.file_type().is_file() {
+            return Err(CustodianError::Message(format!(
+                "Cannot back up a link or special file: {}",
+                path.display()
+            )));
+        }
+        let rel = path
+            .strip_prefix(ws)
+            .map_err(|e| CustodianError::Message(e.to_string()))?;
+        if rel == Path::new("sqlite/custodian.sqlite3-wal")
+            || rel == Path::new("sqlite/custodian.sqlite3-shm")
+        {
+            continue;
+        }
+        zip.start_file_from_path(rel, options)
+            .map_err(|e| CustodianError::Message(e.to_string()))?;
+        std::io::copy(&mut fs::File::open(path)?, &mut zip)?;
+    }
+    let mut writer = zip
+        .finish()
+        .map_err(|e| CustodianError::Message(e.to_string()))?;
+    writer.flush()?;
+    writer.get_ref().sync_all()?;
+    Ok(())
+}
 fn sanitize_version_for_filename(version: &str) -> String {
     let s: String = version
         .trim()

@@ -297,6 +297,29 @@ mod tests {
     }
 
     #[test]
+    fn backup_preserves_pending_data_and_cannot_overwrite_the_source_or_an_earlier_copy() {
+        let dir = Fixture::new();
+        let path = dir.0.join("workspace");
+        provision(&path, &dir.0).unwrap();
+        let archive = dir.0.join("backup.zip");
+        let pending = "attachments/pending/note.txt";
+        fs::write(path.join(pending), "unsent").unwrap();
+        assert!(crate::write_workspace_backup(&path, &path.join("backup.zip")).is_err());
+        crate::write_workspace_backup(&path, &archive).unwrap();
+        assert!(crate::write_workspace_backup(&path, &archive).is_err());
+        let mut zip = zip::ZipArchive::new(fs::File::open(&archive).unwrap()).unwrap();
+        assert!(zip.by_name("sqlite/custodian.sqlite3").unwrap().size() > 0);
+        assert_eq!(
+            std::io::read_to_string(zip.by_name(pending).unwrap()).unwrap(),
+            "unsent"
+        );
+        fs::remove_file(sqlite_path_for_workspace(&path)).unwrap();
+        let partial = dir.0.join("partial.zip");
+        assert!(crate::write_workspace_backup(&path, &partial).is_err());
+        assert!(!partial.exists());
+    }
+
+    #[test]
     fn only_a_missing_config_is_a_first_launch() {
         let dir = Fixture::new();
         let file = dir.0.join("config.json");
