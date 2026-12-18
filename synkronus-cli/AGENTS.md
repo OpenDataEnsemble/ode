@@ -4,7 +4,7 @@
 
 **See also:** [../AGENTS.md](../AGENTS.md).
 
-**User-facing docs:** [Synkronus CLI](https://opendataensemble.org/docs/reference/synkronus-cli) on [opendataensemble.org](https://opendataensemble.org/).
+**User-facing docs:** [Synkronus CLI](https://docs.opendataensemble.org/docs/reference/synkronus-cli) on [opendataensemble.org](https://opendataensemble.org/).
 
 ---
 

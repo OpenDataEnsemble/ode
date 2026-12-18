@@ -2,9 +2,9 @@
 sidebar_position: 3
 ---
 
-# Deployment
+# Deploy Synkronus to production
 
-Complete guide to deploying ODE in production environments using containers (Docker or Podman).
+How to deploy the Synkronus server in production with containers (Docker or Podman). To back up or upgrade a running server, see [Back up and restore](/docs/guides/back-up-and-restore) and [Upgrade Synkronus](/docs/guides/upgrade-synkronus).
 
 > **IT overview?** See [Server Architecture for IT](./server-architecture-for-it) for a one-page infrastructure summary.  
 > **Quick start?** For a fast setup with automated TLS, see the [Synkronus Quickstart](../getting-started/synkronus-quickstart.md) (Podman/Docker + Caddy + PostgreSQL 17).
@@ -29,7 +29,7 @@ For production deployment, we recommend:
 
 Optional: **Cloudflared tunnel** or similar if you prefer zero-trust ingress without opening inbound ports (not required when using a standard reverse proxy).
 
-## Quick Start
+## Deploy with Docker Compose
 
 ### Server Preparation
 
@@ -206,8 +206,7 @@ docker run -d \
   -p 8080:8080 \
   -e DB_CONNECTION="postgres://user:password@host:5432/synkronus" \
   -e JWT_SECRET="your-secret-key" \
-  -e APP_BUNDLE_PATH="/app/data/app-bundles" \
-  -v synkronus-bundles:/app/data/app-bundles \
+  -v synkronus_data:/app/data \
   ghcr.io/opendataensemble/synkronus:latest
 ```
 
@@ -290,7 +289,6 @@ Your Synkronus instance is now accessible at `https://synkronus.your-domain.com`
 |----------|---------|-------------|
 | `PORT` | `8080` | HTTP server port |
 | `LOG_LEVEL` | `info` | Logging level (`debug`, `info`, `warn`, `error`) |
-| `APP_BUNDLE_PATH` | `/app/data/app-bundles` | Path for app bundle storage |
 | `MAX_VERSIONS_KEPT` | `5` | Number of app bundle versions to retain |
 | `ADMIN_USERNAME` | `admin` | Initial admin username |
 | `ADMIN_PASSWORD` | `admin` | Initial admin password (CHANGE THIS!) |
@@ -299,32 +297,15 @@ Your Synkronus instance is now accessible at `https://synkronus.your-domain.com`
 
 ### Persistent Volumes
 
-The docker-compose setup creates persistent volumes:
+The [Compose example](https://github.com/OpenDataEnsemble/ode/blob/dev/synkronus/docker-compose.example.yml) uses `postgres-data` for PostgreSQL and `synkronus_data` for `/app/data`. The latter holds the active bundle, version history and attachments. Follow [Back up and restore](/docs/guides/back-up-and-restore) to capture both together.
 
-1. **postgres-data**: PostgreSQL database files
-2. **app-bundles**: Uploaded application bundles
+### Data Directory Permissions
 
-```bash
-# List volumes
-docker volume ls
-
-# Inspect volume
-docker volume inspect synkronus_postgres-data
-
-# Backup volume
-docker run --rm -v synkronus_postgres-data:/data -v $(pwd):/backup alpine tar czf /backup/postgres-backup.tar.gz /data
-
-# Restore volume
-docker run --rm -v synkronus_postgres-data:/data -v $(pwd):/backup alpine tar xzf /backup/postgres-backup.tar.gz -C /
-```
-
-### App Bundle Directory Permissions
-
-When bind-mounting a host directory for `app-bundles`, ensure proper permissions. The container runs as user `synkronus` with `uid=1000` and `gid=1000`:
+When bind-mounting a host directory at `/app/data`, ensure proper permissions. The container runs as user `synkronus` with `uid=1000` and `gid=1000`:
 
 ```bash
 # Fix permissions on host directory
-sudo chown -R 1000:1000 ~/server/app-bundles
+sudo chown -R 1000:1000 ~/server/data
 
 # Restart after fixing permissions
 docker compose restart synkronus
@@ -384,36 +365,6 @@ docker compose up -d
 
 # Remove old images
 docker image prune -f
-```
-
-## Backup and Restore
-
-### Database Backup
-
-```bash
-# Create backup
-docker compose exec postgres pg_dump -U synkronus_user synkronus > backup-$(date +%Y%m%d).sql
-
-# Automated daily backups (add to crontab)
-0 2 * * * cd ~/synkronus && docker compose exec -T postgres pg_dump -U synkronus_user synkronus > /backups/synkronus-$(date +\%Y\%m\%d).sql
-```
-
-### Database Restore
-
-```bash
-# Restore from backup
-docker compose exec -T postgres psql -U synkronus_user synkronus < backup-20250114.sql
-```
-
-### Full System Backup
-
-```bash
-# Backup everything
-tar czf synkronus-full-backup-$(date +%Y%m%d).tar.gz \
-  docker-compose.yml \
-  nginx.conf \
-  $(docker volume inspect synkronus_postgres-data --format '{{ .Mountpoint }}') \
-  $(docker volume inspect synkronus_app-bundles --format '{{ .Mountpoint }}')
 ```
 
 ## Security Best Practices
@@ -591,5 +542,5 @@ Before going live:
 ## Related Documentation
 
 - [Installation Guide](/docs/getting-started/installation)
-- [Configuration Guide](/guides/configuration)
-- [API Reference](/reference/api)
+- [Configuration Guide](/docs/reference/configuration/server)
+- [API Reference](/docs/reference/rest-api/overview)

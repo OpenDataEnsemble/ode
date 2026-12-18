@@ -11,15 +11,15 @@ Public pages for **Formulus** on Google Play, F-Droid, and the Open Data Ensembl
 
 | Document | URL |
 | -------- | --- |
-| [Privacy policy](./formulus-privacy-policy) | `https://opendataensemble.org/docs/legal/formulus-privacy-policy` |
-| [Account and data deletion](./formulus-account-deletion) | `https://opendataensemble.org/docs/legal/formulus-account-deletion` |
-| [Terms of use](./formulus-terms) | `https://opendataensemble.org/docs/legal/formulus-terms` |
+| [Privacy policy](./formulus-privacy-policy) | `https://docs.opendataensemble.org/docs/legal/formulus-privacy-policy` |
+| [Account and data deletion](./formulus-account-deletion) | `https://docs.opendataensemble.org/docs/legal/formulus-account-deletion` |
+| [Terms of use](./formulus-terms) | `https://docs.opendataensemble.org/docs/legal/formulus-terms` |
 
 ## Open source software
 
 | Document | URL |
 | -------- | --- |
-| [Open source license (MIT)](./open-source-license) | `https://opendataensemble.org/docs/legal/open-source-license` |
+| [Open source license (MIT)](./open-source-license) | `https://docs.opendataensemble.org/docs/legal/open-source-license` |
 
 Source code: [OpenDataEnsemble/ode on GitHub](https://github.com/OpenDataEnsemble/ode).
 

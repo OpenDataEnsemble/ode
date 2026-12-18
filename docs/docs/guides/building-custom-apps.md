@@ -1,9 +1,9 @@
 ---
 sidebar_position: 5
-title: Building Custom Apps
+title: What custom apps are
 ---
 
-# Building Custom Apps
+# What custom apps are
 
 A **custom_app** is a zipped archive containing two folders:
 

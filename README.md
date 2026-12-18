@@ -52,7 +52,7 @@ This repository houses the core components plus the public documentation site:
 A React Native project containing the Android and iOS apps. Formulus is the mobile data collection client, designed for field work and offline-first data gathering.
 
 ### **formulus-formplayer**
-A React web application responsible for rendering JSON forms and communicating with the Formulus mobile app. It provides the form interface used during data collection, including built-in controls such as **`format: sub-observation`** (embedded child rows). Author-facing documentation: [Custom extensions](https://opendataensemble.org/docs/guides/custom-extensions) on opendataensemble.org.
+A React web application responsible for rendering JSON forms and communicating with the Formulus mobile app. It provides the form interface used during data collection, including built-in controls such as **`format: sub-observation`** (embedded child rows). Author-facing documentation: [Custom extensions](https://docs.opendataensemble.org/docs/guides/custom-extensions) on opendataensemble.org.
 
 ### **synkronus**
 The server component, written in Go. It handles authentication, data synchronization and storage for the whole platform.
