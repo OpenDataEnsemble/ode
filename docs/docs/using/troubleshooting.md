@@ -45,8 +45,7 @@ Common issues and solutions when using ODE.
 **Prevent:**
 1. Submit forms as soon as complete
 2. Keep phone battery charged (> 50%)
-3. Delete old submissions to free space
-4. Sync regularly
+3. Sync regularly
 
 :::warning Data Recovery
 Once submitted and synced, your data is safe on the server. Contact your project manager if data was lost before syncing.
