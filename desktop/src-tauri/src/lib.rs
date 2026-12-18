@@ -33,7 +33,9 @@ mod import_validate;
 pub mod local_api;
 mod observation_index;
 mod observation_query;
+mod sandbox;
 mod sync_engine;
+mod workspace_access;
 
 #[derive(Debug, Error)]
 pub(crate) enum CustodianError {
@@ -546,6 +548,10 @@ fn merge_external_config_locked(
     ctx: &AppCtx,
     disk_state: &mut ConfigDiskState,
 ) -> Result<bool, CustodianError> {
+    if workspace_access::enabled() {
+        // The sandbox has no CLI writer. Never merge externally supplied paths.
+        return Ok(false);
+    }
     let mtime = config_file_mtime(&ctx.config_path);
     if mtime.is_none() || mtime == disk_state.mtime {
         return Ok(false);
@@ -1055,10 +1061,7 @@ fn open_db(ctx: &AppCtxHandle) -> Result<ScopedDb<'_>, CustodianError> {
         .lock()
         .map_err(|_| CustodianError::Message("failed to lock workspace sqlite".to_string()))?;
     let db_path = resolve_db_path(ctx)?;
-    if let Some(parent) = db_path.parent() {
-        fs::create_dir_all(parent)?;
-    }
-    let conn = Connection::open(&db_path)?;
+    let conn = sandbox::open_database(&db_path)?;
     init_db(&conn)?;
     Ok(ScopedDb {
         _guard: guard,
@@ -1075,10 +1078,7 @@ fn open_db(ctx: &AppCtxHandle) -> Result<ScopedDb<'_>, CustodianError> {
 /// timeout so rebuild waits on them instead of starving the UI.
 fn open_db_for_background_index_rebuild(ctx: &AppCtxHandle) -> Result<Connection, CustodianError> {
     let db_path = resolve_db_path(ctx)?;
-    if let Some(parent) = db_path.parent() {
-        fs::create_dir_all(parent)?;
-    }
-    let conn = Connection::open(&db_path)?;
+    let conn = sandbox::open_database(&db_path)?;
     conn.busy_timeout(std::time::Duration::from_secs(120))?;
     init_db(&conn)?;
     Ok(conn)
@@ -1090,9 +1090,16 @@ fn quiesce_sqlite_unlocked(ctx: &AppCtxHandle) -> Result<(), CustodianError> {
     if !db_path.exists() {
         return Ok(());
     }
-    let conn = Connection::open(&db_path)?;
+    let conn = sandbox::open_database(&db_path)?;
     init_db(&conn)?;
-    conn.execute_batch("PRAGMA wal_checkpoint(FULL);")?;
+    // SQLite reports a busy checkpoint in the first column even when the
+    // query itself succeeds. Never omit a WAL that still holds pending writes.
+    let busy: i32 = conn.query_row("PRAGMA wal_checkpoint(FULL)", [], |row| row.get(0))?;
+    if busy != 0 {
+        return Err(CustodianError::Message(
+            "The workspace is busy. Finish active edits and retry.".into(),
+        ));
+    }
     Ok(())
 }
 
@@ -1310,32 +1317,72 @@ fn validate_move_destination(src: &Path, dest: &Path) -> Result<(), CustodianErr
 
 fn backup_workspace_zip(ctx: &AppCtxHandle, zip_path: &Path) -> Result<(), CustodianError> {
     let ws = get_workspace_path(ctx)?;
-    let file = fs::File::create(zip_path)?;
-    let mut zip = ZipWriter::new(BufWriter::new(file));
-    let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
-
-    for entry in WalkDir::new(&ws).into_iter().filter_map(|e| e.ok()) {
-        let path = entry.path();
-        if path.is_dir() {
-            continue;
-        }
-        let rel = path
-            .strip_prefix(&ws)
-            .map_err(|e| CustodianError::Message(e.to_string()))?;
-        let name = rel.to_string_lossy();
-        if name.ends_with(".sqlite3-wal") || name.ends_with(".sqlite3-shm") {
-            continue;
-        }
-        zip.start_file(name.as_ref(), options)
-            .map_err(|e| CustodianError::Message(e.to_string()))?;
-        let mut f = fs::File::open(path)?;
-        std::io::copy(&mut f, &mut zip).map_err(|e| CustodianError::Message(e.to_string()))?;
-    }
-    zip.finish()
-        .map_err(|e| CustodianError::Message(e.to_string()))?;
-    Ok(())
+    write_workspace_backup(&ws, zip_path)
 }
 
+fn write_workspace_backup(ws: &Path, zip_path: &Path) -> Result<(), CustodianError> {
+    let ws = ws.canonicalize()?;
+    let parent = zip_path
+        .parent()
+        .ok_or_else(|| CustodianError::Message("Choose a backup folder".into()))?;
+    if parent.canonicalize()?.starts_with(&ws) {
+        return Err(CustodianError::Message(
+            "Save the backup outside the workspace.".into(),
+        ));
+    }
+    if !sqlite_path_for_workspace(&ws).is_file() {
+        return Err(CustodianError::Message(
+            "Cannot back up a workspace without its database.".into(),
+        ));
+    }
+    // Never truncate an earlier good backup if this copy fails part way through.
+    let file = fs::File::create_new(zip_path).map_err(|e| match e.kind() {
+        std::io::ErrorKind::AlreadyExists => {
+            CustodianError::Message("Backup already exists. Choose a new file name.".into())
+        }
+        _ => e.into(),
+    })?;
+    let result = write_workspace_archive(&ws, file);
+    if result.is_err() {
+        let _ = fs::remove_file(zip_path);
+    }
+    result
+}
+
+fn write_workspace_archive(ws: &Path, file: fs::File) -> Result<(), CustodianError> {
+    let mut zip = ZipWriter::new(BufWriter::new(file));
+    let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+    for entry in WalkDir::new(ws) {
+        let entry = entry.map_err(|e| CustodianError::Message(e.to_string()))?;
+        if entry.file_type().is_dir() {
+            continue;
+        }
+        let path = entry.path();
+        if !entry.file_type().is_file() {
+            return Err(CustodianError::Message(format!(
+                "Cannot back up a link or special file: {}",
+                path.display()
+            )));
+        }
+        let rel = path
+            .strip_prefix(ws)
+            .map_err(|e| CustodianError::Message(e.to_string()))?;
+        if rel == Path::new("sqlite/custodian.sqlite3-wal")
+            || rel == Path::new("sqlite/custodian.sqlite3-shm")
+        {
+            continue;
+        }
+        zip.start_file_from_path(rel, options)
+            .map_err(|e| CustodianError::Message(e.to_string()))?;
+        std::io::copy(&mut fs::File::open(path)?, &mut zip)?;
+    }
+    let mut writer = zip
+        .finish()
+        .map_err(|e| CustodianError::Message(e.to_string()))?;
+    writer.flush()?;
+    writer.get_ref().sync_all()?;
+    Ok(())
+}
 fn sanitize_version_for_filename(version: &str) -> String {
     let s: String = version
         .trim()
@@ -2190,7 +2237,7 @@ fn persist_config(ctx: &AppCtxHandle) -> Result<(), CustodianError> {
     if let Some(parent) = ctx.config_path.parent() {
         fs::create_dir_all(parent)?;
     }
-    fs::write(&ctx.config_path, serde_json::to_string_pretty(&cfg)?)?;
+    sandbox::save_config(&ctx.config_path, &cfg, &disk_state.baseline, &ctx.data_dir)?;
     disk_state.mtime = config_file_mtime(&ctx.config_path);
     disk_state.baseline = cfg;
     Ok(())
@@ -2445,10 +2492,12 @@ fn get_settings(ctx: tauri::State<'_, AppCtxHandle>) -> Result<SettingsResponse,
 }
 
 #[tauri::command]
-fn set_active_profile(
+async fn set_active_profile(
+    app: tauri::AppHandle,
     profile_id: String,
     ctx: tauri::State<'_, AppCtxHandle>,
 ) -> Result<(), String> {
+    sandbox::check_switch(&ctx, &profile_id, &app)?;
     {
         let mut cfg = ctx
             .config
@@ -2476,8 +2525,12 @@ fn upsert_profile(
     {
         return Err("workspacePath is required".to_string());
     }
-    apply_workspace_derived_paths(&mut profile).map_err(|e| e.to_string())?;
     let ws = PathBuf::from(profile.workspace_path.as_ref().unwrap().trim());
+    if workspace_access::enabled() {
+        sandbox::prepare_profile(&ctx, &mut profile, &ws)?;
+    } else {
+        apply_workspace_derived_paths(&mut profile).map_err(|e| e.to_string())?;
+    }
     fs::create_dir_all(&ws).map_err(|e| e.to_string())?;
     ensure_workspace_layout(&ws).map_err(|e| e.to_string())?;
     {
@@ -2499,7 +2552,23 @@ fn upsert_profile(
 }
 
 #[tauri::command]
-fn delete_profile(profile_id: String, ctx: tauri::State<'_, AppCtxHandle>) -> Result<(), String> {
+async fn delete_profile(
+    app: tauri::AppHandle,
+    profile_id: String,
+    ctx: tauri::State<'_, AppCtxHandle>,
+) -> Result<(), String> {
+    if workspace_access::enabled() {
+        let next = {
+            let cfg = ctx.config.lock().map_err(|_| "failed to lock config")?;
+            cfg.profiles
+                .iter()
+                .find(|p| cfg.active_profile_id == profile_id && p.id != profile_id)
+                .map(|p| p.id.clone())
+        };
+        if let Some(id) = next {
+            sandbox::check_switch(&ctx, &id, &app)?;
+        }
+    }
     {
         let mut cfg = ctx
             .config
@@ -2667,6 +2736,9 @@ fn get_workspace(ctx: tauri::State<'_, AppCtxHandle>) -> Result<Option<String>, 
 
 #[tauri::command]
 fn set_workspace(path: String, ctx: tauri::State<'_, AppCtxHandle>) -> Result<(), String> {
+    if workspace_access::enabled() {
+        return Err("Select the workspace from Profiles using Browse.".into());
+    }
     let path_buf = PathBuf::from(&path);
     if !path_buf.exists() {
         return Err("workspace path does not exist".to_string());
@@ -3748,6 +3820,9 @@ fn move_workspace(
 ) -> Result<String, String> {
     let dest = PathBuf::from(destination.trim());
     let src = get_workspace_path(&ctx).map_err(|e| e.to_string())?;
+    if workspace_access::enabled() {
+        return Err("Moving a live workspace is unavailable in the sandbox preview. Back up the workspace and select a copy in Profiles.".into());
+    }
     validate_move_destination(&src, &dest).map_err(|e| e.to_string())?;
 
     if dest.exists() {
@@ -5758,7 +5833,7 @@ fn reset_local_workspace_data(
     let pending_only = pending_only.unwrap_or(false);
     with_workspace_fs_exclusive(&ctx, |ctx| {
         let db_path = resolve_db_path(ctx)?;
-        let conn = Connection::open(&db_path)?;
+        let conn = sandbox::open_database(&db_path)?;
         init_db(&conn)?;
 
         // A paused or failed sync job survives a data wipe and would otherwise
@@ -5875,10 +5950,43 @@ pub(crate) async fn synk_login_token(
         .ok_or_else(|| "login response does not contain token/access_token/jwt".to_string())
 }
 
+fn initialize_desktop(
+    app: &tauri::AppHandle,
+    config_path: PathBuf,
+    data_dir: PathBuf,
+    config: AppConfigFile,
+) -> Result<(), String> {
+    let ctx = Arc::new(AppCtx {
+        config_path: config_path.clone(),
+        data_dir,
+        config_disk: Mutex::new(ConfigDiskState {
+            mtime: config_file_mtime(&config_path),
+            baseline: config.clone(),
+        }),
+        config: Mutex::new(config),
+        auth: Mutex::new(None),
+        workspace_sqlite_lock: Mutex::new(()),
+        active_sync: Mutex::new(None),
+        index_rebuild_gate: Mutex::new(IndexRebuildGate::default()),
+    });
+    ensure_active_workspace_dirs(&ctx).map_err(|err| err.to_string())?;
+    {
+        let scoped = open_db(&ctx).map_err(|err| err.to_string())?;
+        sync_engine::reconcile_interrupted_running_jobs(&scoped).map_err(|e| e.to_string())?;
+    }
+    persist_config(&ctx).map_err(|err| err.to_string())?;
+    app.manage(ctx);
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
+            if workspace_access::enabled() {
+                // Wait for prepare_desktop so the user can reconnect a missing workspace.
+                return Ok(());
+            }
             let config_dir = app.path().app_config_dir().map_err(|err| err.to_string())?;
             let data_dir = app.path().app_data_dir().map_err(|err| err.to_string())?;
             fs::create_dir_all(&config_dir).map_err(|err| err.to_string())?;
@@ -5886,33 +5994,13 @@ pub fn run() {
 
             let config_path = config_dir.join("config.json");
             let config = load_app_config(&config_path, &data_dir);
-
-            let ctx = Arc::new(AppCtx {
-                config_path: config_path.clone(),
-                data_dir: data_dir.clone(),
-                config_disk: Mutex::new(ConfigDiskState {
-                    mtime: config_file_mtime(&config_path),
-                    baseline: config.clone(),
-                }),
-                config: Mutex::new(config),
-                auth: Mutex::new(None),
-                workspace_sqlite_lock: Mutex::new(()),
-                active_sync: Mutex::new(None),
-                index_rebuild_gate: Mutex::new(IndexRebuildGate::default()),
-            });
-            persist_config(&ctx).map_err(|err| err.to_string())?;
-            ensure_active_workspace_dirs(&ctx).map_err(|err| err.to_string())?;
-            {
-                let scoped = open_db(&ctx).map_err(|err| err.to_string())?;
-                sync_engine::reconcile_interrupted_running_jobs(&scoped)
-                    .map_err(|e| e.to_string())?;
-            }
-            app.manage(ctx);
+            initialize_desktop(app.handle(), config_path, data_dir, config)?;
             Ok(())
         })
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
+            sandbox::prepare_desktop,
             get_settings,
             get_local_tools_cli_path,
             sync_external_config,

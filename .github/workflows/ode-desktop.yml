@@ -260,6 +260,11 @@ jobs:
         working-directory: desktop
         run: bash scripts/package-macos.sh
 
+      - name: Verify isolated Mac sandbox preview
+        if: runner.os == 'macOS' && github.event_name == 'pull_request'
+        working-directory: desktop
+        run: bash scripts/preview-macos-sandbox.sh
+
       - name: Collect Windows and Linux installers
         if: runner.os != 'macOS'
         working-directory: desktop
