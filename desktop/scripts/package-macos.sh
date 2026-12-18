@@ -14,3 +14,4 @@ ln -s /Applications "$stage/Applications"
 mkdir -p dist-ci
 hdiutil create -ov -format UDZO -fs HFS+ -volname "ODE Desktop" \
   -srcfolder "$stage" "$image"
+bash scripts/verify-macos-dmg.sh "$image"
