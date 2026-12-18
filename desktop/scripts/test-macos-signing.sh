@@ -47,6 +47,7 @@ case "${0##*/}" in
     elif [[ "$1" == delete-keychain ]]; then
       echo deleted >> events
     fi ;;
+  xcodebuild) echo 'Xcode 26.0' ;;
   base64) cat ;;
   shasum) shift 2; sha256sum "$@" ;;
   ditto) mkdir -p "$2" ;;
@@ -59,6 +60,11 @@ case "${0##*/}" in
     fi ;;
   xcrun)
     if [[ "$1 $2" == 'notarytool submit' ]]; then
+      if [[ "$CASE" == individual ]]; then
+        [[ " $* " != *' --issuer '* ]]
+      else
+        [[ " $* " == *' --issuer test '* ]]
+      fi
       echo submit >> events
       [[ "$CASE" != timeout ]] || exit 1
       status=Accepted
@@ -71,7 +77,7 @@ case "${0##*/}" in
   *) exit 1 ;;
 esac
 FAKE
-for tool in security base64 shasum ditto ln hdiutil codesign xcrun; do
+for tool in security xcodebuild base64 shasum ditto ln hdiutil codesign xcrun; do
   cp fake-tool "bin/$tool"
   chmod +x "bin/$tool"
 done
@@ -79,26 +85,32 @@ source scripts/macos-dmg.sh
 name=$(mac_image_name)
 export ODE_MAC_TEAM_ID=ABCDEFGHIJ ODE_MAC_CERTIFICATE_PASSWORD=test
 export ODE_MAC_KEY_ID=test ODE_MAC_ISSUER_ID=test ODE_MAC_KEY_BASE64=test
-export CASE
-for CASE in missing tampered wrong-team bad-signature timeout rejected staple gatekeeper accepted; do
+export CASE ODE_MAC_KEY_TYPE=team
+for CASE in missing tampered wrong-team bad-signature timeout rejected staple gatekeeper accepted mixed-issuer individual; do
   export ODE_MAC_CERTIFICATE_BASE64=test
   : > events
   echo initial > "dist-input/$name"
   (cd dist-input && sha256sum --text "$name" > "$name.sha256")
   if [[ "$CASE" == missing ]]; then unset ODE_MAC_CERTIFICATE_BASE64; fi
   if [[ "$CASE" == tampered ]]; then echo invalid >> "dist-input/$name"; fi
+  if [[ "$CASE" == individual || "$CASE" == mixed-issuer ]]; then export ODE_MAC_KEY_TYPE=individual; fi
+  if [[ "$CASE" == individual ]]; then unset ODE_MAC_ISSUER_ID; fi
   if bash scripts/notarize-macos.sh > result.log 2>&1; then
-    [[ "$CASE" == accepted ]] || { echo "Unexpected success for $CASE"; exit 1; }
+    [[ "$CASE" == accepted || "$CASE" == individual ]] || { echo "Unexpected success for $CASE"; exit 1; }
   else
-    [[ "$CASE" != accepted ]] || { cat result.log; exit 1; }
+    [[ "$CASE" != accepted && "$CASE" != individual ]] || { cat result.log; exit 1; }
     [[ ! -e dist-notarized ]]
   fi
   [[ -z $(ls -A tmp) ]]
   case "$CASE" in
-    missing|tampered) [[ ! -s events ]] ;;
+    missing|tampered|mixed-issuer) [[ ! -s events ]] ;;
     wrong-team|bad-signature) [[ $(cat events) == deleted ]] ;;
     *) [[ $(cat events) == "$(printf 'ode\nODE Desktop.app\n%s\ndeleted\nsubmit' "$name")" ]] ;;
   esac
+  if [[ "$CASE" == accepted ]]; then
+    (cd dist-notarized && sha256sum --check "$name.sha256")
+    mv dist-notarized team-output
+  fi
   echo "Verified $CASE"
 done
 (cd dist-notarized && sha256sum --check "$name.sha256")

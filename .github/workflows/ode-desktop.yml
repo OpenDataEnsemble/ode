@@ -290,6 +290,8 @@ jobs:
           # Exercise the signing handoff without credentials. Ad-hoc signatures
           # must pass the input checks and fail the final release checks.
           source scripts/macos-dmg.sh
+          select_individual_notary_toolchain
+          xcrun --find notarytool
           image="dist-ci/$(mac_image_name)"
           bash scripts/verify-macos-dmg.sh "$image" --extract "$RUNNER_TEMP"
           if bash scripts/verify-macos-dmg.sh "$image" --notarized ABCDEFGHIJ; then
@@ -371,6 +373,7 @@ jobs:
           ODE_MAC_CERTIFICATE_PASSWORD: ${{ secrets.ODE_MAC_CERTIFICATE_PASSWORD }}
           ODE_MAC_TEAM_ID: ${{ secrets.ODE_MAC_TEAM_ID }}
           ODE_MAC_KEY_BASE64: ${{ secrets.ODE_MAC_KEY_BASE64 }}
+          ODE_MAC_KEY_TYPE: ${{ vars.ODE_MAC_KEY_TYPE }}
           ODE_MAC_KEY_ID: ${{ secrets.ODE_MAC_KEY_ID }}
           ODE_MAC_ISSUER_ID: ${{ secrets.ODE_MAC_ISSUER_ID }}
         run: bash scripts/notarize-macos.sh

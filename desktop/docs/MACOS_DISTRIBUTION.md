@@ -39,7 +39,7 @@ See [Tauri macOS signing](https://v2.tauri.app/distribute/sign/macos/) and
 
 The App Store App ID and provisioning profile are separate from direct DMG
 distribution. This workflow uses a Developer ID Application identity, a
-temporary keychain and an App Store Connect **team** API key for notarization.
+temporary keychain and an App Store Connect API key for notarization.
 It never uploads a build to the Mac App Store or TestFlight.
 
 | Trigger | Result |
@@ -76,9 +76,16 @@ It cannot remove existing assets or stop unrelated release workflows.
 | `ODE_MAC_CERTIFICATE_BASE64` | Base64 of one password-protected Developer ID Application PKCS#12 export with its private key |
 | `ODE_MAC_CERTIFICATE_PASSWORD` | Password for that export |
 | `ODE_MAC_TEAM_ID` | Ten-character Apple Developer Team ID from the certificate |
-| `ODE_MAC_KEY_BASE64` | Base64 of the App Store Connect team's private P8 key |
+| `ODE_MAC_KEY_BASE64` | Base64 of the selected App Store Connect private P8 key |
 | `ODE_MAC_KEY_ID` | Key ID for that key |
-| `ODE_MAC_ISSUER_ID` | Issuer ID for the same team |
+| `ODE_MAC_ISSUER_ID` | Required for a team API key. Omit for an individual key |
+
+Set the environment **variable** `ODE_MAC_KEY_TYPE` to `team` (the default)
+or `individual`. The key type describes the API key, independently of the
+publisher's membership type. For an individual key, leave the issuer secret
+unset. The script selects Xcode 26 or newer and omits `--issuer`. Confirm
+authorization with a rehearsal before enabling release signing. A working
+API key still requires a separate Developer ID Application signing identity.
 
 ### Rehearse before enabling release signing
 

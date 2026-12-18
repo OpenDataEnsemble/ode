@@ -7,9 +7,16 @@ source scripts/macos-dmg.sh
 : "${ODE_MAC_CERTIFICATE_BASE64:?Missing Developer ID Application PKCS#12}"
 : "${ODE_MAC_CERTIFICATE_PASSWORD:?Missing PKCS#12 password}"
 : "${ODE_MAC_TEAM_ID:?Missing Apple Team ID}"
-: "${ODE_MAC_KEY_BASE64:?Missing App Store Connect team key}"
+: "${ODE_MAC_KEY_BASE64:?Missing App Store Connect API key}"
 : "${ODE_MAC_KEY_ID:?Missing API key ID}"
-: "${ODE_MAC_ISSUER_ID:?Missing API issuer ID}"
+case "${ODE_MAC_KEY_TYPE:-team}" in
+  team) : "${ODE_MAC_ISSUER_ID:?Missing team API issuer ID}" ;;
+  individual)
+    [[ -z "${ODE_MAC_ISSUER_ID:-}" ]] || { echo 'Omit the issuer ID for individual keys' >&2; exit 1; }
+    select_individual_notary_toolchain
+    ;;
+  *) echo 'Expected team or individual for ODE_MAC_KEY_TYPE' >&2; exit 1 ;;
+esac
 [[ "$ODE_MAC_TEAM_ID" =~ ^[A-Z0-9]{10}$ ]] || { echo 'Invalid Team ID' >&2; exit 1; }
 
 # Keep credentials out of the environment inherited by subprocesses.
@@ -78,8 +85,9 @@ created=no
 key="$work/AuthKey.p8"
 printf '%s' "$ODE_MAC_KEY_BASE64" | base64 -D > "$key"
 unset ODE_MAC_KEY_BASE64
-xcrun notarytool submit "$image" --key "$key" --key-id "$ODE_MAC_KEY_ID" \
-  --issuer "$ODE_MAC_ISSUER_ID" --wait --timeout 30m --output-format json > "$work/result.json"
+auth=(--key "$key" --key-id "$ODE_MAC_KEY_ID")
+if [[ "${ODE_MAC_KEY_TYPE:-team}" == team ]]; then auth+=(--issuer "$ODE_MAC_ISSUER_ID"); fi
+xcrun notarytool submit "$image" "${auth[@]}" --wait --timeout 30m --output-format json > "$work/result.json"
 rm "$key"
 node -e '
   const { id, status } = require(process.argv[1]);
