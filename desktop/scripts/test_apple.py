@@ -1,0 +1,98 @@
+from datetime import datetime, timedelta
+import hashlib
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+from apple_bundle import entitlements
+from apple_version import BUNDLE, build_number, prepare, version_for
+
+
+class VersionTests(unittest.TestCase):
+    def test_beta_floor_and_roll_forward(self):
+        for source, expected in [("1.4.0", "1.4.1"), ("1.4.1", "1.4.1"),
+                                 ("1.5.0", "1.5.0"), ("1.10.0", "1.10.0")]:
+            self.assertEqual(version_for("refs/heads/dev", source, "1.4.1"), expected)
+
+    def test_exact_tag_ignores_beta(self):
+        self.assertEqual(version_for("refs/tags/v1.5.0", "1.5.0", "1.6.0"), "1.5.0")
+        for ref in ["refs/heads/main", "refs/tags/v1.5.0-rc.1", "refs/tags/v1.4.0"]:
+            with self.assertRaises(ValueError):
+                version_for(ref, "1.5.0", "1.4.1")
+
+    def test_invalid_versions(self):
+        for value in ["1.4", "1.4.1-beta", "1.04.1", "1.4.1+3", ""]:
+            with self.assertRaises(ValueError):
+                version_for("refs/heads/dev", "1.4.0", value)
+
+    def test_build_sequence(self):
+        self.assertEqual([build_number(n, 30) for n in (1, 2)], ["31", "32"])
+        for args in [(0, 0), (1, -1), (9999, 1)]:
+            with self.assertRaises(ValueError):
+                build_number(*args)
+
+    def test_staged_checkout(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            paths = ["src-tauri/tauri.conf.json", "package.json", "src-tauri/Cargo.toml",
+                     "src-tauri/Cargo.lock", "src/lib/synkConstants.ts", "testflight-version.txt"]
+            for name in paths:
+                (root / name).parent.mkdir(exist_ok=True, parents=True)
+                shutil.copyfile(name, root / name)
+            (root / paths[-1]).write_text("99.0.0")
+            data = prepare(root, "refs/heads/dev", "a" * 40, 6, 1)
+            self.assertEqual(data["build"], "7")
+            self.assertEqual(data["commit"], "a" * 40)
+            for name in paths[:-1]:
+                self.assertIn("99.0.0", (root / name).read_text())
+            (root / "package.json").write_text(json.dumps({"version": "0.0.1"}))
+            with self.assertRaisesRegex(ValueError, "mismatch"):
+                prepare(root, "refs/heads/dev", "a" * 40, 7, 1)
+
+
+class SigningTests(unittest.TestCase):
+    def setUp(self):
+        self.team = "ABCDE12345"
+        self.cert = hashlib.sha1(b"test").hexdigest()
+        self.profile = {
+            "Platform": ["OSX"], "TeamIdentifier": [self.team],
+            "ApplicationIdentifierPrefix": [self.team],
+            "DeveloperCertificates": [b"test"],
+            "ExpirationDate": datetime.now() + timedelta(days=5),
+            "Entitlements": {"com.apple.application-identifier": self.team + "." + BUNDLE,
+                             "com.apple.developer.team-identifier": self.team,
+                             "beta-reports-active": True, "other": True},
+        }
+
+    def test_minimal_entitlements(self):
+        result = entitlements(self.profile, self.team, self.cert)
+        self.assertTrue(result["com.apple.security.app-sandbox"])
+        self.assertTrue(result["beta-reports-active"])
+        self.assertNotIn("other", result)
+
+    def test_wrong_profile(self):
+        for override in [{"Platform": ["iOS"]}, {"TeamIdentifier": ["OTHER"]},
+                         {"ExpirationDate": datetime(2001, 1, 1)}, {"ProvisionedDevices": []},
+                         {"DeveloperCertificates": [b"other"]}, {"ProvisionsAllDevices": True}]:
+            with self.assertRaises(ValueError):
+                entitlements({**self.profile, **override}, self.team, self.cert)
+        self.profile["Entitlements"]["com.apple.application-identifier"] = self.team + ".*"
+        with self.assertRaises(ValueError):
+            entitlements(self.profile, self.team, self.cert)
+
+    def test_unapproved_contexts_stop_before_signing(self):
+        context = dict(GITHUB_EVENT_NAME="workflow_dispatch", GITHUB_RUN_ATTEMPT="1",
+                       GITHUB_REF="refs/heads/dev", ACTION_MODE="upload")
+        for override in [dict(GITHUB_EVENT_NAME="pull_request"), dict(GITHUB_RUN_ATTEMPT="2"),
+                         dict(GITHUB_REF="refs/heads/topic"), dict(ACTION_MODE="build"), {}]:
+            result = subprocess.run(["/bin/bash", "scripts/submit-testflight.sh"],
+                                    env={**context, **override}, capture_output=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(b"Missing Apple Distribution" in result.stderr, not override)
+
+
+if __name__ == "__main__":
+    unittest.main()
