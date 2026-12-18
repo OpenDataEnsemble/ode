@@ -409,7 +409,7 @@ For pull requests / pushes (`main`, `dev`), the workflow runs when any of these 
 
 ### What it runs
 
-**Job `desktop` (not on release)**
+**Job `desktop` (including releases)**
 
 From `desktop/`: `pnpm lint`, `pnpm format:check`, `pnpm test`, `pnpm typecheck`, `pnpm codegen:synk-client`, then **fails** if `desktop/src/generated` drifts from the regenerated OpenAPI client. From `desktop/src-tauri/`: `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test`.
 
@@ -417,17 +417,15 @@ From `desktop/`: `pnpm lint`, `pnpm format:check`, `pnpm test`, `pnpm typecheck`
 
 Ubuntu job: installs and builds `@ode/tokens`, runs `pnpm install --frozen-lockfile` / `pnpm run build` in `formulus-formplayer`, stages `build/` → `desktop/public/formplayer_dist/`, uploads artifact `desktop-formplayer-dist` (short retention for CI).
 
-**Jobs `build-desktop-bundles` (CI) and `release-desktop-bundles` (release)**
+**Job `build-desktop-bundles`**
 
-Matrix build (mirrors CLI OS/arch coverage): **linux** amd64 + arm64, **windows** amd64 + arm64, **darwin** amd64 (`macos-14`) + arm64 (`macos-latest`). **Pull requests** build **linux-amd64 only** (smoke packaging); **push to `main`/`dev`** and **release** build all six platforms. Each runner installs Node + pnpm, restores formplayer artifact, installs Linux WebKitGTK packages where needed, runs `pnpm exec tauri build --target …` with a merged config so `beforeBuildCommand` runs **`pnpm build` only** (frontend + Vite output; embedded formplayer is already present). Builds use `Swatinem/rust-cache` scoped per platform.
+Pull requests package Linux amd64 and universal macOS. Pushes to `main` or `dev`, manual runs and published releases also package Linux arm64 and Windows amd64 and arm64. Each job uploads an `ode-desktop-<platform>` artifact. Both the staged and built frontend must contain the Formplayer entry point.
 
-**CI artifacts**
+The Mac job installs both Apple Rust targets, builds one Tauri app on `macos-15` and packages it without Finder. The [macOS distribution guide](../desktop/docs/MACOS_DISTRIBUTION.md) describes validation of the disk image, app signature and architectures. The DMG and its SHA-256 file travel together.
 
-Each matrix cell uploads installers under artifact name `ode-desktop-<platform>` (files renamed with prefix `ode-desktop-<platform>-<original-name>`).
+**Job `release-desktop-bundles`**
 
-**Release assets**
-
-On `release`, `softprops/action-gh-release` attaches those installers for each platform to the published release alongside other assets (CLI, APK, SBOMs, etc.).
+Only a published release triggers this job. Once the Desktop checks and all installer builds pass, the job downloads their artifacts, verifies the Mac checksum again and attaches the same files to the existing GitHub release. Only this job gets `contents: write`. A failed run leaves the release itself in place. Check the failed job and rerun it before announcing the installers.
 
 ### Formplayer embed
 
