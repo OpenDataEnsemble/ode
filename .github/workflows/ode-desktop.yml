@@ -239,27 +239,26 @@ jobs:
           CARGO_HTTP_MULTIPLEXING: 'false'
         run: |
           set -euo pipefail
-          if [[ "${RUNNER_OS}" == "macOS" ]]; then
-            hdiutil detach "/Volumes/ODE Desktop" 2>/dev/null || true
-            find "src-tauri/target/${RUST_TARGET}/release/bundle" -name 'rw.*.dmg' -delete 2>/dev/null || true
-          fi
+          test -s public/formplayer_dist/index.html
           build_tauri() {
             pnpm exec tauri build --verbose --target "${RUST_TARGET}" -c '${{ env.TAURI_BEFORE_BUILD }}' "$@"
           }
-          if ! build_tauri; then
-            if [[ "${RUNNER_OS}" == "macOS" ]]; then
-              echo "::warning::Tauri build failed; retrying DMG bundle on macOS"
-              hdiutil detach "/Volumes/ODE Desktop" 2>/dev/null || true
-              find "src-tauri/target/${RUST_TARGET}/release/bundle" -name 'rw.*.dmg' -delete 2>/dev/null || true
-              build_tauri --bundles dmg
-            else
-              echo "::warning::Tauri build failed; retrying after crates.io network glitch"
-              sleep 15
-              build_tauri
-            fi
+          if [[ "$RUNNER_OS" == "macOS" ]]; then
+            build_tauri --bundles app
+          elif ! build_tauri; then
+            echo "::warning::Tauri build failed; retrying after crates.io network glitch"
+            sleep 15
+            build_tauri
           fi
+          test -s dist/formplayer_dist/index.html
 
-      - name: Collect installers for upload
+      - name: Package universal Mac disk image
+        if: runner.os == 'macOS'
+        working-directory: desktop
+        run: bash scripts/package-macos.sh
+
+      - name: Collect Windows and Linux installers
+        if: runner.os != 'macOS'
         working-directory: desktop
         env:
           PLATFORM: ${{ matrix.platform }}
@@ -280,17 +279,8 @@ jobs:
             cp "$f" "dist-ci/ode-desktop-${PLATFORM}-${base}"
             count=$((count + 1))
           done < <(find "$bundle_dir" -type f \( \
-            -name '*.AppImage' -o -name '*.deb' -o -name '*.dmg' -o -name '*.msi' -o -name '*.exe' -o -name '*.rpm' -o -name '*.app.zip' \
+            -name '*.AppImage' -o -name '*.deb' -o -name '*.msi' -o -name '*.exe' -o -name '*.rpm' \
           \) -print0)
-          if [[ "$count" -eq 0 && "${RUNNER_OS}" == "macOS" ]]; then
-            app_path=$(find "$bundle_dir/macos" -maxdepth 1 -name '*.app' -print -quit)
-            if [[ -n "$app_path" ]]; then
-              zip_out="dist-ci/ode-desktop-${PLATFORM}-$(basename "$app_path").zip"
-              ditto -c -k --keepParent "$app_path" "$zip_out"
-              count=1
-              echo "::warning::DMG missing; uploaded .app zip fallback: $zip_out"
-            fi
-          fi
           if [[ "$count" -eq 0 ]]; then
             echo "::error::No bundle files matched in $bundle_dir"
             find "$bundle_dir" -type f || true
