@@ -7,7 +7,7 @@
     "docusaurus": "docusaurus",
     "start": "docusaurus start --no-open",
     "build": "docusaurus build",
-    "test": "tsx scripts/validate-docs.ts",
+    "test": "tsx scripts/validate-docs.ts && tsx --test scripts/desktop-mac-downloads.test.ts",
     "validate": "pnpm run test && pnpm run build",
     "swizzle": "docusaurus swizzle",
     "deploy": "docusaurus deploy",
