@@ -42,13 +42,13 @@ distribution. This workflow uses a Developer ID Application identity, a
 temporary keychain and an App Store Connect API key for notarization.
 It never uploads a build to the Mac App Store or TestFlight.
 
-| Trigger | Result |
-| --- | --- |
-| Pull request or push | Ad-hoc build, with no Apple credentials. PRs also verify the sandbox preview and the signing input checks. |
-| Manual run without `sign_macos` | Ad-hoc build only. |
-| Manual run with `sign_macos` on `main` or `dev` | Requests environment approval, submits the DMG to Apple, then saves the checked image and checksum as `macos-notarized`. No release assets change. |
-| Published release, repository variable `ODE_MACOS_SIGNING` unset | Existing ad-hoc DMG with a workflow warning. |
-| Published release, `ODE_MACOS_SIGNING=required` | Version tags starting with `v` require the approved signing job. The installer upload waits for success. |
+| Trigger                                                          | Result                                                                                                                                             |
+| ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Pull request or push                                             | Ad-hoc build, with no Apple credentials. PRs also verify the sandbox preview and the signing input checks.                                         |
+| Manual run without `sign_macos`                                  | Ad-hoc build only.                                                                                                                                 |
+| Manual run with `sign_macos` on `main` or `dev`                  | Requests environment approval, submits the DMG to Apple, then saves the checked image and checksum as `macos-notarized`. No release assets change. |
+| Published release, repository variable `ODE_MACOS_SIGNING` unset | Existing ad-hoc DMG with a workflow warning.                                                                                                       |
+| Published release, `ODE_MACOS_SIGNING=required`                  | Version tags starting with `v` require the approved signing job. The installer upload waits for success.                                           |
 
 An unrecognized nonempty setting blocks publication. After switching to
 `required`, keep the variable set. Removing it opts back into ad-hoc releases.
@@ -71,14 +71,14 @@ It cannot remove existing assets or stop unrelated release workflows.
    Team API keys can affect other apps on that account. Use a dedicated key
    with the minimum permissions needed and follow the publisher's key policy.
 
-| Environment secret | Value |
-| --- | --- |
-| `ODE_MAC_CERTIFICATE_BASE64` | Base64 of one password-protected Developer ID Application PKCS#12 export with its private key |
-| `ODE_MAC_CERTIFICATE_PASSWORD` | Password for that export |
-| `ODE_MAC_TEAM_ID` | Ten-character Apple Developer Team ID from the certificate |
-| `ODE_MAC_KEY_BASE64` | Base64 of the selected App Store Connect private P8 key |
-| `ODE_MAC_KEY_ID` | Key ID for that key |
-| `ODE_MAC_ISSUER_ID` | Required for a team API key. Omit for an individual key |
+| Environment secret             | Value                                                                                         |
+| ------------------------------ | --------------------------------------------------------------------------------------------- |
+| `ODE_MAC_CERTIFICATE_BASE64`   | Base64 of one password-protected Developer ID Application PKCS#12 export with its private key |
+| `ODE_MAC_CERTIFICATE_PASSWORD` | Password for that export                                                                      |
+| `ODE_MAC_TEAM_ID`              | Ten-character Apple Developer Team ID from the certificate                                    |
+| `ODE_MAC_KEY_BASE64`           | Base64 of the selected App Store Connect private P8 key                                       |
+| `ODE_MAC_KEY_ID`               | Key ID for that key                                                                           |
+| `ODE_MAC_ISSUER_ID`            | Required for a team API key. Omit for an individual key                                       |
 
 Set the environment **variable** `ODE_MAC_KEY_TYPE` to `team` (the default)
 or `individual`. The key type describes the API key, independently of the
