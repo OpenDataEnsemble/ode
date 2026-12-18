@@ -4,16 +4,17 @@
 #include <stdbool.h>
 #include <stdlib.h>
 
-// A damaged preview signature must never cause a fallback to the direct app.
+// A damaged preview or Store signature must never cause a fallback to the direct app.
 int ode_sandbox_mode(void) {
-    bool preview = [NSBundle.mainBundle.bundleIdentifier isEqualToString:@"org.opendataensemble.custodian.sandbox"];
+    bool requiresSandbox = [NSBundle.mainBundle.bundleIdentifier isEqualToString:@"org.opendataensemble.custodian.sandbox"] ||
+                           [[NSBundle.mainBundle objectForInfoDictionaryKey:@"ODEStoreBuild"] boolValue];
     SecTaskRef task = SecTaskCreateFromSelf(NULL);
-    if (!task) return preview ? -1 : 0;
+    if (!task) return requiresSandbox ? -1 : 0;
     CFTypeRef value = SecTaskCopyValueForEntitlement(task, CFSTR("com.apple.security.app-sandbox"), NULL);
     bool enabled = value && CFEqual(value, kCFBooleanTrue);
     if (value) CFRelease(value);
     CFRelease(task);
-    return enabled ? 1 : (preview ? -1 : 0);
+    return enabled ? 1 : (requiresSandbox ? -1 : 0);
 }
 
 // Several background tasks can use a workspace at once. Hold one scope for
