@@ -73,7 +73,8 @@ if __name__ == "__main__":
         ref = "refs/heads/dev"  # exercise the beta path on the synthetic merge commit
     record = prepare(Path.cwd(), ref, sha, int(env["GITHUB_RUN_NUMBER"]),
                      int(env.get("BUILD_OFFSET") or 0))
-    record.update(run_id=env["GITHUB_RUN_ID"], attempt=env["GITHUB_RUN_ATTEMPT"])
+    record.update(ref=env["GITHUB_REF"], run_id=env["GITHUB_RUN_ID"],
+                  attempt=env["GITHUB_RUN_ATTEMPT"])
     Path("build-record.json").write_text(json.dumps(record, indent=2) + "\n")
     label = "{version} ({build}) from {commit}".format(**record)
     print(label)

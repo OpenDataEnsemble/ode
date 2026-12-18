@@ -2,10 +2,14 @@ from datetime import datetime, timedelta
 import hashlib
 import json
 from pathlib import Path
+import plistlib
 import shutil
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
+
+import apple_bundle
 
 from apple_bundle import entitlements
 from apple_version import BUNDLE, build_number, prepare, version_for
@@ -72,6 +76,32 @@ class SigningTests(unittest.TestCase):
         self.assertTrue(result["com.apple.security.app-sandbox"])
         self.assertTrue(result["beta-reports-active"])
         self.assertNotIn("other", result)
+
+    def test_reject_modified_app_and_unexpected_cli(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            contents = Path(tmp) / "Desktop.app/Contents"
+            binaries = contents / "MacOS"
+            binaries.mkdir(parents=True)
+            (binaries / "desktop").touch()
+            plist = contents / "Info.plist"
+            plist.write_bytes(plistlib.dumps(dict(CFBundleIdentifier=BUNDLE,
+                CFBundleShortVersionString="1.4.1", CFBundleExecutable="desktop")))
+            record = dict(version="1.4.1", build="22", commit="b" * 40, run_id="456")
+            with patch.object(apple_bundle, "APP", contents), \
+                    patch.object(Path, "read_text", return_value=json.dumps(record)), \
+                    patch.object(subprocess, "run") as run:
+                apple_bundle.inspect(True)
+                apple_bundle.inspect(False)
+                run.assert_called_with(["lipo", binaries / "desktop", "-verify_arch",
+                                        "arm64", "x86_64"], check=True)
+                props = plistlib.loads(plist.read_bytes())
+                props["ODEGitCommit"] = "c" * 40
+                plist.write_bytes(plistlib.dumps(props))
+                with self.assertRaisesRegex(ValueError, "record mismatch"):
+                    apple_bundle.inspect(False)
+                (binaries / "ode").touch()
+                with self.assertRaisesRegex(ValueError, "CLI"):
+                    apple_bundle.inspect(True)
 
     def test_wrong_profile(self):
         for override in [{"Platform": ["iOS"]}, {"TeamIdentifier": ["OTHER"]},
