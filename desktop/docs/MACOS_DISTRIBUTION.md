@@ -34,3 +34,25 @@ storage, workspace permissions or the custom app runtime as part of packaging.
 
 See [Tauri macOS signing](https://v2.tauri.app/distribute/sign/macos/) and
 [Apple's guide to opening downloaded apps](https://support.apple.com/102445).
+
+## Build and check the installer locally
+
+On a Mac with Xcode command-line tools, install the Desktop and Formplayer build
+dependencies described in the [Desktop README](../README.md). From `desktop/`, run
+
+```bash
+rustup target add aarch64-apple-darwin x86_64-apple-darwin
+pnpm exec tauri build --target universal-apple-darwin --bundles app
+bash scripts/package-macos.sh
+```
+
+The packaging script verifies the mounted app, then writes a versioned image and
+checksum in `dist-ci/`. To recheck the image without rebuilding, run
+`bash scripts/verify-macos-dmg.sh dist-ci/ode-desktop-darwin-universal-VERSION.dmg`
+with the matching version checked out.
+
+Before announcing a release, test a fresh download on Intel and Apple silicon.
+Copy the app to Applications, launch it, open a sample profile, preview a form
+offline and check that the profile survives a restart. Repeat the upgrade from
+a previous installer with disposable test data. Record the OS version and chip
+for each run. Architecture and signature checks alone do not test startup.

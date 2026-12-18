@@ -31,7 +31,7 @@ The Export page also shows copyable load snippets with variables named after eac
 
 ## Install
 
-Official builds are produced with **`pnpm tauri build`** (artifacts vary by OS: `.msi`, `.dmg`, `.app`, AppImage, `.deb`, etc.). When releases are published, attach those bundles to **GitHub Releases** and link them from project docs.
+CI publishes Desktop installers on [GitHub Releases](https://github.com/OpenDataEnsemble/ode/releases). For the universal Mac disk image, see [macOS distribution](docs/MACOS_DISTRIBUTION.md).
 
 **Prerequisites**
 
