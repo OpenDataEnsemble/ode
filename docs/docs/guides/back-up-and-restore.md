@@ -4,34 +4,69 @@ sidebar_position: 15
 
 # Back up and restore the server
 
-How to back up a Synkronus server's PostgreSQL database and app bundle storage, and how to restore them. Run these commands from the folder that holds your `docker-compose.yml`. Adjust the user and database names if you changed them from the defaults in the [Deployment guide](/docs/guides/deployment).
+A usable backup pairs the PostgreSQL database with the files under `/app/data`. These include the active app bundle, its version history and observation attachments. Keep a protected copy of the Compose file, secrets, proxy settings and image versions separately.
 
-## Back up and restore with Docker Compose
+Run the commands in Bash from the deployment directory. Check `docker compose config` privately before starting. Confirm the database name and role in `DB_CONNECTION` and the mount target on the `synkronus` service.
 
-### Database Backup
+| Deployment | Database service | PostgreSQL volume | Volume at `/app/data` |
+|---|---|---|---|
+| [Compose example](https://github.com/OpenDataEnsemble/ode/blob/dev/synkronus/docker-compose.example.yml) | `postgres` | `postgres-data` | `synkronus_data` |
+| [Quickstart](https://github.com/OpenDataEnsemble/synkronus-quickstart/blob/HEAD/docker-compose.yml) | `db` | `pgdata` | `appdata` |
 
-```bash
-# Create backup
-docker compose exec postgres pg_dump -U synkronus_user synkronus > backup-$(date +%Y%m%d).sql
+If only a bundle subdirectory is mounted, stop here. Locate and preserve any files in the existing container before recreating it. A one-off container can only see the mounted data.
 
-# Automated daily backups (add to crontab)
-0 2 * * * cd ~/synkronus && docker compose exec -T postgres pg_dump -U synkronus_user synkronus > /backups/synkronus-$(date +\%Y\%m\%d).sql
-```
+## Back up during a maintenance window
 
-### Database Restore
-
-```bash
-# Restore from backup
-docker compose exec -T postgres psql -U synkronus_user synkronus < backup-20250114.sql
-```
-
-### Full System Backup
+Pause other writers and keep PostgreSQL running. Set these variables for both backup and restore. Use `db_service=db` for Quickstart.
 
 ```bash
-# Backup everything
-tar czf synkronus-full-backup-$(date +%Y%m%d).tar.gz \
-  docker-compose.yml \
-  nginx.conf \
-  $(docker volume inspect synkronus_postgres-data --format '{{ .Mountpoint }}') \
-  $(docker volume inspect synkronus_app-bundles --format '{{ .Mountpoint }}')
+db_service=postgres
+db_user=synkronus_user
+db_name=synkronus
 ```
+
+The one-off container uses the service's own volume mounts. This avoids guessing the project prefix or copying live PostgreSQL files.
+
+```bash
+(
+  set -eu
+  umask 077
+  backup="$PWD/backup-$(date -u +%Y%m%dT%H%M%SZ)"
+  mkdir "$backup"
+  docker compose stop synkronus
+  trap 'docker compose start synkronus' EXIT
+  docker compose exec -T "$db_service" pg_dump -U "$db_user" -d "$db_name" -Fc > "$backup/database.dump"
+  docker compose run --rm --no-deps -T --entrypoint tar synkronus -C /app/data -czf - . > "$backup/data.tar.gz"
+  docker compose exec -T "$db_service" pg_restore --list < "$backup/database.dump" > /dev/null
+  tar -tzf "$backup/data.tar.gz"
+  echo "Backup saved in $backup"
+)
+```
+
+Confirm Synkronus restarted and the listing includes the expected bundle and attachment files. Discard incomplete backups. Encrypt the pair and copy it off the host. Listing the archives checks readability. Test recovery on a separate host before relying on them.
+
+## Restore on a clean host
+
+Use the same deployment configuration and image versions on an isolated host. Keep client traffic blocked. Start only the database service and wait for PostgreSQL to be ready. For the Compose example, [create the role and empty database](/docs/guides/deployment) first. Quickstart initializes both on a fresh volume. Keep Synkronus stopped and use a fresh data volume to avoid mixing files from different backups.
+
+Set the variables above and point `backup` to the matching pair.
+
+```bash
+backup=/path/to/backup-directory
+docker compose up -d "$db_service"
+```
+
+Once the database is ready, run the following. If either step fails, investigate and retry with fresh targets before starting the server.
+
+```bash
+(
+  set -eu
+  docker compose exec -T "$db_service" pg_restore --exit-on-error --single-transaction \
+    --no-owner --no-privileges -U "$db_user" -d "$db_name" < "$backup/database.dump"
+  docker compose run --rm --no-deps -T --entrypoint tar synkronus -C /app/data -xzf - < "$backup/data.tar.gz"
+  docker compose up -d
+  docker compose ps
+)
+```
+
+Check `/health`, sign in, compare observation counts with the source, open a known attachment and verify the active bundle and its history. Only then reconnect clients. Keep the original deployment intact until recovery is confirmed.

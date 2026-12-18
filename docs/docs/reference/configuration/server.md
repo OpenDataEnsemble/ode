@@ -31,7 +31,6 @@ For local development, create a `.env` file in one of these locations (searched 
 |----------|---------|-------------|
 | `PORT` | `8080` | HTTP server port |
 | `LOG_LEVEL` | `info` | Logging level: `debug`, `info`, `warn`, or `error` |
-| `APP_BUNDLE_PATH` | `./data/app-bundles` | Directory path for app bundle storage |
 | `MAX_VERSIONS_KEPT` | `5` | Maximum number of app bundle versions to retain |
 | `ADMIN_USERNAME` | `admin` | Initial admin username |
 | `ADMIN_PASSWORD` | `admin` | Initial admin password (must be changed in production) |
@@ -44,7 +43,6 @@ PORT=8080
 DB_CONNECTION=postgres://synkronus:password@localhost:5432/synkronus?sslmode=disable
 JWT_SECRET=your-secret-key-change-this-in-production
 LOG_LEVEL=info
-APP_BUNDLE_PATH=./data/app-bundles
 MAX_VERSIONS_KEPT=5
 
 # Admin Configuration
@@ -96,12 +94,14 @@ services:
       DB_CONNECTION: postgres://synkronus:password@postgres:5432/synkronus?sslmode=disable
       JWT_SECRET: your-secret-key
       LOG_LEVEL: info
-      APP_BUNDLE_PATH: /app/data/app-bundles
       MAX_VERSIONS_KEPT: 5
     volumes:
-      - app-bundles:/app/data/app-bundles
+      - synkronus_data:/app/data
     depends_on:
       - postgres
+
+volumes:
+  synkronus_data:
 ```
 
 ### Environment File
@@ -259,4 +259,4 @@ curl http://localhost:8080/health
 
 **Problem**: App bundles not persisting
 
-**Solution**: Verify `APP_BUNDLE_PATH` is set and volume is properly mounted.
+**Solution**: Synkronus resolves storage relative to its executable. Mount a writable volume at `/app/data` in the container so `app-bundle/active`, `app-bundle/versions` and `attachments` survive container replacement.

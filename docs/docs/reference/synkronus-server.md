@@ -180,84 +180,11 @@ volumes:
 
 ### Authentication
 
-#### POST /auth/login
-
-Authenticate user and receive JWT token.
-
-**Request:**
-```json
-{
-  "username": "user",
-  "password": "password"
-}
-```
-
-**Response:**
-```json
-{
-  "token": "eyJhbGciOiJIUzI1NiIs...",
-  "refreshToken": "eyJhbGciOiJIUzI1NiIs...",
-  "expiresIn": 3600
-}
-```
-
-#### POST /auth/refresh
-
-Refresh expired JWT token.
-
-**Request:**
-```json
-{
-  "refreshToken": "eyJhbGciOiJIUzI1NiIs..."
-}
-```
+Send `x-ode-version` with `POST /api/auth/login`. See the [login example](./rest-api/overview#getting-a-token) and [Authentication API](./rest-api/authentication).
 
 ### Synchronization
 
-#### POST /sync/pull
-
-Pull changes from server.
-
-**Request:**
-```json
-{
-  "clientId": "client-123",
-  "currentVersion": 100,
-  "schemaTypes": ["survey", "visit"]
-}
-```
-
-**Response:**
-```json
-{
-  "changes": {
-    "observations": [...]
-  },
-  "timestamp": 150
-}
-```
-
-#### POST /sync/push
-
-Push changes to server.
-
-**Request:**
-```json
-{
-  "clientId": "client-123",
-  "changes": {
-    "observations": [...]
-  }
-}
-```
-
-**Response:**
-```json
-{
-  "timestamp": 150,
-  "conflicts": []
-}
-```
+Use `POST /api/sync/pull` with `since.version` in the JSON body. Each `POST /api/sync/push` request carries one `transmission_id` for the batch. See the [Sync API](./rest-api/sync).
 
 ### App Bundles
 
@@ -336,25 +263,7 @@ Create form specification (admin only).
 
 ### Users
 
-#### GET /users
-
-List all users (admin only).
-
-#### POST /users/create
-
-Create new user (admin only).
-
-#### GET `/users/{username}`
-
-Get user details.
-
-#### PUT `/users/{username}`
-
-Update user (admin only).
-
-#### DELETE `/users/{username}`
-
-Delete user (admin only).
+See the [Authentication API](./rest-api/authentication) for user management, including `DELETE /api/users/delete/{username}` (admin only).
 
 ### Data Export
 
@@ -375,7 +284,6 @@ Export observations as Parquet ZIP.
 | `DB_CONNECTION` | PostgreSQL connection string | - | Yes |
 | `JWT_SECRET` | Secret for JWT signing | - | Yes |
 | `LOG_LEVEL` | Logging level (debug, info, warn, error) | `info` | No |
-| `APP_BUNDLE_PATH` | Directory for app bundles | `./data/app-bundles` | No |
 | `MAX_VERSIONS_KEPT` | Maximum bundle versions to keep | `5` | No |
 | `ADMIN_USERNAME` | Initial admin username | `admin` | No |
 | `ADMIN_PASSWORD` | Initial admin password | `admin` | No |
@@ -387,7 +295,6 @@ PORT=8080
 DB_CONNECTION=postgres://user:password@localhost:5432/synkronus?sslmode=disable
 JWT_SECRET=your-secret-key-change-this-in-production
 LOG_LEVEL=info
-APP_BUNDLE_PATH=./data/app-bundles
 MAX_VERSIONS_KEPT=5
 ADMIN_USERNAME=admin
 ADMIN_PASSWORD=admin

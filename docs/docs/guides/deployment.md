@@ -206,8 +206,7 @@ docker run -d \
   -p 8080:8080 \
   -e DB_CONNECTION="postgres://user:password@host:5432/synkronus" \
   -e JWT_SECRET="your-secret-key" \
-  -e APP_BUNDLE_PATH="/app/data/app-bundles" \
-  -v synkronus-bundles:/app/data/app-bundles \
+  -v synkronus_data:/app/data \
   ghcr.io/opendataensemble/synkronus:latest
 ```
 
@@ -290,7 +289,6 @@ Your Synkronus instance is now accessible at `https://synkronus.your-domain.com`
 |----------|---------|-------------|
 | `PORT` | `8080` | HTTP server port |
 | `LOG_LEVEL` | `info` | Logging level (`debug`, `info`, `warn`, `error`) |
-| `APP_BUNDLE_PATH` | `/app/data/app-bundles` | Path for app bundle storage |
 | `MAX_VERSIONS_KEPT` | `5` | Number of app bundle versions to retain |
 | `ADMIN_USERNAME` | `admin` | Initial admin username |
 | `ADMIN_PASSWORD` | `admin` | Initial admin password (CHANGE THIS!) |
@@ -299,32 +297,15 @@ Your Synkronus instance is now accessible at `https://synkronus.your-domain.com`
 
 ### Persistent Volumes
 
-The docker-compose setup creates persistent volumes:
+The [Compose example](https://github.com/OpenDataEnsemble/ode/blob/dev/synkronus/docker-compose.example.yml) uses `postgres-data` for PostgreSQL and `synkronus_data` for `/app/data`. The latter holds the active bundle, version history and attachments. Follow [Back up and restore](/docs/guides/back-up-and-restore) to capture both together.
 
-1. **postgres-data**: PostgreSQL database files
-2. **app-bundles**: Uploaded application bundles
+### Data Directory Permissions
 
-```bash
-# List volumes
-docker volume ls
-
-# Inspect volume
-docker volume inspect synkronus_postgres-data
-
-# Backup volume
-docker run --rm -v synkronus_postgres-data:/data -v $(pwd):/backup alpine tar czf /backup/postgres-backup.tar.gz /data
-
-# Restore volume
-docker run --rm -v synkronus_postgres-data:/data -v $(pwd):/backup alpine tar xzf /backup/postgres-backup.tar.gz -C /
-```
-
-### App Bundle Directory Permissions
-
-When bind-mounting a host directory for `app-bundles`, ensure proper permissions. The container runs as user `synkronus` with `uid=1000` and `gid=1000`:
+When bind-mounting a host directory at `/app/data`, ensure proper permissions. The container runs as user `synkronus` with `uid=1000` and `gid=1000`:
 
 ```bash
 # Fix permissions on host directory
-sudo chown -R 1000:1000 ~/server/app-bundles
+sudo chown -R 1000:1000 ~/server/data
 
 # Restart after fixing permissions
 docker compose restart synkronus
