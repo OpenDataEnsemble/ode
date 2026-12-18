@@ -16,7 +16,7 @@ This page is generated from the Synkronus OpenAPI specification, [`synkronus/ope
 | `POST` | `/api/auth/refresh` | Refresh JWT token |
 | `POST` | `/api/users/create` | Create a new user (admin only) |
 | `GET` | `/api/users` | List all users (admin only) |
-| `DELETE` | `/api/users/{username}` | Delete a user (admin only) |
+| `DELETE` | `/api/users/delete/{username}` | Delete a user (admin only) |
 | `POST` | `/api/users/reset-password` | Reset user password (admin only) |
 | `POST` | `/api/users/change-password` | Change user password (authenticated user)'s password |
 
@@ -31,10 +31,6 @@ Each user has one role. The server checks it on every protected endpoint.
 | `admin` | Everything, plus manage users, publish and switch app bundles, and reset the repository |
 
 Any signed-in user can change their own password with `POST /api/users/change-password`.
-
-:::note
-The server routes user deletion at `DELETE /api/users/delete/{username}`. The OpenAPI file lists it as `/api/users/{username}`.
-:::
 
 ## `POST /api/auth/login`
 
@@ -130,7 +126,7 @@ Each item may include optional `presence` (last-seen per client, bundle/Ode hint
 | 401 | Unauthorized | `ProblemDetail` (`application/problem+json`) |
 | 403 | Forbidden - Admin role required | `ProblemDetail` (`application/problem+json`) |
 
-## `DELETE /api/users/{username}`
+## `DELETE /api/users/delete/{username}`
 
 Delete a user (admin only).
 

@@ -29,6 +29,7 @@ For local development the server listens on `http://localhost:8080`.
 
 ```bash
 TOKEN=$(curl -s -X POST https://synkronus.example.org/api/auth/login \
+  -H "x-ode-version: 1.3.2" \
   -H "Content-Type: application/json" \
   -d '{"username":"admin","password":"your-password"}' | jq -r .token)
 
@@ -70,6 +71,7 @@ Some validation errors use the RFC 7807 problem format (`type`, `title`, `status
 | 403 | The user's role doesn't allow this action (for example, a non-admin uploading a bundle) |
 | 404 | The resource doesn't exist |
 | 409 | The repository epoch doesn't match the server; the client must pull and realign |
+| 426 | Upgrade Required. Use a client whose `x-ode-version` major version matches the server’s. |
 | 500 | Server error; check the server logs |
 
 ## Interactive spec

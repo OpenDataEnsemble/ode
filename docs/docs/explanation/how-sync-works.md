@@ -47,7 +47,7 @@ Syncs observation records (forms) and their metadata:
 
 2. **Push Phase** - Send local observations to server
    - Client sends unsynced observations in small batches
-   - Each observation includes a transmission ID for idempotency
+   - Each `POST /api/sync/push` request has one `transmission_id` for the whole batch. Reuse it when retrying the same request.
    - Server validates and stores observations
    - Server returns success/failure for each record
    - Client marks successfully synced observations
@@ -110,11 +110,13 @@ ODE uses a cursor-based change detection approach—not timestamps or version nu
    → Only fetch records with change_id > 100
    ```
 
-3. **Server Pull**: Returns only records newer than client's last seen value
+3. **Server pull**. The client sends its cursor in the JSON body of `POST /api/sync/pull`.
+
+   ```json
+   {"client_id": "device-42", "since": {"version": 100}}
    ```
-   GET /sync/pull?since=100
-   ← Returns records 101, 102, 103, ...
-   ```
+
+   The server returns changes after 100. If `has_more` is true, use the response’s `change_cutoff` as `since.version` in the next request.
 
 **Advantages:**
 - No dependency on system clocks (which can be wrong on mobile devices)
