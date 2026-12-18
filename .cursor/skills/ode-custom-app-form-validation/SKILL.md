@@ -17,12 +17,12 @@ description: >-
 
 ## What to do
 
-1. Point to **[Form specifications](https://opendataensemble.org/docs/reference/form-specifications)** as the normative reference for question types and UI structure.
+1. Point to **[Form specifications](https://docs.opendataensemble.org/docs/reference/form-specifications)** as the normative reference for question types and UI structure.
 2. Ensure **UI `scope`** paths match **JSON Schema** properties; **`required`** arrays align with product intent.
 3. For automation, describe a **Node** (or other) script pattern: load each form folder, `JSON.parse`, validate schema with a draft-07 validator, and check structural rules (both files present, cross-references). Link **[custom_app](https://github.com/OpenDataEnsemble/custom_app)** for AI context, not as a code dependency.
 4. Do **not** invent Synkronus-specific validation rules beyond public docs.
 
 ## Official links
 
-- [Form specifications](https://opendataensemble.org/docs/reference/form-specifications)
-- [Custom applications](https://opendataensemble.org/docs/guides/custom-applications)
+- [Form specifications](https://docs.opendataensemble.org/docs/reference/form-specifications)
+- [Custom applications](https://docs.opendataensemble.org/docs/guides/custom-applications)

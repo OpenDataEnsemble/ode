@@ -2,9 +2,9 @@
 sidebar_position: 5
 ---
 
-# Quick Start
+# Run ODE end to end on your machine
 
-Get up and running with ODE in approximately 15 minutes.
+In this tutorial you start a local Synkronus server, connect Formulus to it, publish a form and collect your first observation. It takes about 15 minutes.
 
 ## Overview
 
@@ -131,7 +131,7 @@ Now that you have a working setup:
 
 - Learn about [form design](/guides/form-design) to create more complex forms
 - Explore [custom applications](/guides/custom-applications) for specialized workflows
-- Review the [API reference](/reference/api) for integration options
+- Review the [API reference](/docs/reference/rest-api/overview) for integration options
 - Read about [synchronization](/using/synchronization) to understand data flow
 
 ## Troubleshooting

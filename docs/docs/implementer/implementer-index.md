@@ -18,7 +18,7 @@ This section is designed for users who:
 - Are responsible for project outcomes
 
 :::tip AI coding assistants
-If you use an AI assistant to build **custom applications** (bundles and JSON forms) for ODE, see **[custom_app](https://github.com/OpenDataEnsemble/custom_app)** on GitHub and the **[documentation](https://opendataensemble.org/docs/)** site—no need to clone the full ODE monorepo.
+If you use an AI assistant to build **custom applications** (bundles and JSON forms) for ODE, see **[custom_app](https://github.com/OpenDataEnsemble/custom_app)** on GitHub and the **[documentation](https://docs.opendataensemble.org/docs/)** site—no need to clone the full ODE monorepo.
 :::
 
 :::info Not collecting data?

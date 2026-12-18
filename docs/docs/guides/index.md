@@ -27,7 +27,7 @@ Step-by-step guides for common tasks and workflows in ODE.
       </div>
       <div className="card__body">
         <p>Configure ODE components, server settings, and client applications.</p>
-        <a className="button button--primary button--sm button--block" href="/docs/guides/configuration">Configure →</a>
+        <a className="button button--primary button--sm button--block" href="/docs/reference/configuration/server">Configure →</a>
       </div>
     </div>
   </div>

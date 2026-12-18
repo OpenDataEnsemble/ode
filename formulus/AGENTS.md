@@ -4,7 +4,7 @@
 
 **See also:** [../AGENTS.md](../AGENTS.md) (monorepo overview), [../formulus-formplayer/AGENTS.md](../formulus-formplayer/AGENTS.md) (form UI bundle and WebView constraints).
 
-**User-facing docs:** [Formulus](https://opendataensemble.org/docs/reference/formulus) on [opendataensemble.org](https://opendataensemble.org/).
+**User-facing docs:** [Formulus](https://docs.opendataensemble.org/docs/reference/formulus) on [opendataensemble.org](https://opendataensemble.org/).
 
 **Release version bumps:** see [../AGENTS.md#release-version-bump-checklist](../AGENTS.md#release-version-bump-checklist) (Formulus `package.json`, Android `versionCode`, iOS, `pnpm run sync:version`).
 
@@ -81,7 +81,7 @@ Server-side timeouts that used to kill long transfers live in Synkronus (`ReadHe
 2. Implement **native** handling in the WebView message pipeline (`FormulusMessageHandlers.ts`, `FormplayerModal.tsx`, `App.tsx` stack for `openFormplayer`).
 3. **Sync** the formplayer copy and update any consumers (see [formulus-formplayer/AGENTS.md](../formulus-formplayer/AGENTS.md)).
 
-**Custom app APIs (contract highlights):** `openFormplayer` options include `subObservationMode`, `skipFinalize` (omit Finalize page; child still validates on Done), and `skipDraftSelection` (bypass draft picker on orchestrated root sessions). `persistObservation` writes observations without opening Formplayer. Nested sub-observation authoring: [Custom Extensions — nested sessions](https://opendataensemble.org/docs/guides/custom-extensions#nested-sessions-and-custom-validators). Regenerate `assets/webview/FormulusInjectionScript.js` after interface changes (`scripts/generateInjectionScript.ts`).
+**Custom app APIs (contract highlights):** `openFormplayer` options include `subObservationMode`, `skipFinalize` (omit Finalize page; child still validates on Done), and `skipDraftSelection` (bypass draft picker on orchestrated root sessions). `persistObservation` writes observations without opening Formplayer. Nested sub-observation authoring: [Custom Extensions — nested sessions](https://docs.opendataensemble.org/docs/guides/custom-extensions#nested-sessions-and-custom-validators). Regenerate `assets/webview/FormulusInjectionScript.js` after interface changes (`scripts/generateInjectionScript.ts`).
 
 ---
 

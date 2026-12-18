@@ -2,9 +2,9 @@
 sidebar_position: 1
 ---
 
-# Quick Start: Build Your First Custom App
+# Build a custom app with React and Vite
 
-Create and deploy a custom ODE application in 30 minutes using this step-by-step guide.
+How to set up a custom app as a React project built with Vite, then bundle it and deploy it to Formulus. If this is your first custom app, start with the [Your First Custom App](/docs/guides/building-custom-apps-v1) tutorial, which uses plain HTML and needs no build step.
 
 ## What You'll Need
 
