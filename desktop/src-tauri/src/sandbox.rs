@@ -238,7 +238,7 @@ pub(super) async fn prepare_desktop(app: AppHandle, reconnect: bool) -> Result<S
     static STARTUP: Mutex<()> = Mutex::new(());
     let _guard = STARTUP.lock().map_err(|_| "failed to lock startup")?;
     if workspace_access::missing_entitlement() {
-        return Err("The sandbox preview is missing its signed entitlements. Rebuild the preview before opening it.".into());
+        return Err("The Mac app is missing its sandbox entitlement. Reinstall a correctly signed build.".into());
     }
     let sandboxed = workspace_access::enabled();
     let ready = Startup {
