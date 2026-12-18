@@ -238,5 +238,5 @@ Pass service to handlers and use in endpoints.
 
 - [Form Design Guide](/guides/form-design)
 - [Custom Applications Guide](/guides/custom-applications)
-- [API Reference](/reference/api)
+- [API Reference](/docs/reference/rest-api/overview)
 - [Architecture Overview](/development/architecture)

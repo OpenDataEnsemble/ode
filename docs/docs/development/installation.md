@@ -2,9 +2,9 @@
 sidebar_position: 4
 ---
 
-# Installation
+# Install ODE for development
 
-Complete installation guide for all ODE components. This guide covers prerequisites, server setup, and mobile app installation.
+How to install every ODE component on a development machine: prerequisites, a local Synkronus server with its database, Formulus, and the Synkronus CLI. To install ODE for real use, see [Installation](/docs/getting-started/installation) instead.
 
 ## Prerequisites
 

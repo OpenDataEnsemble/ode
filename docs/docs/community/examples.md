@@ -340,5 +340,5 @@ If you have examples you'd like to share, please:
 
 - [Form Design Guide](/guides/form-design)
 - [Custom Applications Guide](/guides/custom-applications)
-- [API Reference](/reference/api)
+- [API Reference](/docs/reference/rest-api/overview)
 - [Getting Help](/community/getting-help)

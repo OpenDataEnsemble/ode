@@ -270,4 +270,4 @@ Current extension points:
 - [Synchronization Details](/docs/using/synchronization)
 - [Server Architecture for IT](/docs/guides/server-architecture-for-it)
 - [Security reference](/docs/reference/security)
-- [API Reference](/docs/reference/api)
+- [API Reference](/docs/reference/rest-api/overview)

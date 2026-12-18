@@ -117,7 +117,7 @@ To verify that your observation was created:
 
 ## Next Steps
 
-- Learn about [form design](/guides/forms/overview) to create more complex forms
+- Learn about [form design](/docs/guides/form-design) to create more complex forms
 - Explore [data management](/using/data-management) features
 - Understand [synchronization](/using/synchronization) in detail
 

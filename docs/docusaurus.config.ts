@@ -1,6 +1,7 @@
 import {themes as prismThemes} from 'prism-react-renderer';
 import type {Config} from '@docusaurus/types';
 import type * as Preset from '@docusaurus/preset-classic';
+import redirects from './redirects';
 
 const config: Config = {
   title: 'ODE - Open Data Ensemble',
@@ -27,6 +28,8 @@ const config: Config = {
   },
 
   themes: ['@docusaurus/theme-mermaid'],
+
+  plugins: [['@docusaurus/plugin-client-redirects', {redirects}]],
 
   i18n: {
     defaultLocale: 'en',
@@ -139,29 +142,13 @@ const config: Config = {
           ],
         },
         {
-          label: 'Resources',
+          label: 'Docs by type',
           position: 'right',
           items: [
-            {
-              type: 'doc',
-              docId: 'getting-started/what-is-ode',
-              label: 'What is ODE?',
-            },
-            {
-              type: 'doc',
-              docId: 'development/quick-start',
-              label: 'Quick Start',
-            },
-            {
-              type: 'doc',
-              docId: 'development/installation',
-              label: 'Installation',
-            },
-            {
-              type: 'doc',
-              docId: 'development/setup',
-              label: 'Development Setup',
-            },
+            {to: '/docs/tutorials', label: 'Tutorials'},
+            {to: '/docs/how-to', label: 'How-to guides'},
+            {to: '/docs/reference', label: 'Reference'},
+            {to: '/docs/explanation', label: 'Explanation'},
           ],
         },
       ],
@@ -181,16 +168,20 @@ const config: Config = {
               to: '/downloads',
             },
             {
-              label: 'Getting Started',
-              to: '/docs/getting-started',
+              label: 'Tutorials',
+              to: '/docs/tutorials',
             },
             {
-              label: 'Using ODE',
-              to: '/docs/using',
+              label: 'How-to guides',
+              to: '/docs/how-to',
             },
             {
               label: 'Reference',
               to: '/docs/reference',
+            },
+            {
+              label: 'Explanation',
+              to: '/docs/explanation',
             },
           ],
         },
