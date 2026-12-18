@@ -28,6 +28,9 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}-${{ github.event_name }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 env:
   NODE_VERSION: '24'
   # Frontend only: formplayer assets are supplied by desktop-formplayer-dist (avoids rebuilding on every OS).
@@ -36,7 +39,6 @@ env:
 jobs:
   desktop:
     name: Lint, test, and Rust checks
-    if: github.event_name != 'release'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -297,7 +299,7 @@ jobs:
   release-desktop-bundles:
     name: Publish ODE Desktop installers
     if: github.event_name == 'release'
-    needs: build-desktop-bundles
+    needs: [desktop, build-desktop-bundles]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -308,6 +310,14 @@ jobs:
           pattern: ode-desktop-*
           path: dist-release
           merge-multiple: true
+
+      - name: Verify the staged Mac release asset
+        working-directory: dist-release
+        run: |
+          set -euo pipefail
+          images=(ode-desktop-darwin-universal-*.dmg)
+          [[ ${#images[@]} -eq 1 && -f "${images[0]}" ]]
+          sha256sum --check "${images[0]}.sha256"
 
       - name: Attach installers to Release
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3

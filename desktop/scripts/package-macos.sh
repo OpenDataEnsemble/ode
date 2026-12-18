@@ -15,3 +15,9 @@ mkdir -p dist-ci
 hdiutil create -ov -format UDZO -fs HFS+ -volname "ODE Desktop" \
   -srcfolder "$stage" "$image"
 bash scripts/verify-macos-dmg.sh "$image"
+
+# Store the basename so the check also works in a user's Downloads folder.
+cd dist-ci
+name=$(basename "$image")
+shasum -a 256 "$name" > "$name.sha256"
+shasum -a 256 -c "$name.sha256"
