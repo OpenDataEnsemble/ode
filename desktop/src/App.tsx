@@ -500,11 +500,17 @@ function Shell({ sandboxed }: { sandboxed: boolean }) {
                 path="/data/profiles"
                 element={<ProfilesPage sandboxed={sandboxed} />}
               />
-              <Route path="/data/observations" element={<ObservationsPage />} />
+              <Route
+                path="/data/observations"
+                element={<ObservationsPage sandboxed={sandboxed} />}
+              />
               <Route path="/data/import" element={<ImportPage />} />
               <Route path="/data/export" element={<ExportPage />} />
               <Route path="/data/sync" element={<SyncPage />} />
-              <Route path="/data/about" element={<AboutPage />} />
+              <Route
+                path="/data/about"
+                element={<AboutPage sandboxed={sandboxed} />}
+              />
 
               {sandboxed ? (
                 <Route
