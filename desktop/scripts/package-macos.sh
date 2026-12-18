@@ -1,8 +1,17 @@
 #!/bin/bash
-# Run from desktop/ after building the universal .app. No Finder session is needed.
+# Run from desktop/ after a universal Tauri build with --no-bundle. No Finder session is needed.
 set -euo pipefail
 
-app="src-tauri/target/universal-apple-darwin/release/bundle/macos/ODE Desktop.app"
+# Tauri builds both Cargo binaries for each target but only merges the main one.
+target=src-tauri/target
+release="$target/universal-apple-darwin/release"
+lipo -create -output "$release/ode" \
+  "$target/aarch64-apple-darwin/release/ode" \
+  "$target/x86_64-apple-darwin/release/ode"
+codesign --force --sign - "$release/ode"
+pnpm exec tauri bundle --verbose --target universal-apple-darwin --bundles app
+
+app="$release/bundle/macos/ODE Desktop.app"
 version=$(node -p "require('./src-tauri/tauri.conf.json').version")
 image="dist-ci/ode-desktop-darwin-universal-$version.dmg"
 

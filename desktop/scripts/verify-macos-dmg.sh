@@ -31,8 +31,10 @@ for pair in CFBundleIdentifier:identifier CFBundleShortVersionString:version; do
 done
 
 executable=$(plutil -extract CFBundleExecutable raw -o - "$plist")
-binary="$app/Contents/MacOS/$executable"
-[[ -x "$binary" ]] || { echo "Missing executable: $executable" >&2; exit 1; }
-lipo -info "$binary"
-lipo "$binary" -verify_arch x86_64 arm64
+for name in "$executable" ode; do
+  binary="$app/Contents/MacOS/$name"
+  [[ -x "$binary" ]] || { echo "Missing executable: $name" >&2; exit 1; }
+  lipo -info "$binary"
+  lipo "$binary" -verify_arch x86_64 arm64
+done
 codesign --verify --deep --strict --all-architectures --verbose=2 "$app"

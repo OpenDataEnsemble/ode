@@ -42,12 +42,13 @@ dependencies described in the [Desktop README](../README.md). From `desktop/`, r
 
 ```bash
 rustup target add aarch64-apple-darwin x86_64-apple-darwin
-pnpm exec tauri build --target universal-apple-darwin --bundles app
+pnpm exec tauri build --target universal-apple-darwin --no-bundle
 bash scripts/package-macos.sh
 ```
 
-The packaging script verifies the mounted app, then writes a versioned image and
-checksum in `dist-ci/`. To recheck the image without rebuilding, run
+The packaging script merges the two `ode` CLI binaries before Tauri bundles the
+app. It checks both executables in the mounted image, then writes a checksum
+alongside the image in `dist-ci/`. To recheck the image without rebuilding, run
 `bash scripts/verify-macos-dmg.sh dist-ci/ode-desktop-darwin-universal-VERSION.dmg`
 with the matching version checked out.
 

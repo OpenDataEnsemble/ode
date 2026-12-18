@@ -246,7 +246,8 @@ jobs:
             pnpm exec tauri build --verbose --target "${RUST_TARGET}" -c '${{ env.TAURI_BEFORE_BUILD }}' "$@"
           }
           if [[ "$RUNNER_OS" == "macOS" ]]; then
-            build_tauri --bundles app
+            # Combine the companion CLI before Tauri copies both executables.
+            build_tauri --no-bundle
           elif ! build_tauri; then
             echo "::warning::Tauri build failed; retrying after crates.io network glitch"
             sleep 15
