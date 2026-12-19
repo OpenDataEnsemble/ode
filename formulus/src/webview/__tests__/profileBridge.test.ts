@@ -98,6 +98,9 @@ import {
   type Listener,
 } from '../FormulusMessageHandlers';
 import { FormulusWebViewMessageManager } from '../FormulusWebViewHandler';
+import { formOpeningTraces } from '../../diagnostics/FormOpeningTrace';
+import { logger } from '../../diagnostics/logger';
+import { FormplayerOpenings } from '../../services/FormplayerOpenings';
 import { deferred } from '../../services/testUtils/profileMocks';
 import { trackProfileHandlers } from '../profileBridgeActivity';
 import ProfileStorage from '../../profiles/ProfileStorage';
@@ -171,6 +174,99 @@ test('bridge form completion releases its tracked session', async () => {
   await expect(form).resolves.toBe(result);
   expect(profileActivity.isBusy()).toBe(false);
   appEvents.removeListener('openFormplayerRequested', listener);
+});
+
+test('opening failures and close settle only their caller and finish the trace once', async () => {
+  const openings = new FormplayerOpenings(resolveFormOperation);
+  const mounted = deferred<string>();
+  const lookup = deferred<{ id: string }[]>();
+  let firstId = '';
+  const listener: Listener = payload => {
+    const { operationId, formType } = payload as {
+      operationId: string;
+      formType: string;
+    };
+    const first = !firstId;
+    if (first) firstId = operationId;
+    void openings.open(operationId, formType, {
+      loadSpecs: () =>
+        first ? lookup.promise : Promise.resolve([{ id: formType }]),
+      mount: () => mounted.resolve(operationId),
+      getInitializer: () => undefined,
+      showFailure: jest.fn(),
+    });
+  };
+  appEvents.addListener('openFormplayerRequested', listener);
+  try {
+    const first = openFormplayerFromNative('person');
+    const second = openFormplayerFromNative('person');
+    const secondId = await mounted.promise;
+    lookup.resolve([{ id: 'other' }]);
+    await expect(first).resolves.toMatchObject({
+      status: 'error',
+      formType: 'person',
+    });
+    expect(profileActivity.isBusy()).toBe(true);
+    openings.close(secondId);
+    openings.close(secondId);
+    resolveFormOperation(firstId, { status: 'cancelled', formType: 'person' });
+    await expect(second).resolves.toMatchObject({
+      status: 'cancelled',
+      formType: 'person',
+    });
+    expect(profileActivity.isBusy()).toBe(false);
+    expect(
+      jest
+        .mocked(logger.info)
+        .mock.calls.filter(([tag]) => tag === 'form-opening'),
+    ).toEqual([
+      ['form-opening', expect.stringMatching(/session=(\d+) .*outcome=failed/)],
+      [
+        'form-opening',
+        expect.stringMatching(/session=(\d+) .*outcome=cancelled/),
+      ],
+    ]);
+    const traceMessages = jest
+      .mocked(logger.info)
+      .mock.calls.filter(([tag]) => tag === 'form-opening')
+      .map(([, message]) => message.split(' ')[0]);
+    expect(new Set(traceMessages).size).toBe(2);
+  } finally {
+    openings.dispose();
+    appEvents.removeListener('openFormplayerRequested', listener);
+  }
+});
+
+test('early close releases the caller while actual lookup work still blocks profile switching', async () => {
+  const openings = new FormplayerOpenings(resolveFormOperation);
+  const lookup = deferred<{ id: string }[]>();
+  let operationId = '';
+  let opening: Promise<void> | undefined;
+  const mount = jest.fn();
+  const listener: Listener = payload => {
+    operationId = (payload as { operationId: string }).operationId;
+    opening = openings.open(operationId, 'person', {
+      loadSpecs: () =>
+        profileActivity.run('Initialize forms', () => lookup.promise),
+      mount,
+      getInitializer: () => undefined,
+      showFailure: jest.fn(),
+    });
+  };
+  appEvents.addListener('openFormplayerRequested', listener);
+  try {
+    const caller = openFormplayerFromNative('person');
+    expect(openings.close(operationId)).toBe(true);
+    await expect(caller).resolves.toMatchObject({ status: 'cancelled' });
+    expect(profileActivity.isBusy()).toBe(true);
+    lookup.resolve([{ id: 'person' }]);
+    await opening;
+    expect(profileActivity.isBusy()).toBe(false);
+    expect(mount).not.toHaveBeenCalled();
+  } finally {
+    openings.dispose();
+    appEvents.removeListener('openFormplayerRequested', listener);
+  }
 });
 
 test('revision count is profile-owned while theme remains global', async () => {
@@ -270,6 +366,83 @@ test('manager reset rejects queued sends and clears delayed ready callbacks', as
   jest.useRealTimers();
 });
 
+test.each(['fallback', 'explicit'] as const)(
+  'records %s readiness that enabled dispatch independently of the timer',
+  async source => {
+    jest.useFakeTimers();
+    const ref = { current: { injectJavaScript: jest.fn() } };
+    const manager = new FormulusWebViewMessageManager(
+      ref as never,
+      'Formplayer',
+      'opening',
+    );
+    const receive = (message: object) =>
+      manager.handleWebViewMessage({
+        nativeEvent: { data: JSON.stringify(message) },
+      } as never);
+    const requestId = (attempt: number) =>
+      /requestId: '([^']+)'/.exec(
+        ref.current.injectJavaScript.mock.calls[attempt][0],
+      )?.[1];
+
+    try {
+      formOpeningTraces.start('opening', false);
+      const init = manager.send('onFormInit', { operationId: 'opening' });
+      expect(ref.current.injectJavaScript).not.toHaveBeenCalled();
+      receive({ type: 'onFormulusReady' });
+      if (source === 'explicit')
+        receive({ type: 'formplayerReadyToReceiveInit' });
+      jest.advanceTimersByTime(1200);
+      receive({
+        type: 'response',
+        requestId: requestId(0),
+        error: 'Callback onFormInit not found',
+      });
+      receive({ type: 'formplayerReadyToReceiveInit' });
+      receive({
+        type: 'response',
+        requestId: requestId(1),
+        result: { status: 'ok' },
+      });
+      await expect(init).resolves.toEqual({ status: 'ok' });
+      receive({
+        type: '__odeFormOpening',
+        operationId: 'opening',
+        stage: 'initialized',
+      });
+      receive({
+        type: '__odeFormOpening',
+        operationId: 'another-opening',
+        stage: 'render',
+      });
+      expect(logger.info).not.toHaveBeenCalledWith(
+        'form-opening',
+        expect.any(String),
+      );
+      receive({
+        type: '__odeFormOpening',
+        operationId: 'opening',
+        stage: 'render',
+      });
+      expect(logger.info).toHaveBeenCalledWith(
+        'form-opening',
+        expect.stringContaining(`dispatchReadiness=${source}`),
+      );
+      expect(logger.info).toHaveBeenCalledWith(
+        'form-opening',
+        expect.stringMatching(/fallbackTimerFires=1/),
+      );
+      expect(logger.info).toHaveBeenCalledWith(
+        'form-opening',
+        expect.stringContaining('retries=1'),
+      );
+    } finally {
+      manager.reset();
+      jest.useRealTimers();
+    }
+  },
+);
+
 describe('headless host-resolved form version', () => {
   const { FormService } = require('../../services/FormService');
   const { databaseService } = require('../../database/DatabaseService');
@@ -319,4 +492,91 @@ describe('headless host-resolved form version', () => {
       expect.anything(),
     );
   });
+});
+
+test.each(['reset', 'replace', 'retire'] as const)(
+  '%s suppresses a deferred native reply without releasing real profile work early',
+  async change => {
+    const work = deferred();
+    const original = { injectJavaScript: jest.fn() };
+    const successor = { injectJavaScript: jest.fn() };
+    const ref = { current: original };
+    let live = true;
+    const manager = new FormulusWebViewMessageManager(
+      ref as never,
+      'Formplayer',
+      'owner',
+      {
+        isLive: () => live,
+        submit: jest.fn(),
+        finishSubmission: jest.fn(),
+      },
+    );
+    const { FormService } = require('../../services/FormService');
+    FormService.getInstance.mockReturnValueOnce(work.promise);
+    manager.handleWebViewMessage({
+      nativeEvent: {
+        data: JSON.stringify({
+          type: 'getAvailableForms',
+          messageId: 'old',
+        }),
+      },
+    } as never);
+    expect(FormService.getInstance).toHaveBeenCalledTimes(1);
+    expect(profileActivity.isBusy()).toBe(true);
+    if (change === 'reset') manager.reset();
+    if (change === 'replace') ref.current = successor;
+    if (change === 'retire') live = false;
+    expect(profileActivity.isBusy()).toBe(true);
+    work.resolve({ getFormSpecs: () => [] });
+    // Drain the handler and its profile wrapper.
+    await new Promise<void>(resolve => setImmediate(resolve));
+    expect(profileActivity.isBusy()).toBe(false);
+    expect(original.injectJavaScript).not.toHaveBeenCalled();
+    expect(successor.injectJavaScript).not.toHaveBeenCalled();
+  },
+);
+
+test('a live parent manager delivers its child result without checking active submission state', async () => {
+  const ref = { current: { injectJavaScript: jest.fn() } };
+  const submit = jest.fn();
+  const manager = new FormulusWebViewMessageManager(
+    ref as never,
+    'Formplayer',
+    'parent',
+    {
+      isLive: () => true,
+      submit,
+      finishSubmission: jest.fn(),
+    },
+  );
+  let childId = '';
+  const listener: Listener = payload => {
+    childId = (payload as { operationId: string }).operationId;
+  };
+  appEvents.addListener('openFormplayerRequested', listener);
+  try {
+    manager.handleWebViewMessage({
+      nativeEvent: {
+        data: JSON.stringify({
+          type: 'openFormplayer',
+          messageId: 'parent-call',
+          formType: 'child',
+        }),
+      },
+    } as never);
+    expect(childId).not.toBe('');
+    resolveFormOperation(childId, {
+      status: 'form_submitted',
+      formType: 'child',
+      formData: { embedded: true },
+    });
+    await new Promise<void>(resolve => setImmediate(resolve));
+    expect(ref.current.injectJavaScript).toHaveBeenCalledWith(
+      expect.stringContaining('"formData":{"embedded":true}'),
+    );
+    expect(submit).not.toHaveBeenCalled();
+  } finally {
+    appEvents.removeListener('openFormplayerRequested', listener);
+  }
 });

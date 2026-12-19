@@ -1,8 +1,21 @@
 import React from 'react';
-import { act, render } from '@testing-library/react-native';
+import { act, fireEvent, render } from '@testing-library/react-native';
 import FormplayerModal, { FormplayerModalHandle } from './FormplayerModal';
+import { localeSettingsService } from '../services/LocaleSettingsService';
+import { deferred } from '../services/testUtils/profileMocks';
 import { FormSpec } from '../services/FormService';
-import { createFormulusMessageHandlers } from '../webview/FormulusMessageHandlers';
+import {
+  appEvents,
+  createFormulusMessageHandlers,
+  openFormplayerFromNative,
+  type FormSessionBridge,
+  type Listener,
+} from '../webview/FormulusMessageHandlers';
+import {
+  FormulusWebViewMessageManager,
+  ObsoleteWebViewRequestError,
+} from '../webview/FormulusWebViewHandler';
+import { TouchableOpacity } from 'react-native';
 
 jest.mock('@react-native-async-storage/async-storage', () => ({
   __esModule: true,
@@ -128,10 +141,28 @@ jest.mock('./CustomAppWebView', () => {
   const react = jest.requireActual<typeof import('react')>('react');
   return {
     __esModule: true,
-    default: react.forwardRef((_props: unknown, ref) => {
-      react.useImperativeHandle(ref, () => ({ sendFormInit: mockInit }));
-      return null;
-    }),
+    default: react.forwardRef(
+      (
+        props: {
+          timingOperationId: string;
+          formSession: FormSessionBridge;
+          onDraftFlushed: (id: string, error?: string) => void;
+        },
+        ref,
+      ) => {
+        react.useImperativeHandle(ref, () => ({
+          sendFormInit: mockInit,
+          injectJavaScript: mockInject,
+        }));
+        react.useLayoutEffect(() => {
+          mockViews.set(props.timingOperationId, props);
+          return () => {
+            mockViews.delete(props.timingOperationId);
+          };
+        }, [props]);
+        return null;
+      },
+    ),
   };
 });
 
@@ -139,6 +170,27 @@ const mockSave = jest.fn(async () => 'new-id');
 const mockUpdate = jest.fn(async () => true);
 const mockConfirm = jest.fn();
 const mockInit = jest.fn(async () => {});
+const mockInject = jest.fn<void, [string]>();
+const mockViews = new Map<
+  string,
+  {
+    formSession: FormSessionBridge;
+    onDraftFlushed: (id: string, error?: string) => void;
+  }
+>();
+const openingSpec: FormSpec = {
+  id: 'person',
+  name: 'Person',
+  description: '',
+  schemaVersion: '2',
+  schema: { type: 'object' },
+  uiSchema: {},
+};
+const formData = { formType: 'person', finalData: { name: 'New' } };
+
+function handlersFor(id: string) {
+  return createFormulusMessageHandlers(mockViews.get(id)!.formSession);
+}
 
 beforeEach(() => jest.clearAllMocks());
 
@@ -147,7 +199,12 @@ test.each([false, true])(
   async edit => {
     const ref = React.createRef<FormplayerModalHandle>();
     const screen = render(
-      <FormplayerModal visible ref={ref} onClose={jest.fn()} />,
+      <FormplayerModal
+        visible
+        operationId="opening"
+        ref={ref}
+        onClose={jest.fn()}
+      />,
     );
     const spec: FormSpec = {
       id: 'person',
@@ -163,16 +220,15 @@ test.each([false, true])(
         null,
         edit ? 'existing' : null,
         null,
-        null,
       );
     });
     expect(mockInit).toHaveBeenCalledWith(
-      expect.objectContaining({ formType: 'person' }),
+      expect.objectContaining({ formType: 'person', operationId: 'opening' }),
     );
     // Mutating the available spec must not change the opened session's snapshot.
     spec.schemaVersion = '3';
     await act(async () => {
-      const handlers = createFormulusMessageHandlers();
+      const handlers = handlersFor('opening');
       if (edit)
         await handlers.onUpdateObservation({
           formType: 'person',
@@ -203,3 +259,331 @@ test.each([false, true])(
     screen.unmount();
   },
 );
+
+test('a retired modal cannot dispatch form init after asynchronous preparation', async () => {
+  const locale = deferred<'en'>();
+  const resolveLocale = jest
+    .spyOn(localeSettingsService, 'resolveActiveLocale')
+    .mockImplementationOnce(() => locale.promise);
+  const ref = React.createRef<FormplayerModalHandle>();
+  render(
+    <FormplayerModal
+      visible
+      operationId="retired"
+      ref={ref}
+      onClose={jest.fn()}
+    />,
+  );
+  let live = true;
+  const spec: FormSpec = {
+    id: 'person',
+    name: 'Person',
+    description: '',
+    schemaVersion: '2',
+    schema: { type: 'object' },
+    uiSchema: {},
+  };
+  try {
+    await act(async () => {
+      const result = ref.current!.initializeForm(
+        spec,
+        null,
+        null,
+        null,
+        false,
+        false,
+        false,
+        () => live,
+      );
+      expect(resolveLocale).toHaveBeenCalledTimes(1);
+      live = false;
+      locale.resolve('en');
+      await result;
+    });
+    expect(mockInit).not.toHaveBeenCalled();
+    expect(mockConfirm).not.toHaveBeenCalled();
+  } finally {
+    resolveLocale.mockRestore();
+  }
+});
+
+test('same-form parent cannot submit while covered, and a retired child cannot route into it', async () => {
+  const parentRef = React.createRef<FormplayerModalHandle>();
+  const parent = (isActive: boolean) => (
+    <FormplayerModal
+      visible
+      isActive={isActive}
+      operationId="parent"
+      ref={parentRef}
+      onClose={jest.fn()}
+    />
+  );
+  const screen = render(parent(true));
+  await act(async () =>
+    parentRef.current!.initializeForm(openingSpec, null, null, null),
+  );
+  const parentHandlers = handlersFor('parent');
+  screen.rerender(parent(false));
+  const childRef = React.createRef<FormplayerModalHandle>();
+  const child = render(
+    <FormplayerModal
+      visible
+      operationId="child"
+      ref={childRef}
+      onClose={jest.fn()}
+    />,
+  );
+  await act(async () =>
+    childRef.current!.initializeForm(openingSpec, null, null, null, true),
+  );
+  const childHandlers = handlersFor('child');
+  await expect(parentHandlers.onSubmitObservation(formData)).rejects.toThrow(
+    'no active form session',
+  );
+  await expect(
+    createFormulusMessageHandlers().onSubmitObservation(formData),
+  ).rejects.toThrow('no active form session');
+  expect(mockSave).not.toHaveBeenCalled();
+  expect(mockUpdate).not.toHaveBeenCalled();
+  child.unmount();
+  screen.rerender(parent(true));
+  await expect(childHandlers.onSubmitObservation(formData)).rejects.toThrow(
+    'no active form session',
+  );
+  await expect(
+    parentHandlers.onUpdateObservation({ ...formData, observationId: 'other' }),
+  ).rejects.toThrow('does not match');
+  await expect(
+    parentHandlers.onSubmitObservation({ ...formData, formType: 'other' }),
+  ).rejects.toThrow('does not match');
+  expect(mockSave).not.toHaveBeenCalled();
+  expect(mockUpdate).not.toHaveBeenCalled();
+  await act(async () => {
+    await expect(parentHandlers.onSubmitObservation(formData)).resolves.toBe(
+      'new-id',
+    );
+  });
+  expect(mockSave).toHaveBeenCalledTimes(1);
+});
+
+test('an edit cannot update a different observation', async () => {
+  const ref = React.createRef<FormplayerModalHandle>();
+  render(
+    <FormplayerModal
+      visible
+      operationId="edit"
+      ref={ref}
+      onClose={jest.fn()}
+    />,
+  );
+  await act(async () =>
+    ref.current!.initializeForm(openingSpec, null, 'own-row', null),
+  );
+  await expect(
+    handlersFor('edit').onUpdateObservation({
+      ...formData,
+      observationId: 'other-row',
+    }),
+  ).rejects.toThrow('does not match');
+  expect(mockUpdate).not.toHaveBeenCalled();
+  expect(mockSave).not.toHaveBeenCalled();
+});
+
+test('a nested child replies before close and returns embedded data to its caller', async () => {
+  let id = '';
+  const listener: Listener = payload => {
+    id = (payload as { operationId: string }).operationId;
+  };
+  appEvents.addListener('openFormplayerRequested', listener);
+  try {
+    const caller = openFormplayerFromNative('person');
+    const ref = React.createRef<FormplayerModalHandle>();
+    const injectJavaScript = jest.fn();
+    const onClose = jest.fn(() =>
+      expect(injectJavaScript).toHaveBeenCalledTimes(1),
+    );
+    render(
+      <FormplayerModal visible operationId={id} ref={ref} onClose={onClose} />,
+    );
+    await act(async () =>
+      ref.current!.initializeForm(openingSpec, null, null, null, true, true),
+    );
+    const manager = new FormulusWebViewMessageManager(
+      { current: { injectJavaScript } } as never,
+      'Formplayer',
+      id,
+      mockViews.get(id)!.formSession,
+    );
+    await act(async () => {
+      manager.handleWebViewMessage({
+        nativeEvent: {
+          data: JSON.stringify({
+            type: 'submitObservation',
+            messageId: 'child',
+            ...formData,
+          }),
+        },
+      } as never);
+      await expect(caller).resolves.toMatchObject({
+        status: 'form_submitted',
+        formData: formData.finalData,
+      });
+    });
+    expect(injectJavaScript).toHaveBeenCalledWith(
+      expect.stringContaining('"messageId":"child"'),
+    );
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(mockSave).not.toHaveBeenCalled();
+    expect(mockUpdate).not.toHaveBeenCalled();
+  } finally {
+    appEvents.removeListener('openFormplayerRequested', listener);
+  }
+});
+
+test('late flush replies and close confirmations cannot close a different session', async () => {
+  const ref = React.createRef<FormplayerModalHandle>();
+  const onClose = jest.fn();
+  const screen = render(
+    <FormplayerModal visible operationId="old" ref={ref} onClose={onClose} />,
+  );
+  await act(async () =>
+    ref.current!.initializeForm(openingSpec, null, null, null),
+  );
+  fireEvent.press(screen.UNSAFE_getByType(TouchableOpacity));
+  const confirm = mockConfirm.mock.calls.at(-1)![0].buttons[1].onPress;
+  const oldView = mockViews.get('old')!;
+  await act(async () => {
+    void confirm();
+  });
+  const oldId = /const messageId = "([^"]+)"/.exec(
+    mockInject.mock.calls.at(-1)![0],
+  )![1];
+  const warn = jest.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    await act(async () => {
+      oldView.onDraftFlushed(oldId, 'failed');
+    });
+  } finally {
+    warn.mockRestore();
+  }
+  const closeAnyway = mockConfirm.mock.calls.at(-1)![0].buttons[1].onPress;
+  screen.unmount();
+  const nextRef = React.createRef<FormplayerModalHandle>();
+  const nextClose = jest.fn();
+  const next = render(
+    <FormplayerModal
+      visible
+      operationId="next"
+      ref={nextRef}
+      onClose={nextClose}
+    />,
+  );
+  await act(async () =>
+    nextRef.current!.initializeForm(openingSpec, null, null, null),
+  );
+  fireEvent.press(next.UNSAFE_getByType(TouchableOpacity));
+  await act(async () => {
+    void mockConfirm.mock.calls.at(-1)![0].buttons[1].onPress();
+  });
+  const nextId = /const messageId = "([^"]+)"/.exec(
+    mockInject.mock.calls.at(-1)![0],
+  )![1];
+  await act(async () => {
+    closeAnyway();
+    mockViews.get('next')!.onDraftFlushed(oldId);
+  });
+  expect(onClose).not.toHaveBeenCalled();
+  expect(nextClose).not.toHaveBeenCalled();
+  await act(async () => {
+    mockViews.get('next')!.onDraftFlushed(nextId);
+  });
+  expect(nextClose).toHaveBeenCalledTimes(1);
+});
+
+test.each([
+  ['retired modal', false, new Error('obsolete WebView reply')],
+  [
+    'replaced WebView',
+    true,
+    new ObsoleteWebViewRequestError('WebView request is no longer current'),
+  ],
+] as const)(
+  'a rejected send from a %s does not display an init error',
+  async (_source, keepModal, error) => {
+    const send = deferred<void>();
+    const started = deferred<void>();
+    mockInit.mockImplementationOnce(() => {
+      started.resolve();
+      return send.promise;
+    });
+    const ref = React.createRef<FormplayerModalHandle>();
+    render(
+      <FormplayerModal
+        visible
+        operationId="old-init"
+        ref={ref}
+        onClose={jest.fn()}
+      />,
+    );
+    let live = true;
+    await act(async () => {
+      const work = ref.current!.initializeForm(
+        openingSpec,
+        null,
+        null,
+        null,
+        false,
+        false,
+        false,
+        () => live,
+      );
+      await started.promise;
+      live = keepModal;
+      send.reject(error);
+      await work;
+    });
+    expect(mockInit).toHaveBeenCalledTimes(1);
+    expect(mockConfirm).not.toHaveBeenCalled();
+  },
+);
+
+test('unmounting a nested form preserves the root observation location session', async () => {
+  const { geolocationService } = jest.requireMock<
+    typeof import('../services/GeolocationService')
+  >('../services/GeolocationService');
+  const stopRootLocation = jest.fn();
+  jest
+    .mocked(geolocationService.beginObservationSession)
+    .mockReturnValueOnce(stopRootLocation);
+  const parentRef = React.createRef<FormplayerModalHandle>();
+  const parent = render(
+    <FormplayerModal
+      visible
+      operationId="location-parent"
+      ref={parentRef}
+      onClose={jest.fn()}
+    />,
+  );
+  await act(async () =>
+    parentRef.current!.initializeForm(openingSpec, null, null, null),
+  );
+
+  const childRef = React.createRef<FormplayerModalHandle>();
+  const child = render(
+    <FormplayerModal
+      visible
+      operationId="location-child"
+      ref={childRef}
+      onClose={jest.fn()}
+    />,
+  );
+  await act(async () =>
+    childRef.current!.initializeForm(openingSpec, null, null, null, true),
+  );
+  child.unmount();
+  expect(geolocationService.beginObservationSession).toHaveBeenCalledTimes(1);
+  expect(geolocationService.endObservationSession).not.toHaveBeenCalled();
+  expect(stopRootLocation).not.toHaveBeenCalled();
+  parent.unmount();
+  expect(stopRootLocation).toHaveBeenCalledTimes(1);
+});

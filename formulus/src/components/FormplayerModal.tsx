@@ -1,6 +1,8 @@
 import React, {
   useRef,
   useEffect,
+  useLayoutEffect,
+  useMemo,
   useState,
   useCallback,
   useImperativeHandle,
@@ -19,13 +21,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import CustomAppWebView, {
   CustomAppWebViewHandle,
 } from '../components/CustomAppWebView';
+import { ObsoleteWebViewRequestError } from '../webview/FormulusWebViewHandler';
 import { useScreenShellStyle } from '../hooks/useScreenShellStyle';
 import Icon from '@react-native-vector-icons/material-icons';
 import {
   resolveFormOperation,
-  resolveFormOperationByType,
-  setActiveFormplayerModal,
-  clearActiveFormplayerModalIfMatches,
+  type FormSessionBridge,
+  type FormSubmission,
 } from '../webview/FormulusMessageHandlers';
 import {
   FormCompletionResult,
@@ -41,7 +43,12 @@ import {
   odeFormplayerHeaderHeight,
 } from '../theme/odeDesign';
 import { FormSpec, FormService } from '../services';
+import { formOpeningTraces } from '../diagnostics/FormOpeningTrace';
 import { collectLinkedFormIds } from '../utils/collectLinkedFormIds';
+import {
+  loadFormExtensionSources,
+  selectFormExtensionSources,
+} from '../services/FormExtensionSources';
 import { ExtensionService } from '../services/ExtensionService';
 import RNFS from 'react-native-fs';
 import { useAppTheme } from '../contexts/AppThemeContext';
@@ -82,6 +89,7 @@ async function buildLinkedFormSpecs(
 
 interface FormplayerModalProps {
   visible: boolean;
+  operationId?: string;
   isActive?: boolean;
   onClose: () => void;
 }
@@ -92,16 +100,11 @@ export interface FormplayerModalHandle {
     params: Record<string, unknown> | null,
     observationId: string | null,
     existingObservationData: Record<string, unknown> | null,
-    operationId: string | null,
     subObservationMode?: boolean,
     skipFinalize?: boolean,
     skipDraftSelection?: boolean,
-  ) => void;
-  handleSubmission: (data: {
-    formType: string;
-    finalData: Record<string, unknown>;
-    observationId?: string | null;
-  }) => Promise<string>;
+    isLive?: () => boolean,
+  ) => Promise<void>;
   /** Ask the Formplayer WebView to flush a pending root draft to localStorage. */
   flushDraft: () => void;
   /** Resolves only after refresh and draft storage complete; rejects on error/timeout/unmount. */
@@ -109,10 +112,38 @@ export interface FormplayerModalHandle {
 }
 
 const FormplayerModal = forwardRef<FormplayerModalHandle, FormplayerModalProps>(
-  ({ visible, isActive = true, onClose }, ref) => {
+  ({ visible, isActive = true, onClose, operationId }, ref) => {
     const webViewRef = useRef<CustomAppWebViewHandle>(null);
-    // Snapshot the opening spec; bundle/cache refreshes must not change this session.
-    const sessionFormVersionRef = useRef('1.0');
+    // Snapshot the opening context. Later bundle refreshes and bridge payloads
+    // cannot redirect an edit or substitute a different schema version.
+    const submissionContext = useRef<{
+      formType: string;
+      observationId: string | null;
+      formVersion: string;
+    } | null>(null);
+    const observationLocationCleanup = useRef<(() => void) | undefined>(
+      undefined,
+    );
+    const mounted = useRef(false);
+    const retired = useRef(false);
+    const active = useRef(false);
+    const closing = useRef(false);
+    const submitting = useRef(false);
+    const afterSubmissionReply = useRef<(() => void) | null>(null);
+    const openingIsLive = useRef<() => boolean>(() => true);
+    const sessionIsLive = useCallback(
+      () => mounted.current && !retired.current && openingIsLive.current(),
+      [],
+    );
+    useLayoutEffect(() => {
+      mounted.current = true;
+      return () => {
+        mounted.current = false;
+      };
+    }, []);
+    useLayoutEffect(() => {
+      active.current = visible && isActive;
+    }, [visible, isActive]);
     const [profileId] = useState(() => getActiveProfile().id);
     const flushSequence = useRef(0);
     const pendingFlushes = useRef(
@@ -142,11 +173,11 @@ const FormplayerModal = forwardRef<FormplayerModalHandle, FormplayerModalProps>(
           'Formplayer draft flush',
           () =>
             new Promise<void>((resolve, reject) => {
-              if (!webViewRef.current) {
+              if (!sessionIsLive() || !webViewRef.current) {
                 reject(new Error('Formplayer WebView is unavailable'));
                 return;
               }
-              const messageId = `draft-flush-${++flushSequence.current}`;
+              const messageId = `draft-flush-${operationId ?? 'local'}-${++flushSequence.current}`;
               const timer = setTimeout(
                 () =>
                   handleDraftFlushed(
@@ -171,7 +202,7 @@ const FormplayerModal = forwardRef<FormplayerModalHandle, FormplayerModalProps>(
       })(); true;`);
             }),
         ),
-      [handleDraftFlushed],
+      [handleDraftFlushed, operationId, sessionIsLive],
     );
     useEffect(() => {
       const pending = pendingFlushes.current;
@@ -204,11 +235,8 @@ const FormplayerModal = forwardRef<FormplayerModalHandle, FormplayerModalProps>(
       string,
       unknown
     > | null>(null);
-    const [currentOperationId, setCurrentOperationId] = useState<string | null>(
-      null,
-    );
 
-    // Track if form has been successfully submitted to avoid double resolution
+    // A submitted form must not recreate its draft during close.
     const [formSubmitted, setFormSubmitted] = useState(false);
 
     // Sub-observation (embedded child) forms: return JSON only; do not persist as top-level observations.
@@ -239,46 +267,35 @@ const FormplayerModal = forwardRef<FormplayerModalHandle, FormplayerModalProps>(
         : undefined;
 
     const completeClose = useCallback(() => {
+      if (!sessionIsLive()) return;
+      retired.current = true;
       // Clear any existing timeout
       if (closeTimeoutRef.current) {
         clearTimeout(closeTimeoutRef.current);
       }
 
-      // Only resolve with cancelled status if form hasn't been successfully submitted AND we have a valid operation
-      if (!formSubmitted && currentOperationId) {
-        const completionResult: FormCompletionResult = {
-          status: 'cancelled',
-          formType: currentFormType || 'unknown',
-          message: 'Form was closed without submission',
-        };
-
-        resolveFormOperation(currentOperationId, completionResult);
-        // Clear the operation ID immediately to prevent double resolution
-        setCurrentOperationId(null);
-      } else if (!formSubmitted && currentFormType) {
-        const completionResult: FormCompletionResult = {
-          status: 'cancelled',
-          formType: currentFormType,
-          message: 'Form was closed without submission',
-        };
-
-        resolveFormOperationByType(currentFormType, completionResult);
-      }
-
-      geolocationService.endObservationSession();
+      observationLocationCleanup.current?.();
+      observationLocationCleanup.current = undefined;
       onClose();
 
       // Reset closing state after a short delay to prevent rapid re-opening issues
       closeTimeoutRef.current = setTimeout(() => {
         setIsClosing(false);
       }, 500);
-    }, [onClose, currentOperationId, currentFormType, formSubmitted]);
+    }, [onClose, sessionIsLive]);
 
     // Create a debounced close handler to prevent multiple rapid close attempts
     const performClose = useCallback(async () => {
       // Prevent multiple close attempts
-      if (isClosing || isSubmitting) return;
+      if (
+        !sessionIsLive() ||
+        !active.current ||
+        closing.current ||
+        submitting.current
+      )
+        return;
 
+      closing.current = true;
       setIsClosing(true);
       // Keep the document mounted until a root draft is durably saved. Nested
       // sessions return data only, and successful submits must not recreate drafts.
@@ -286,6 +303,8 @@ const FormplayerModal = forwardRef<FormplayerModalHandle, FormplayerModalProps>(
         try {
           await flushDraftAsync();
         } catch (error) {
+          if (!sessionIsLive()) return;
+          closing.current = false;
           console.error(
             'Cannot close Formplayer before saving its draft:',
             error,
@@ -304,6 +323,14 @@ const FormplayerModal = forwardRef<FormplayerModalHandle, FormplayerModalProps>(
                 text: t('formplayer.closeAnyway'),
                 variant: 'danger',
                 onPress: () => {
+                  if (
+                    !sessionIsLive() ||
+                    !active.current ||
+                    closing.current ||
+                    submitting.current
+                  )
+                    return;
+                  closing.current = true;
                   setIsClosing(true);
                   completeClose();
                 },
@@ -316,8 +343,7 @@ const FormplayerModal = forwardRef<FormplayerModalHandle, FormplayerModalProps>(
 
       completeClose();
     }, [
-      isClosing,
-      isSubmitting,
+      sessionIsLive,
       currentFormType,
       formSubmitted,
       flushDraftAsync,
@@ -327,7 +353,13 @@ const FormplayerModal = forwardRef<FormplayerModalHandle, FormplayerModalProps>(
     ]);
 
     const handleClose = useCallback(() => {
-      if (isClosing || isSubmitting) return;
+      if (
+        !sessionIsLive() ||
+        !active.current ||
+        closing.current ||
+        submitting.current
+      )
+        return;
 
       if (webViewRef.current?.canGoBack?.()) {
         webViewRef.current.goBack();
@@ -342,9 +374,7 @@ const FormplayerModal = forwardRef<FormplayerModalHandle, FormplayerModalProps>(
           { text: t('common.close'), variant: 'danger', onPress: performClose },
         ],
       });
-    }, [isClosing, isSubmitting, performClose, showConfirm, t]);
-
-    // Removed closeFormplayer event listener - now using direct promise-based submission handling
+    }, [sessionIsLive, performClose, showConfirm, t]);
 
     // Cleanup timeout on unmount
     useEffect(() => {
@@ -352,7 +382,8 @@ const FormplayerModal = forwardRef<FormplayerModalHandle, FormplayerModalProps>(
         if (closeTimeoutRef.current) {
           clearTimeout(closeTimeoutRef.current);
         }
-        geolocationService.endObservationSession();
+        observationLocationCleanup.current?.();
+        observationLocationCleanup.current = undefined;
       };
     }, []);
 
@@ -372,12 +403,20 @@ const FormplayerModal = forwardRef<FormplayerModalHandle, FormplayerModalProps>(
       params: Record<string, unknown> | null,
       observationId: string | null,
       existingObservationData: Record<string, unknown> | null,
-      operationId: string | null,
       subObservationMode: boolean = false,
       skipFinalize: boolean = false,
       skipDraftSelection: boolean = false,
+      isLive = () => true,
     ) =>
       profileActivity.run('Formplayer initialize', async () => {
+        openingIsLive.current = isLive;
+        if (!sessionIsLive()) return;
+        formOpeningTraces.mark(operationId, 'native');
+        const openingContext = {
+          formType: formType.id,
+          observationId,
+          formVersion: formType.schemaVersion,
+        };
         // Check if WebView is ready, if not log a warning (retry logic will handle it)
         if (!webViewReady) {
           console.warn(
@@ -385,13 +424,13 @@ const FormplayerModal = forwardRef<FormplayerModalHandle, FormplayerModalProps>(
           );
         }
 
-        sessionFormVersionRef.current = formType.schemaVersion;
         subObservationModeRef.current = subObservationMode;
         skipFinalizeRef.current = skipFinalize;
 
         // GPS session: skip for sub-observations (data is not persisted with geo).
         if (!subObservationMode) {
-          geolocationService.beginObservationSession();
+          observationLocationCleanup.current =
+            geolocationService.beginObservationSession();
         }
 
         setCurrentFormType(formType.id);
@@ -414,7 +453,6 @@ const FormplayerModal = forwardRef<FormplayerModalHandle, FormplayerModalProps>(
         setCurrentFormDisplayName(displayName);
         setCurrentObservationData(existingObservationData);
         setCurrentParams(params);
-        setCurrentOperationId(operationId);
         setFormSubmitted(false); // Reset submission flag for new form
 
         // Forward the custom app's theme colors to the Formplayer WebView so
@@ -452,6 +490,7 @@ const FormplayerModal = forwardRef<FormplayerModalHandle, FormplayerModalProps>(
         };
 
         // Load extensions for this form
+        formOpeningTraces.mark(operationId, 'extensionStart');
         const customAppPath = profilePaths.app();
         let extensions = undefined;
         try {
@@ -518,7 +557,9 @@ const FormplayerModal = forwardRef<FormplayerModalHandle, FormplayerModalProps>(
           // Continue without extensions - not a fatal error
         }
 
+        if (!sessionIsLive()) return;
         if (!formType.schema) {
+          formOpeningTraces.finish(operationId, 'failed');
           console.error(
             'FormplayerModal: formType.schema is null/undefined for form:',
             formType.id,
@@ -533,112 +574,36 @@ const FormplayerModal = forwardRef<FormplayerModalHandle, FormplayerModalProps>(
           return;
         }
 
-        // Scan custom question types and validators, read their source code
-        // Check app/question_types and app/validators (bundle root) and app/forms/question_types, app/forms/validators (legacy)
-        let customQuestionTypes = undefined;
+        let customQuestionTypes: FormInitData['customQuestionTypes'];
+        const linkedFormSpecs = await buildLinkedFormSpecs(formType.schema);
         try {
-          const qtDirs = [
-            `${customAppPath}/question_types`,
-            `${customAppPath}/forms/question_types`,
-            `${profilePaths.forms()}/question_types`,
-          ];
-
-          const validatorDirs = [
-            `${customAppPath}/validators`,
-            `${customAppPath}/forms/validators`,
-            `${profilePaths.forms()}/validators`,
-          ];
-
-          const custom_types: Record<string, { source: string }> = {};
-          const validators: Record<string, { source: string }> = {};
-
-          // Scan custom question types
-          for (const qtDir of qtDirs) {
-            const qtDirExists = await RNFS.exists(qtDir);
-            if (!qtDirExists) {
-              continue;
-            }
-
-            const folders = await RNFS.readDir(qtDir);
-
-            for (const folder of folders) {
-              if (folder.isDirectory() && !custom_types[folder.name]) {
-                // Try renderer.js first, then index.js as fallback
-                const rendererPath = `${folder.path}/renderer.js`;
-                const indexPath = `${folder.path}/index.js`;
-                const hasRenderer = await RNFS.exists(rendererPath);
-                const hasIndex = !hasRenderer && (await RNFS.exists(indexPath));
-                const jsPath = hasRenderer
-                  ? rendererPath
-                  : hasIndex
-                    ? indexPath
-                    : null;
-
-                if (jsPath) {
-                  // Read the source code so the WebView can evaluate it directly
-                  const source = await RNFS.readFile(jsPath, 'utf8');
-                  custom_types[folder.name] = { source };
-                } else {
-                  console.warn(
-                    `[FormplayerModal] Skipping "${folder.name}": no renderer.js or index.js found`,
-                  );
-                }
-              }
-            }
-          }
-
-          // Scan custom validators
-          for (const validatorDir of validatorDirs) {
-            const validatorDirExists = await RNFS.exists(validatorDir);
-            if (!validatorDirExists) {
-              continue;
-            }
-
-            const folders = await RNFS.readDir(validatorDir);
-
-            for (const folder of folders) {
-              if (folder.isDirectory() && !validators[folder.name]) {
-                // Validators use index.js (standard convention)
-                const indexPath = `${folder.path}/index.js`;
-                const hasIndex = await RNFS.exists(indexPath);
-
-                if (hasIndex) {
-                  // Read the source code so the WebView can evaluate it directly
-                  const source = await RNFS.readFile(indexPath, 'utf8');
-                  validators[folder.name] = { source };
-                } else {
-                  console.warn(
-                    `[FormplayerModal] Skipping validator "${folder.name}": no index.js found`,
-                  );
-                }
-              }
-            }
-          }
-
-          // Build manifest with both question types and validators
-          if (
-            Object.keys(custom_types).length > 0 ||
-            Object.keys(validators).length > 0
-          ) {
-            customQuestionTypes = {
-              custom_types:
-                Object.keys(custom_types).length > 0 ? custom_types : undefined,
-              validators:
-                Object.keys(validators).length > 0 ? validators : undefined,
-            };
-          } else {
-            console.warn(
-              '[FormplayerModal] No custom question types or validators found in any path',
-            );
-          }
+          const sources = await loadFormExtensionSources(
+            customAppPath,
+            profilePaths.forms(),
+          );
+          customQuestionTypes = selectFormExtensionSources(
+            sources,
+            formType.schema,
+            formType.uiSchema,
+            linkedFormSpecs,
+            extensions as FormInitData['extensions'],
+          );
         } catch (error) {
           console.warn(
-            'Failed to scan custom question types and validators:',
+            'Failed to load custom question types and validators:',
             error,
           );
         }
 
+        formOpeningTraces.mark(operationId, 'extensions');
+        formOpeningTraces.measure(operationId, {
+          renderers: Object.keys(customQuestionTypes?.custom_types ?? {})
+            .length,
+          validators: Object.keys(customQuestionTypes?.validators ?? {}).length,
+        });
+
         const formInitData = {
+          operationId,
           formType: formType.id,
           observationId: observationId,
           params: formParams,
@@ -650,19 +615,26 @@ const FormplayerModal = forwardRef<FormplayerModalHandle, FormplayerModalProps>(
           subObservationMode,
           skipFinalize,
           skipDraftSelection,
-          linkedFormSpecs: await buildLinkedFormSpecs(formType.schema),
+          linkedFormSpecs,
         } as FormInitData;
 
+        if (!sessionIsLive()) return;
+        formOpeningTraces.mark(operationId, 'prepared');
         if (!webViewRef.current) {
+          formOpeningTraces.finish(operationId, 'failed');
           console.warn(
             'FormplayerModal: WebView ref is not available when trying to initialize form',
           );
           return;
         }
 
+        submissionContext.current = openingContext;
         try {
           await webViewRef.current.sendFormInit(formInitData);
         } catch (error) {
+          if (!sessionIsLive() || error instanceof ObsoleteWebViewRequestError)
+            return;
+          formOpeningTraces.finish(operationId, 'failed');
           console.error(
             'FormplayerModal: Error sending form init data:',
             error,
@@ -679,25 +651,37 @@ const FormplayerModal = forwardRef<FormplayerModalHandle, FormplayerModalProps>(
 
     // Handle form submission directly (called by WebView message handler)
     const handleSubmission = useCallback(
-      async (data: {
-        formType: string;
-        finalData: Record<string, unknown>;
-        observationId?: string | null;
-      }): Promise<string> =>
+      async (data: FormSubmission): Promise<string> =>
         profileActivity.run('Formplayer submit', async () => {
-          const {
-            formType,
-            finalData,
-            observationId: observationIdFromBridge,
-          } = data;
-          const effectiveObservationId =
-            observationIdFromBridge ?? currentObservationId;
+          const context = submissionContext.current;
+          if (
+            !sessionIsLive() ||
+            !active.current ||
+            closing.current ||
+            submitting.current ||
+            !context
+          ) {
+            throw new Error(
+              'Form submission failed: no active form session. Close and reopen the form.',
+            );
+          }
+          const { formType, finalData, observationId } = data;
+          const effectiveObservationId = context.observationId;
+          if (
+            formType !== context.formType ||
+            (observationId !== undefined &&
+              observationId !== effectiveObservationId)
+          ) {
+            throw new Error('Form submission does not match the open form.');
+          }
+          submitting.current = true;
 
           // Set submitting state
           setIsSubmitting(true);
 
           try {
             const subObservationMode = subObservationModeRef.current;
+            const skipFinalize = skipFinalizeRef.current;
             const localRepo = subObservationMode
               ? null
               : databaseService.getLocalRepo();
@@ -708,7 +692,7 @@ const FormplayerModal = forwardRef<FormplayerModalHandle, FormplayerModalProps>(
             const persistResult = await persistObservationWithAttachments(
               {
                 formType,
-                formVersion: sessionFormVersionRef.current,
+                formVersion: context.formVersion,
                 finalData,
                 observationId: effectiveObservationId,
                 subObservationMode,
@@ -728,6 +712,8 @@ const FormplayerModal = forwardRef<FormplayerModalHandle, FormplayerModalProps>(
             const resultObservationId = persistResult.observationId;
             const resultFormData = persistResult.formData;
 
+            if (!sessionIsLive()) return resultObservationId;
+
             // Mark form as successfully submitted
             setFormSubmitted(true);
 
@@ -741,18 +727,22 @@ const FormplayerModal = forwardRef<FormplayerModalHandle, FormplayerModalProps>(
               formType: formType,
             };
 
-            if (currentOperationId) {
-              resolveFormOperation(currentOperationId, completionResult);
-              setCurrentOperationId(null);
-            } else {
-              resolveFormOperationByType(formType, completionResult);
-            }
-
-            if (subObservationModeRef.current && skipFinalizeRef.current) {
-              setIsSubmitting(false);
-              onClose();
+            if (subObservationMode && skipFinalize) {
+              // The child still owns the bridge reply. Close it after sending
+              // that reply, then let the parent's awaiting request complete.
+              afterSubmissionReply.current = () => {
+                if (!sessionIsLive()) return;
+                if (operationId)
+                  resolveFormOperation(operationId, completionResult);
+                retired.current = true;
+                setIsSubmitting(false);
+                onClose();
+              };
               return resultObservationId;
             }
+
+            if (operationId)
+              resolveFormOperation(operationId, completionResult);
 
             const successMessage = effectiveObservationId
               ? t('formplayer.submitSuccessUpdated')
@@ -765,6 +755,8 @@ const FormplayerModal = forwardRef<FormplayerModalHandle, FormplayerModalProps>(
                   text: t('common.ok'),
                   variant: 'primary',
                   onPress: () => {
+                    if (!sessionIsLive()) return;
+                    retired.current = true;
                     setIsSubmitting(false);
                     onClose();
                   },
@@ -774,6 +766,8 @@ const FormplayerModal = forwardRef<FormplayerModalHandle, FormplayerModalProps>(
 
             return resultObservationId;
           } catch (error) {
+            submitting.current = false;
+            if (!sessionIsLive()) throw error;
             console.error('FormplayerModal: Error in handleSubmission:', error);
             setIsSubmitting(false);
 
@@ -787,11 +781,7 @@ const FormplayerModal = forwardRef<FormplayerModalHandle, FormplayerModalProps>(
                   : 'Unknown error occurred',
             };
 
-            if (currentOperationId) {
-              resolveFormOperation(currentOperationId, errorResult);
-            } else {
-              resolveFormOperationByType(formType, errorResult);
-            }
+            if (operationId) resolveFormOperation(operationId, errorResult);
 
             showConfirm({
               title: t('common.error'),
@@ -803,20 +793,27 @@ const FormplayerModal = forwardRef<FormplayerModalHandle, FormplayerModalProps>(
             throw error;
           }
         }),
-      [currentObservationId, currentOperationId, onClose, showConfirm, t],
+      [operationId, onClose, sessionIsLive, showConfirm, t],
     );
 
-    // Register/unregister modal with message handlers and reset form state.
-    // Stacked modals (e.g. sub-observation child): parent stays visible but inactive — it must NOT
-    // clear the global ref, or the child's submit would miss the active modal and fail or persist wrongly.
-    useEffect(() => {
-      if (visible && isActive) {
-        setActiveFormplayerModal({ handleSubmission });
-        return () => {
-          clearActiveFormplayerModalIfMatches(handleSubmission);
-        };
-      }
+    const submitRef = useRef(handleSubmission);
+    useLayoutEffect(() => {
+      submitRef.current = handleSubmission;
+    }, [handleSubmission]);
+    const formSession = useMemo<FormSessionBridge>(
+      () => ({
+        isLive: sessionIsLive,
+        submit: data => submitRef.current(data),
+        finishSubmission: () => {
+          const closeChild = afterSubmissionReply.current;
+          afterSubmissionReply.current = null;
+          closeChild?.();
+        },
+      }),
+      [sessionIsLive],
+    );
 
+    useEffect(() => {
       if (!visible) {
         const timeoutId = setTimeout(() => {
           setCurrentFormType(null);
@@ -832,7 +829,7 @@ const FormplayerModal = forwardRef<FormplayerModalHandle, FormplayerModalProps>(
       }
 
       return undefined;
-    }, [visible, isActive, handleSubmission]);
+    }, [visible]);
 
     useEffect(() => {
       if (
@@ -849,7 +846,6 @@ const FormplayerModal = forwardRef<FormplayerModalHandle, FormplayerModalProps>(
 
     useImperativeHandle(ref, () => ({
       initializeForm,
-      handleSubmission,
       flushDraftAsync,
       flushDraft: () => {
         void flushDraftAsync().catch(error =>
@@ -919,6 +915,8 @@ const FormplayerModal = forwardRef<FormplayerModalHandle, FormplayerModalProps>(
               appUrl={formplayerUri}
               iosReadAccessUrl={formplayerReadAccessUrl}
               appName="Formplayer"
+              timingOperationId={operationId}
+              formSession={formSession}
               backgroundColor={themeColors.background as string}
               onLoadEndProp={handleWebViewLoad}
               onDraftFlushed={handleDraftFlushed}
