@@ -51,6 +51,7 @@ export class FormulusWebViewMessageManager {
     }
   > = new Map();
   private nativeSideHandlers: ReturnType<typeof createFormulusMessageHandlers>;
+  readonly locationOwner = Symbol();
   private generation = 0;
   private readinessSource?: ReadinessSource;
   private formInitRetryCount = 0;
@@ -67,7 +68,10 @@ export class FormulusWebViewMessageManager {
     this.webViewRef = webViewRef;
     this.appName = appName;
     this.logPrefix = `[${this.appName}]`;
-    this.nativeSideHandlers = createFormulusMessageHandlers(formSession);
+    this.nativeSideHandlers = createFormulusMessageHandlers(
+      formSession,
+      this.locationOwner,
+    );
   }
 
   public isSessionLive(): boolean {

@@ -368,10 +368,16 @@ const CustomAppWebView = forwardRef<
 
     useEffect(() => {
       const onLocationUpdate = (payload: {
+        owner?: symbol;
         fieldId: string;
         location: Record<string, unknown>;
       }) => {
-        if (!webViewRef.current) return;
+        if (
+          payload.owner !== messageManager.locationOwner ||
+          !messageManager.isSessionLive() ||
+          !webViewRef.current
+        )
+          return;
         webViewRef.current.postMessage(
           JSON.stringify({
             type: 'locationWatchUpdate',
@@ -394,7 +400,7 @@ const CustomAppWebView = forwardRef<
           onLocationUpdate as Listener,
         );
       };
-    }, []);
+    }, [messageManager]);
 
     const handleNavigationStateChange = useCallback(
       (navState: WebViewNavigation) => {

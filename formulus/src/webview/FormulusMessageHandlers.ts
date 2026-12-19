@@ -242,7 +242,10 @@ export function disposeFormulusMessageHandlers(handlers: object): void {
   handlerCleanups.get(handlers)?.();
 }
 
-export function createFormulusMessageHandlers(formSession?: FormSessionBridge) {
+export function createFormulusMessageHandlers(
+  formSession?: FormSessionBridge,
+  locationOwner?: symbol,
+) {
   const submit = (data: FormSubmission): Promise<string> => {
     if (!formSession?.isLive()) {
       throw new Error(
@@ -824,7 +827,10 @@ export function createFormulusMessageHandlers(formSession?: FormSessionBridge) {
         stopLocationWatch();
         locationWatch = {
           fieldId,
-          stop: GeolocationService.getInstance().startAppLocationWatch(fieldId),
+          stop: GeolocationService.getInstance().startAppLocationWatch(
+            fieldId,
+            locationOwner,
+          ),
         };
         return { status: 'started' };
       } catch (error) {

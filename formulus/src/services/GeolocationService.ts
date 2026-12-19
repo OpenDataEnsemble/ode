@@ -64,6 +64,7 @@ export class GeolocationService {
     let watchId: number | null = null;
 
     const cleanup = () => {
+      if (cancelled) return;
       cancelled = true;
       if (watchId !== null) {
         Geolocation.clearWatch(watchId);
@@ -147,8 +148,10 @@ export class GeolocationService {
   private emitAppWatchUpdate(
     fieldId: string,
     location: ObservationGeolocation,
+    owner?: symbol,
   ): void {
     appEvents.emit('locationWatchUpdate', {
+      owner,
       fieldId,
       location: {
         type: 'location' as const,
@@ -163,7 +166,7 @@ export class GeolocationService {
   }
 
   /** Start battery-conscious watch for custom apps; returns cleanup. */
-  public startAppLocationWatch(fieldId: string): () => void {
+  public startAppLocationWatch(fieldId: string, owner?: symbol): () => void {
     this.stopAppLocationWatch();
     this.appWatchFieldId = fieldId;
 
@@ -173,7 +176,7 @@ export class GeolocationService {
     const push = (loc: ObservationGeolocation | null) => {
       if (!loc || cancelled || this.appWatchFieldId !== fieldId) return;
       this.mergeBestCandidate(loc);
-      this.emitAppWatchUpdate(fieldId, loc);
+      this.emitAppWatchUpdate(fieldId, loc, owner);
     };
 
     void this.getPositionOnce(this.freshConfig).then(push);
@@ -189,6 +192,7 @@ export class GeolocationService {
     })();
 
     const cleanup = () => {
+      if (cancelled) return;
       cancelled = true;
       if (watchId != null) {
         Geolocation.clearWatch(watchId);

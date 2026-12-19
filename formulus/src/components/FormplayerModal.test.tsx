@@ -546,3 +546,44 @@ test.each([
     expect(mockConfirm).not.toHaveBeenCalled();
   },
 );
+
+test('unmounting a nested form preserves the root observation location session', async () => {
+  const { geolocationService } = jest.requireMock<
+    typeof import('../services/GeolocationService')
+  >('../services/GeolocationService');
+  const stopRootLocation = jest.fn();
+  jest
+    .mocked(geolocationService.beginObservationSession)
+    .mockReturnValueOnce(stopRootLocation);
+  const parentRef = React.createRef<FormplayerModalHandle>();
+  const parent = render(
+    <FormplayerModal
+      visible
+      operationId="location-parent"
+      ref={parentRef}
+      onClose={jest.fn()}
+    />,
+  );
+  await act(async () =>
+    parentRef.current!.initializeForm(openingSpec, null, null, null),
+  );
+
+  const childRef = React.createRef<FormplayerModalHandle>();
+  const child = render(
+    <FormplayerModal
+      visible
+      operationId="location-child"
+      ref={childRef}
+      onClose={jest.fn()}
+    />,
+  );
+  await act(async () =>
+    childRef.current!.initializeForm(openingSpec, null, null, null, true),
+  );
+  child.unmount();
+  expect(geolocationService.beginObservationSession).toHaveBeenCalledTimes(1);
+  expect(geolocationService.endObservationSession).not.toHaveBeenCalled();
+  expect(stopRootLocation).not.toHaveBeenCalled();
+  parent.unmount();
+  expect(stopRootLocation).toHaveBeenCalledTimes(1);
+});

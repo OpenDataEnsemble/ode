@@ -116,6 +116,9 @@ const FormplayerModal = forwardRef<FormplayerModalHandle, FormplayerModalProps>(
       observationId: string | null;
       formVersion: string;
     } | null>(null);
+    const observationLocationCleanup = useRef<(() => void) | undefined>(
+      undefined,
+    );
     const mounted = useRef(false);
     const retired = useRef(false);
     const active = useRef(false);
@@ -266,7 +269,8 @@ const FormplayerModal = forwardRef<FormplayerModalHandle, FormplayerModalProps>(
         clearTimeout(closeTimeoutRef.current);
       }
 
-      geolocationService.endObservationSession();
+      observationLocationCleanup.current?.();
+      observationLocationCleanup.current = undefined;
       onClose();
 
       // Reset closing state after a short delay to prevent rapid re-opening issues
@@ -373,7 +377,8 @@ const FormplayerModal = forwardRef<FormplayerModalHandle, FormplayerModalProps>(
         if (closeTimeoutRef.current) {
           clearTimeout(closeTimeoutRef.current);
         }
-        geolocationService.endObservationSession();
+        observationLocationCleanup.current?.();
+        observationLocationCleanup.current = undefined;
       };
     }, []);
 
@@ -419,7 +424,8 @@ const FormplayerModal = forwardRef<FormplayerModalHandle, FormplayerModalProps>(
 
         // GPS session: skip for sub-observations (data is not persisted with geo).
         if (!subObservationMode) {
-          geolocationService.beginObservationSession();
+          observationLocationCleanup.current =
+            geolocationService.beginObservationSession();
         }
 
         setCurrentFormType(formType.id);
