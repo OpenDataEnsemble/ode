@@ -27,14 +27,16 @@ The server will be available at `http://localhost:8080`.
 
 ## Step 2: Install Formulus App
 
+For either source build below, start in `ode/synkronus`, where Step 1 leaves you.
+
 <Tabs>
   <TabItem value="android" label="Android">
 
 Download and install the APK from the [releases page](https://github.com/OpenDataEnsemble/ode/releases), or build from source:
 
 ```bash
-cd ode/packages/tokens && pnpm install && pnpm run build && cd ../..
-cd ode/formulus
+cd ../packages/tokens && pnpm install && pnpm run build
+cd ../../formulus
 pnpm install
 pnpm run android
 ```
@@ -45,8 +47,8 @@ pnpm run android
 Build from source (requires macOS and Xcode):
 
 ```bash
-cd ode/packages/tokens && pnpm install && pnpm run build && cd ../..
-cd ode/formulus
+cd ../packages/tokens && pnpm install && pnpm run build
+cd ../../formulus
 pnpm install
 cd ios && bundle install && bundle exec pod install && cd ..
 pnpm run ios
