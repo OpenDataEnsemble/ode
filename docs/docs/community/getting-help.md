@@ -72,13 +72,13 @@ Screenshots and logs can contain more than the error. Before attaching anything 
 For example (fictional), this log line contains details that should not be posted:
 
 ```
-2026-01-01T09:00:00Z ERROR sync pull failed: POST /api/sync/pull 401 for user "jane.doe@example.com" household at (-1.2345, 36.7890) Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJqYW5lLTk5OTkifQ
+2026-01-01T09:00:00Z ODE 1.0.0 ERROR sync pull failed: POST /api/sync/pull 401 for user "jane.doe@example.com" household at (-1.2345, 36.7890) Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJqYW5lLTk5OTkifQ
 ```
 
 Redacted, it keeps everything needed to diagnose the problem:
 
 ```
-2026-01-01T09:00:00Z ERROR sync pull failed: POST /api/sync/pull 401 for user [redacted] household at [redacted] Authorization: Bearer [redacted]
+2026-01-01T09:00:00Z ODE 1.0.0 ERROR sync pull failed: POST /api/sync/pull 401 for user [redacted] household at [redacted] Authorization: Bearer [redacted]
 ```
 
 If what you found involves credentials, tokens, identifiable observation data, or a security vulnerability, do not post it in a public issue. Use the private channel on the [Contact page](https://opendataensemble.org/contact/) instead.
