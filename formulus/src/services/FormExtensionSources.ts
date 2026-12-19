@@ -79,3 +79,68 @@ export async function loadFormExtensionSources(
   }
   return loadFormExtensionSources(appPath, formsPath);
 }
+
+export function selectFormExtensionSources(
+  manifest: Manifest,
+  schema: unknown,
+  uiSchema: unknown,
+  linked: FormInitData['linkedFormSpecs'],
+  extensions: FormInitData['extensions'],
+): Manifest | undefined {
+  const formats = new Set<string>();
+  const validators = new Set<string>();
+  const visited = new Set<unknown>();
+  let uncertain = [
+    extensions?.definitions,
+    extensions?.functions,
+    extensions?.renderers,
+  ].some(entries => entries && Object.keys(entries).length > 0);
+
+  function visit(node: unknown): void {
+    if (!node || typeof node !== 'object' || visited.has(node)) return;
+    visited.add(node);
+    if (Array.isArray(node)) {
+      node.forEach(visit);
+      return;
+    }
+    const object = node as Record<string, unknown>;
+    if (typeof object.format === 'string') formats.add(object.format);
+    if (typeof object.$ref === 'string' && !object.$ref.startsWith('#/'))
+      uncertain = true;
+    if (object.$dynamicRef !== undefined || object.$recursiveRef !== undefined)
+      uncertain = true;
+    if (typeof object.linkedForm === 'string') {
+      const child = linked?.[object.linkedForm.trim()];
+      if (child) visit(child);
+      else uncertain = true;
+    }
+    if (Array.isArray(object.customValidators)) {
+      for (const ref of object.customValidators) {
+        if (ref && typeof ref.name === 'string') validators.add(ref.name);
+        else uncertain = true;
+      }
+    }
+    Object.values(object).forEach(visit);
+  }
+
+  visit(schema);
+  visit(uiSchema);
+  const selected = uncertain
+    ? manifest
+    : {
+        custom_types: Object.fromEntries(
+          Object.entries(manifest.custom_types).filter(([name]) =>
+            formats.has(name),
+          ),
+        ),
+        validators: Object.fromEntries(
+          Object.entries(manifest.validators ?? {}).filter(([name]) =>
+            validators.has(name),
+          ),
+        ),
+      };
+  return Object.keys(selected.custom_types).length ||
+    Object.keys(selected.validators ?? {}).length
+    ? selected
+    : undefined;
+}

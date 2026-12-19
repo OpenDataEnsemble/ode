@@ -45,7 +45,10 @@ import {
 import { FormSpec, FormService } from '../services';
 import { formOpeningTraces } from '../diagnostics/FormOpeningTrace';
 import { collectLinkedFormIds } from '../utils/collectLinkedFormIds';
-import { loadFormExtensionSources } from '../services/FormExtensionSources';
+import {
+  loadFormExtensionSources,
+  selectFormExtensionSources,
+} from '../services/FormExtensionSources';
 import { ExtensionService } from '../services/ExtensionService';
 import RNFS from 'react-native-fs';
 import { useAppTheme } from '../contexts/AppThemeContext';
@@ -572,10 +575,18 @@ const FormplayerModal = forwardRef<FormplayerModalHandle, FormplayerModalProps>(
         }
 
         let customQuestionTypes: FormInitData['customQuestionTypes'];
+        const linkedFormSpecs = await buildLinkedFormSpecs(formType.schema);
         try {
-          customQuestionTypes = await loadFormExtensionSources(
+          const sources = await loadFormExtensionSources(
             customAppPath,
             profilePaths.forms(),
+          );
+          customQuestionTypes = selectFormExtensionSources(
+            sources,
+            formType.schema,
+            formType.uiSchema,
+            linkedFormSpecs,
+            extensions as FormInitData['extensions'],
           );
         } catch (error) {
           console.warn(
@@ -604,7 +615,7 @@ const FormplayerModal = forwardRef<FormplayerModalHandle, FormplayerModalProps>(
           subObservationMode,
           skipFinalize,
           skipDraftSelection,
-          linkedFormSpecs: await buildLinkedFormSpecs(formType.schema),
+          linkedFormSpecs,
         } as FormInitData;
 
         if (!sessionIsLive()) return;

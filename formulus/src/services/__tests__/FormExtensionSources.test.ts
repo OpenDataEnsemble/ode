@@ -3,6 +3,7 @@ import {
   invalidateFormExtensionSources,
   loadFormExtensionSources,
   replaceFormExtensionBundle,
+  selectFormExtensionSources,
 } from '../FormExtensionSources';
 
 jest.mock('react-native-fs', () => ({
@@ -77,3 +78,38 @@ it('does not share sources across profile paths', async () => {
   expect(first.custom_types.example.source).toContain('/a/');
   expect(other.custom_types.example.source).toContain('/b/');
 });
+
+const manifest = {
+  custom_types: {
+    main: { source: 'm' },
+    child: { source: 'c' },
+    unused: { source: 'u' },
+  },
+  validators: { selected: { source: 's' }, unused: { source: 'u' } },
+};
+
+it('includes formats in definitions and linked forms and validators from UI options', () => {
+  expect(
+    selectFormExtensionSources(
+      manifest,
+      {
+        definitions: { main: { format: 'main' } },
+        properties: { child: { linkedForm: 'child' } },
+      },
+      { elements: [{ options: { customValidators: [{ name: 'selected' }] } }] },
+      { child: { schema: { format: 'child' }, uiSchema: {} } },
+      undefined,
+    ),
+  ).toEqual({
+    custom_types: { main: { source: 'm' }, child: { source: 'c' } },
+    validators: { selected: { source: 's' } },
+  });
+});
+
+it.each([{ linkedForm: 'missing' }, { $ref: 'other.json' }])(
+  'keeps all sources for an unresolved dependency',
+  schema =>
+    expect(
+      selectFormExtensionSources(manifest, schema, {}, undefined, undefined),
+    ).toBe(manifest),
+);
