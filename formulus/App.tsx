@@ -28,7 +28,6 @@ import FormplayerModal, {
   FormplayerModalHandle,
 } from './src/components/FormplayerModal';
 import QRScannerModal from './src/components/QRScannerModal';
-import { qrcodeRequestCoordinator } from './src/services/QrcodeRequestCoordinator';
 import SignatureCaptureModal from './src/components/SignatureCaptureModal';
 import MainAppNavigator from './src/navigation/MainAppNavigator';
 import { FormInitData } from './src/webview/FormulusInterfaceDefinition.ts';
@@ -73,6 +72,9 @@ function AppInner(): React.JSX.Element {
     fieldId: string;
     onResult: (result: unknown) => void;
   } | null>(null);
+
+  const qrOwner = React.useRef<typeof qrScannerData>(null);
+  const signatureOwner = React.useRef<typeof signatureCaptureData>(null);
 
   type FormplayerStackEntry = {
     id: string;
@@ -127,9 +129,18 @@ function AppInner(): React.JSX.Element {
       fieldId: string;
       onResult: (result: unknown) => void;
     }) => {
+      if (qrOwner.current) {
+        data.onResult({
+          fieldId: data.fieldId,
+          status: 'error',
+          message: 'QR scanner is already open',
+        });
+        return;
+      }
       formplayerModalRefs.current.forEach(handle => {
         handle?.flushDraft();
       });
+      qrOwner.current = data;
       setQrScannerData(data);
       setQrScannerVisible(true);
     };
@@ -138,6 +149,15 @@ function AppInner(): React.JSX.Element {
       fieldId: string;
       onResult: (result: unknown) => void;
     }) => {
+      if (signatureOwner.current) {
+        data.onResult({
+          fieldId: data.fieldId,
+          status: 'error',
+          message: 'Signature capture is already open',
+        });
+        return;
+      }
+      signatureOwner.current = data;
       setSignatureCaptureData(data);
       setSignatureCaptureVisible(true);
     };
@@ -256,7 +276,13 @@ function AppInner(): React.JSX.Element {
       <QRScannerModal
         visible={qrScannerVisible}
         onClose={() => {
-          qrcodeRequestCoordinator.cancel(qrScannerData?.fieldId);
+          if (qrOwner.current !== qrScannerData) return;
+          qrOwner.current = null;
+          qrScannerData?.onResult({
+            fieldId: qrScannerData.fieldId,
+            status: 'cancelled',
+            message: 'QR scan cancelled',
+          });
           setQrScannerVisible(false);
           setQrScannerData(null);
         }}
@@ -267,12 +293,16 @@ function AppInner(): React.JSX.Element {
       <SignatureCaptureModal
         visible={signatureCaptureVisible}
         onClose={() => {
+          if (signatureOwner.current !== signatureCaptureData) return;
+          signatureOwner.current = null;
           setSignatureCaptureVisible(false);
           setSignatureCaptureData(null);
         }}
         fieldId={signatureCaptureData?.fieldId || ''}
         onSignatureCapture={(result: unknown) => {
-          signatureCaptureData?.onResult?.(result);
+          if (signatureOwner.current === signatureCaptureData) {
+            signatureCaptureData?.onResult(result);
+          }
         }}
       />
     </>

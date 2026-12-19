@@ -608,27 +608,9 @@ export function createFormulusMessageHandlers(formSession?: FormSessionBridge) {
       });
     },
     onRequestQrcode: async (fieldId: string): Promise<unknown> => {
-      const promise = qrcodeRequestCoordinator.request(fieldId);
-
-      try {
-        appEvents.emit('openQRScanner', {
-          fieldId,
-          onResult: (result: unknown) => {
-            qrcodeRequestCoordinator.settle(result);
-          },
-        });
-      } catch (error) {
-        console.error('Error in QR code handler:', error);
-        const errorMessage =
-          error instanceof Error ? error.message : 'Unknown error';
-        qrcodeRequestCoordinator.settle({
-          fieldId,
-          status: 'error',
-          message: `QR code error: ${errorMessage}`,
-        });
-      }
-
-      return promise;
+      return qrcodeRequestCoordinator.request(fieldId, onResult => {
+        appEvents.emit('openQRScanner', { fieldId, onResult });
+      });
     },
     onRequestSignature: async (fieldId: string): Promise<unknown> => {
       logger.debug('bridge', 'signature requested');
