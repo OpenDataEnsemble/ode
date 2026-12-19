@@ -2,9 +2,9 @@
 sidebar_position: 1
 ---
 
-# Form Design
+# Form design
 
-Complete guide to designing forms in ODE using JSON schema and JSON Forms.
+How to design a form for ODE with JSON Schema and JSON Forms: structure the schema, lay out the UI, add media fields and conditional logic, and validate the form before you deploy it. For the ideas behind forms, see [How forms work](/docs/explanation/how-forms-work). For every field type and option, see [Form specifications](/docs/reference/form-specifications).
 
 ## Overview
 
@@ -14,59 +14,6 @@ Forms in ODE are defined using JSON schema, following the JSON Forms specificati
 
 1. **Schema**: Defines the data structure and validation rules
 2. **UI Schema**: Defines how the form is presented to users
-
-## How Forms Work in ODE
-
-Understanding the mental model of forms in ODE is essential for effective form design.
-
-### What is a "Form" in ODE?
-
-A form in ODE is a structured data collection interface that consists of:
-
-- **JSON Schema**: Defines what data can be collected, its structure, types, and validation rules
-- **UI Schema**: Defines how the form is presented to users, including layout, field ordering, and conditional visibility
-- **Formplayer**: The rendering engine that interprets these schemas and creates the interactive form interface
-
-### The Role of JSON Schema
-
-JSON Schema serves as the **data contract** for your form:
-
-- **Structure Definition**: Defines the shape of data (properties, types, nesting)
-- **Validation Rules**: Enforces data quality (required fields, ranges, formats)
-- **Type Safety**: Ensures data types match expectations (string, number, boolean, etc.)
-
-JSON Schema follows the [JSON Schema Draft 7](https://json-schema.org/specification-links.html#draft-7) specification, but ODE Formplayer intentionally supports a **safe, predictable subset** of JSON Schema features.
-
-### The Role of UI Schema
-
-UI Schema (JSON Forms UI Schema) controls the **presentation layer**:
-
-- **Layout**: How fields are arranged (vertical, horizontal, grouped, paginated)
-- **Ordering**: The sequence in which fields appear
-- **Conditional Logic**: When fields are shown or hidden
-- **Field Configuration**: Labels, placeholders, and display options
-
-For **multi-locale** forms, user-visible labels belong on `Control.label` in `ui.json` (with optional `translations`), not on `schema.json` `title`. See [Schema `title` vs UI `label`](/guides/form-translations#schema-title-vs-ui-label) in the form translations guide.
-
-### The Role of Formplayer
-
-Formplayer is the React-based rendering engine that:
-
-- **Interprets Schemas**: Reads JSON Schema and UI Schema to understand form structure
-- **Renders Components**: Creates interactive form elements (inputs, selects, media capture, etc.)
-- **Validates Input**: Enforces schema validation rules in real-time
-- **Manages State**: Tracks form data, validation errors, and user interactions
-
-### Why ODE Supports a Subset of JSON Schema
-
-**Key Message**: ODE Formplayer intentionally supports a safe, predictable subset of JSON Schema and JSON Forms to ensure:
-
-1. **Reliability**: Forms work consistently across all devices and scenarios
-2. **Performance**: Complex schema features don't slow down form rendering
-3. **Predictability**: Form behavior is deterministic and easy to reason about
-4. **Mobile Optimization**: Features work well in resource-constrained mobile environments
-
-**Important**: Forms that use unsupported JSON Schema features may load but are **not guaranteed to work**. Always refer to the [Formplayer Supported Schema & UI Profile](/reference/formplayer#supported-schema--ui-profile) for the definitive list of supported features.
 
 ## Basic Form Structure
 
@@ -473,55 +420,7 @@ Displays text labels within forms.
 
 ## Question Types
 
-ODE supports various question types through the Formplayer component. Question types are specified using the `format` property in the schema.
-
-### Basic Input Types
-
-**Text Input:**
-```json
-{
-  "type": "string",
-  "title": "Name",
-  "format": "text"
-}
-```
-
-**Number Input:**
-```json
-{
-  "type": "integer",
-  "title": "Age",
-  "minimum": 0,
-  "maximum": 120
-}
-```
-
-**Date and Time:**
-```json
-{
-  "type": "string",
-  "title": "Date",
-  "format": "date"
-}
-```
-
-**Selection:**
-```json
-{
-  "type": "string",
-  "title": "Choice",
-  "enum": ["option1", "option2"],
-  "enumNames": ["Option 1", "Option 2"]
-}
-```
-
-**Boolean:**
-```json
-{
-  "type": "boolean",
-  "title": "Consent"
-}
-```
+Pick a question type with the `type` and `format` properties in `schema.json`. The full list, with an example for each, is in [Form specifications — Question types](/docs/reference/form-specifications#question-types), and per-field display options are in [Control options](/docs/reference/form-specifications#control-options).
 
 ### Sub-observations
 
@@ -532,70 +431,6 @@ See [Custom Extensions](./custom-extensions.md#sub-observations-format-sub-obser
 **`skipFinalize`:** Skips only the Finalize **page**; the child form still validates on **Done** before returning `formData` to the parent. Validation is **not** deferred to the root form.
 
 **Custom validators** (for example auto-numbering embedded rows) are declared in `ui.json` via `options.customValidators`. Validators run in the **active** form session — for nested trees, attach validators on **each** level where rows are added, not only on the root array. See [Custom Extensions — nested sessions](./custom-extensions.md#nested-sessions-and-custom-validators) and [parent context](./custom-extensions.md#parent-context-across-nesting-levels).
-
-## Control options
-
-Form authors can tune presentation and behaviour per field via the `options` object on a `Control` in `ui.json`.
-
-### Choice display
-
-Plain `oneOf` / shared `$ref` single-select fields default to a **native HTML `<select>`** (keyboard-free, reliable in Formulus WebViews). Opt back into the searchable Autocomplete with `"autocomplete": true`.
-
-| Option | Values | Applies to |
-|--------|--------|------------|
-| `display` | `"radio"` \| `"buttons"` | Single-select |
-| `display` | `"checkboxes"` \| `"buttons"` | Multi-select (`type: array` with `uniqueItems`) |
-| `orientation` | `"vertical"` (default) \| `"horizontal"` \| `"flow"` | Radio, checkbox, and button modes |
-| `buttonGroup` | `"segmented"` (default) \| `"separated"` | Button modes |
-| `autocomplete` | `true` | Single-select — use searchable Autocomplete instead of native select |
-| `placeholder` | string | Placeholder for native select (e.g. `"Select…"`) |
-
-**Tap-to-clear:** In `radio` and `buttons` single-select modes, tapping the already-selected option clears the answer.
-
-**Example — horizontal Yes/No buttons:**
-
-```json
-{
-  "type": "Control",
-  "scope": "#/properties/consent",
-  "options": {
-    "display": "buttons",
-    "orientation": "horizontal"
-  }
-}
-```
-
-### Sticky fields
-
-Set `"sticky": true` to remember the last submitted scalar value for that field. Values are stored in device `localStorage`, keyed by form type + version + field path, and applied as the **lowest-precedence** default on **new** observations only (not edits, drafts, or sub-observation sessions).
-
-```json
-{
-  "type": "Control",
-  "scope": "#/properties/interviewer_id",
-  "options": { "sticky": true }
-}
-```
-
-### Dynamic schema defaults
-
-For new observations, Formplayer resolves a small set of **default tokens** in `schema.json` property `default` values (only when the field is still empty after params / `defaultData`):
-
-| Token | Resolves to |
-|-------|-------------|
-| `$today` | Local calendar date `YYYY-MM-DD` (`format: "date"`) |
-| `$now` | ISO 8601 date-time (`format: "date-time"`) |
-
-Static `default` literals are unchanged.
-
-### Deferred validation
-
-New observations start with validation errors hidden (`ValidateAndHide`). Errors appear after the user navigates forward or reaches Finalize. Edits and draft resumes show validation immediately. Override via `params.validationMode`: `"ValidateAndShow"`, `"ValidateAndHide"`, or `"NoValidation"`.
-
-**Draft picker:** On a new root form, Formplayer offers to resume local drafts when any exist. Custom apps pass `skipDraftSelection: true` in `openFormplayer` options to open directly (see [Formulus bridge API](../reference/formulus.md#openformplayer-options)).
-### Number bounds
-
-`minimum` / `maximum` are **validation constraints**, not per-keystroke clamps. Users can type out-of-range values; AJV surfaces errors on blur and at finalize. Stepper +/- buttons still respect bounds.
 
 ## Working with Media & Special Field Types
 

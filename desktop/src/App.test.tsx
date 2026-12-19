@@ -1,4 +1,10 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { vi } from 'vitest';
 
 vi.mock('@tauri-apps/api/core', () => ({
@@ -13,6 +19,7 @@ vi.mock('./lib/bundleTauriEvents', () => ({
 }));
 
 import App from './App';
+import { tauriClient } from './lib/tauriClient';
 
 const { defaultSettings } = vi.hoisted(() => ({
   defaultSettings: {
@@ -34,6 +41,9 @@ const { defaultSettings } = vi.hoisted(() => ({
 
 vi.mock('./lib/tauriClient', () => ({
   tauriClient: {
+    prepareDesktop: vi
+      .fn()
+      .mockResolvedValue({ sandboxed: false, reconnectPath: null }),
     getSettings: vi.fn().mockResolvedValue(defaultSettings),
     setActiveProfile: vi.fn(),
     upsertProfile: vi.fn(),
@@ -129,6 +139,38 @@ vi.mock('./lib/tauriClient', () => ({
 }));
 
 describe('App shell', () => {
+  it('waits for the original folder before loading any profile data', async () => {
+    const blocked = {
+      sandboxed: true,
+      reconnectPath: '/Volumes/Field/Workspace',
+    };
+    vi.mocked(tauriClient.prepareDesktop)
+      .mockResolvedValueOnce(blocked)
+      .mockResolvedValueOnce(blocked)
+      .mockRejectedValueOnce('Choose the original folder')
+      .mockResolvedValueOnce({ sandboxed: true, reconnectPath: null });
+    vi.mocked(tauriClient.getSettings).mockClear();
+    render(<App />);
+    expect(await screen.findByText(blocked.reconnectPath)).toBeInTheDocument();
+    const choose = () =>
+      screen.findByRole('button', { name: /choose original folder/i });
+    fireEvent.click(await choose());
+    expect(tauriClient.prepareDesktop).toHaveBeenLastCalledWith(true);
+    fireEvent.click(await choose());
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Choose the original folder',
+    );
+    expect(tauriClient.getSettings).not.toHaveBeenCalled();
+    expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
+    fireEvent.click(await choose());
+    expect(
+      await screen.findByRole('heading', { name: 'Profiles' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Workbench')).not.toBeInTheDocument();
+    expect(screen.queryByText('Move workspace…')).not.toBeInTheDocument();
+    expect(tauriClient.getSettings).toHaveBeenCalled();
+  });
+
   it('renders profiles home and primary navigation', async () => {
     render(<App />);
     await waitFor(() => {

@@ -6,6 +6,65 @@ sidebar_position: 7
 
 Common issues and solutions when using ODE.
 
+
+## Quick fixes for data collectors
+
+### "I can't connect to the server"
+
+**Causes:**
+- No internet connection
+- Wrong server URL
+- Server is down
+
+**Fix:**
+1. Check you have WiFi or mobile data
+2. Ask your project manager for correct server URL
+3. Try again in 5 minutes
+4. Contact your project manager if still failing
+
+### "The app says my answer is invalid"
+
+**Causes:**
+- Value is outside expected range (e.g., age > 150)
+- Wrong format (e.g., text when number expected)
+- Required field is empty
+
+**Fix:**
+1. Check the error message
+2. Review the field requirements
+3. Enter the correct format
+4. Try again
+
+### "I lost my saved form"
+
+**Causes:**
+- App was force-closed
+- Phone ran out of battery
+- Storage space ran out
+
+**Prevent:**
+1. Submit forms as soon as complete
+2. Keep phone battery charged (> 50%)
+3. Sync regularly
+
+:::warning Data Recovery
+Once submitted and synced, your data is safe on the server. Contact your project manager if data was lost before syncing.
+:::
+
+### "Sync keeps failing"
+
+**Causes:**
+- Poor internet connection
+- Server temporarily unavailable
+- Authentication expired
+
+**Fix:**
+1. Check internet connection (try browsing web)
+2. Wait a few minutes
+3. Log out and log back in
+4. Restart the app
+5. Contact your project manager if still failing
+
 ## Connection Issues
 
 ### App Cannot Connect to Server
@@ -462,6 +521,13 @@ If you encounter errors not covered here:
 
 ## Performance Issues
 
+### App crashes or closes
+
+1. Update Formulus to the latest version from [Downloads](/downloads).
+2. Restart the device to free memory.
+3. If it crashes while opening a form, note the form name and ask your project admin to check the app bundle version.
+4. If it keeps happening, report it on the [forum](https://forum.opendataensemble.org) or as a [GitHub issue](https://github.com/OpenDataEnsemble/ode/issues) with the app version and the steps that cause it.
+
 ### Slow App Performance
 
 **Symptoms**: App is slow, forms take time to load
@@ -493,12 +559,12 @@ If you cannot resolve an issue:
 1. Review relevant documentation sections
 2. Check [GitHub Issues](https://github.com/OpenDataEnsemble/ode/issues) for similar problems
 3. Search the [Community section](/community/getting-help) for solutions
-4. Review [API Reference](/reference/api/overview) for technical details
-5. Report issues following the [guidelines](/community/reporting-issues)
+4. Review [API Reference](/docs/reference/rest-api/overview) for technical details
+5. Report issues following the [guidelines](/docs/community/getting-help#reporting-issues)
 
 ## Next Steps
 
 - Review [Synchronization](/using/synchronization) for sync-related issues
 - Check [Installation guides](/docs/getting-started/installation) for setup problems
-- Explore [API Reference](/reference/api/overview) for integration issues
+- Explore [API Reference](/docs/reference/rest-api/overview) for integration issues
 

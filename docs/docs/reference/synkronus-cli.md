@@ -665,7 +665,7 @@ The Synkronus CLI is licensed under the **MIT License**. See `synkronus-cli/LICE
 
 - [Deployment Guide](/docs/guides/deployment) - Deploy Synkronus server
 - [REST API](/docs/reference/rest-api/overview) - Programmatic API access
-- [User Management](/docs/guides/configuration) - Manage access and permissions
+- [User management](/docs/reference/rest-api/authentication#roles) - Roles and permissions
 - [Data Export](/docs/using/data-management) - Export observation data
 
 ```bash

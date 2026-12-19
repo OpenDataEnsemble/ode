@@ -45,7 +45,7 @@ ode forms show <form_type> --profile <id>
   - Combine conditions with `{ "type": "AND" | "OR", "conditions": [ ... ] }`.
 - **Hiding clears the value.** Never put `SHOW`/`HIDE` on fields whose value must be kept, such as values passed in by the custom app.
 - **Conditional questions must not be in the top-level `required`.** If one must be answered whenever it is shown, use `allOf` / `if` / `then` with `required` in `schema.json`.
-- **Translations:** when you change a label, update `translations` for every locale already in the form (see https://opendataensemble.org/docs/guides/form-translations).
+- **Translations:** when you change a label, update `translations` for every locale already in the form (see https://docs.opendataensemble.org/docs/guides/form-translations).
 - **Sub-forms:** a field with `"format": "sub-observation"` needs its `linkedForm` folder to exist in `forms/`.
 - **Layout:** keep `SwipeLayout` as the root of `ui.json`. Each page is a layout element inside it.
 

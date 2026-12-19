@@ -21,6 +21,7 @@ name = "ode"
 path = "src/bin/ode.rs"
 
 [build-dependencies]
+cc = "1"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]

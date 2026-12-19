@@ -43,7 +43,7 @@ import {
   ensureBundleApplyEventPipeline,
   installGlobalIndexRebuildListener,
 } from './lib/bundleTauriEvents';
-import { tauriClient } from './lib/tauriClient';
+import { tauriClient, type DesktopStartup } from './lib/tauriClient';
 import './App.css';
 
 const DATA_NAV = [
@@ -234,11 +234,11 @@ function SidebarNavLink({
   );
 }
 
-function Shell() {
+function Shell({ sandboxed }: { sandboxed: boolean }) {
   const year = useMemo(() => new Date().getFullYear(), []);
   const location = useLocation();
   const isWorkbench = location.pathname.startsWith('/workbench');
-  const navItems = isWorkbench ? WORKBENCH_NAV : DATA_NAV;
+  const navItems = isWorkbench && !sandboxed ? WORKBENCH_NAV : DATA_NAV;
   const syncMessage = useCustodianStore(s => s.syncMessage);
   const syncDetailReport = useCustodianStore(s => s.syncDetailReport);
   const clearSyncMessage = useCustodianStore(s => s.clearSyncMessage);
@@ -364,7 +364,7 @@ function Shell() {
               <p>Data &amp; collection tooling</p>
             </div>
           </div>
-          <ModeSwitch />
+          {!sandboxed && <ModeSwitch />}
           <nav className="nav">
             {navItems.map(item => (
               <SidebarNavLink
@@ -387,7 +387,7 @@ function Shell() {
 
         <main className="content">
           <ObservationIndexPrompt />
-          {isWorkbench ? <DeveloperModePanel /> : null}
+          {isWorkbench && !sandboxed ? <DeveloperModePanel /> : null}
           <div className="content-body">
             {showActivityBanner ? (
               <div
@@ -496,29 +496,47 @@ function Shell() {
                 element={<Navigate to="/data/profiles" replace />}
               />
 
-              <Route path="/data/profiles" element={<ProfilesPage />} />
-              <Route path="/data/observations" element={<ObservationsPage />} />
+              <Route
+                path="/data/profiles"
+                element={<ProfilesPage sandboxed={sandboxed} />}
+              />
+              <Route
+                path="/data/observations"
+                element={<ObservationsPage sandboxed={sandboxed} />}
+              />
               <Route path="/data/import" element={<ImportPage />} />
               <Route path="/data/export" element={<ExportPage />} />
               <Route path="/data/sync" element={<SyncPage />} />
-              <Route path="/data/about" element={<AboutPage />} />
+              <Route
+                path="/data/about"
+                element={<AboutPage sandboxed={sandboxed} />}
+              />
 
-              <Route
-                path="/workbench/bundles"
-                element={<WorkbenchBundlesPage />}
-              />
-              <Route
-                path="/workbench/form-preview"
-                element={<FormPreviewPage />}
-              />
-              <Route
-                path="/workbench/custom-app"
-                element={<WorkbenchCustomAppPage />}
-              />
-              <Route
-                path="/workbench"
-                element={<Navigate to="/workbench/bundles" replace />}
-              />
+              {sandboxed ? (
+                <Route
+                  path="/workbench/*"
+                  element={<Navigate to="/data/profiles" replace />}
+                />
+              ) : (
+                <>
+                  <Route
+                    path="/workbench/bundles"
+                    element={<WorkbenchBundlesPage />}
+                  />
+                  <Route
+                    path="/workbench/form-preview"
+                    element={<FormPreviewPage />}
+                  />
+                  <Route
+                    path="/workbench/custom-app"
+                    element={<WorkbenchCustomAppPage />}
+                  />
+                  <Route
+                    path="/workbench"
+                    element={<Navigate to="/workbench/bundles" replace />}
+                  />
+                </>
+              )}
             </Routes>
           </div>
         </main>
@@ -549,15 +567,84 @@ function TauriRequiredScreen() {
   );
 }
 
-function App() {
-  if (!isTauri()) {
-    return <TauriRequiredScreen />;
+function DesktopStartupGate() {
+  const [startup, setStartup] = useState<DesktopStartup | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(true);
+
+  async function prepare(reconnect: boolean) {
+    setBusy(true);
+    setError(null);
+    try {
+      setStartup(await tauriClient.prepareDesktop(reconnect));
+    } catch (cause) {
+      setError(String(cause));
+    } finally {
+      setBusy(false);
+    }
   }
+
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    void prepare(false);
+  }, []);
+
+  if (startup && !startup.reconnectPath) {
+    return (
+      <HashRouter>
+        <Shell sandboxed={startup.sandboxed} />
+      </HashRouter>
+    );
+  }
+
   return (
-    <HashRouter>
-      <Shell />
-    </HashRouter>
+    <main className="tauri-required-screen">
+      <section className="tauri-required-card notice info" aria-busy={busy}>
+        <h1>
+          {startup?.reconnectPath ? 'Reconnect your workspace' : 'ODE Desktop'}
+        </h1>
+        {startup?.reconnectPath && (
+          <>
+            <p>
+              Connect the drive if needed, then select the original folder to
+              restore access to your observations and attachments.
+            </p>
+            <p className="path-value-wrap">
+              <code>{startup.reconnectPath}</code>
+            </p>
+            <p>
+              ODE Desktop will only reopen the existing database. It won’t
+              create a replacement here.
+            </p>
+          </>
+        )}
+        {error && <p role="alert">{error}</p>}
+        {busy ? (
+          <p role="status">Opening workspace…</p>
+        ) : (
+          <div className="button-row">
+            {startup?.reconnectPath && (
+              <button type="button" onClick={() => void prepare(true)}>
+                Choose original folder…
+              </button>
+            )}
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => void prepare(false)}>
+              Try again
+            </button>
+          </div>
+        )}
+      </section>
+    </main>
   );
+}
+
+function App() {
+  return isTauri() ? <DesktopStartupGate /> : <TauriRequiredScreen />;
 }
 
 export default App;

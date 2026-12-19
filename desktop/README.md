@@ -31,7 +31,7 @@ The Export page also shows copyable load snippets with variables named after eac
 
 ## Install
 
-Official builds are produced with **`pnpm tauri build`** (artifacts vary by OS: `.msi`, `.dmg`, `.app`, AppImage, `.deb`, etc.). When releases are published, attach those bundles to **GitHub Releases** and link them from project docs.
+CI publishes Desktop installers on [GitHub Releases](https://github.com/OpenDataEnsemble/ode/releases). For the universal Mac disk image, see [macOS distribution](docs/MACOS_DISTRIBUTION.md).
 
 **Prerequisites**
 
@@ -100,13 +100,13 @@ For **custom app authors** testing locally before publishing a bundle:
 
 Mirrored files live under **`bundles/dev-local/`** in the active profile workspace. See [docs/UI_FEEDBACK.md](docs/UI_FEEDBACK.md) and [CHANGELOG.md](CHANGELOG.md).
 
-User guide: [ODE Desktop developer mode](https://opendataensemble.org/docs/guides/ode-desktop-developer-mode). Agent reference: [AGENTS.md](AGENTS.md).
+User guide: [ODE Desktop developer mode](https://docs.opendataensemble.org/docs/guides/ode-desktop-developer-mode). Agent reference: [AGENTS.md](AGENTS.md).
 
 ## Architecture pointers
 
 - **Bridge contract**: [`formulus/src/webview/FormulusInterfaceDefinition.ts`](../formulus/src/webview/FormulusInterfaceDefinition.ts) — source of truth for `formulusAPI` / postMessage. After changes, run **`sync-interface`** in `formulus-formplayer` and mirror behavior in the desktop WebView host.
 - **Dev mirror paths**: `bundles/dev-local/app/`, `bundles/dev-local/forms/` when developer mode is on; `bundles/active/` otherwise (see [AGENTS.md](AGENTS.md)).
-- **Form preview host** (Workbench → Form preview): `public/formulus-injection.js` + iframe shim; parent handles `postMessage` in **`src/lib/formPreviewBridge.ts`** (explicit matrix per `FormulusInjectionScript` request `type`; device APIs including camera, audio, and video are stubbed in preview; observations + URIs use Tauri where applicable). **`persistObservation`** writes headlessly to the workspace DB (no finalize dialog) — used by custom apps for orchestrated writes such as inclusion decisions. Nested **sub-observation** flows (`openFormplayer` + `options.subObservationMode`) open a stacked Form preview iframe and resolve the parent promise with `FormCompletionResult` without persisting the child as a top-level observation. `skipFinalize` and `skipDraftSelection` from `openFormplayer` options are forwarded into nested `FormInitData` when supported. Child sessions validate their own schema on Done (`skipFinalize` only omits the Finalize page); see [Custom Extensions — nested sessions](https://opendataensemble.org/docs/guides/custom-extensions#nested-sessions-and-custom-validators).
+- **Form preview host** (Workbench → Form preview): `public/formulus-injection.js` + iframe shim; parent handles `postMessage` in **`src/lib/formPreviewBridge.ts`** (explicit matrix per `FormulusInjectionScript` request `type`; device APIs including camera, audio, and video are stubbed in preview; observations + URIs use Tauri where applicable). **`persistObservation`** writes headlessly to the workspace DB (no finalize dialog) — used by custom apps for orchestrated writes such as inclusion decisions. Nested **sub-observation** flows (`openFormplayer` + `options.subObservationMode`) open a stacked Form preview iframe and resolve the parent promise with `FormCompletionResult` without persisting the child as a top-level observation. `skipFinalize` and `skipDraftSelection` from `openFormplayer` options are forwarded into nested `FormInitData` when supported. Child sessions validate their own schema on Done (`skipFinalize` only omits the Finalize page); see [Custom Extensions — nested sessions](https://docs.opendataensemble.org/docs/guides/custom-extensions#nested-sessions-and-custom-validators).
 - **Bundle extensions**: merge rules for `forms/ext.json` and `forms/{form}/ext.json` follow Formulus `ExtensionService`; see `src/lib/bundleResolution.ts`.
 - **Embedded formplayer**: production build copied into `public/formplayer_dist/`; load in a WebView with the same **`FormInitData`** expectations as mobile (see `src/lib/formplayerHost.ts` for placeholder types).
 

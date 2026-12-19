@@ -16,7 +16,7 @@ description: >-
 
 ## What to do
 
-1. Read **[Custom extensions](https://opendataensemble.org/docs/guides/custom-extensions)** and **[Dynamic choice lists](https://opendataensemble.org/docs/guides/dynamic-choice-lists)** on the docs site.
+1. Read **[Custom extensions](https://docs.opendataensemble.org/docs/guides/custom-extensions)** and **[Dynamic choice lists](https://docs.opendataensemble.org/docs/guides/dynamic-choice-lists)** on the docs site.
 2. Keep **bundled JS** compatible with the Formulus WebView (no Node-only APIs in runtime code).
 3. Align **`format`** in schema with the renderer contract described in docs.
 4. For AI-only context summaries, **[CONTEXT_ODE_FORMS.md](https://github.com/OpenDataEnsemble/custom_app/blob/main/CONTEXT_ODE_FORMS.md)** in **custom_app** may help — still verify against **opendataensemble.org**.

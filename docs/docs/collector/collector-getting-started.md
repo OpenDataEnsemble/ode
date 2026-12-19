@@ -168,176 +168,19 @@ If sync fails, check:
 Contact your project manager if problems persist.
 :::
 
-## Working Offline
+## What you did
 
-One of ODE's superpowers is **offline capability**.
-
-### Can I Work Without Internet?
-
-**Yes!** You can:
-- ✅ Create new submissions
-- ✅ Fill out forms completely
-- ✅ Take photos and record audio
-- ✅ Save your work
-
-### How Offline Works
-
-```
-No Internet Available
-    ↓
-Forms stored on phone
-    ↓
-You create & save submissions
-    ↓
-Data saved locally (not on server yet)
-    ↓
-When you connect to internet
-    ↓
-Formulus syncs automatically
-    ↓
-Data is now on server
-```
-
-### Tips for Offline Work
-
-1. **Download forms before going offline** - Do this at the office
-2. **Check you have battery** - Offline sync uses battery
-3. **Keep phone storage available** - Each form needs storage space
-4. **Sync when you can** - Try syncing at least daily
-
-:::warning Data Safety
-Your data is safe on your phone until synced. To prevent data loss:
-- Don't delete the Formulus app
-- Don't clear app data
-- Back up your phone regularly
-- Sync at least once per day
-:::
-
-## Common Tasks
-
-### Viewing Submitted Forms
-
-1. **Tap the "Submitted" tab** (or similar view in your app)
-2. **See all your submissions** - Shows dates and status
-3. **Tap a submission to view details** if needed
-
-### Editing a Draft
-
-If you saved a form but didn't submit:
-
-1. **Tap the "Draft" or "Saved" section**
-2. **Tap the form to edit it**
-3. **Make changes**
-4. **Submit when ready**
-
-### Logging Out
-
-1. **Tap Settings** (gear icon)
-2. **Tap Logout**
-3. **Confirm** - You'll return to login screen
-
-:::note After Logging Out
-You won't be able to see forms until you log back in.
-:::
-
-### Updating Forms
-
-Your project manager may release new forms:
-
-1. **Open Formulus**
-2. **Tap the refresh/sync icon**
-3. **New forms will appear** - They'll be available to use
-
-## Troubleshooting Common Issues
-
-### "I can't connect to the server"
-
-**Causes:**
-- No internet connection
-- Wrong server URL
-- Server is down
-
-**Fix:**
-1. Check you have WiFi or mobile data
-2. Ask your project manager for correct server URL
-3. Try again in 5 minutes
-4. Contact your project manager if still failing
-
-### "The app says my answer is invalid"
-
-**Causes:**
-- Value is outside expected range (e.g., age > 150)
-- Wrong format (e.g., text when number expected)
-- Required field is empty
-
-**Fix:**
-1. Check the error message
-2. Review the field requirements
-3. Enter the correct format
-4. Try again
-
-### "I lost my saved form"
-
-**Causes:**
-- App was force-closed
-- Phone ran out of battery
-- Storage space ran out
-
-**Prevent:**
-1. Submit forms as soon as complete
-2. Keep phone battery charged (> 50%)
-3. Delete old submissions to free space
-4. Sync regularly
-
-:::warning Data Recovery
-Once submitted and synced, your data is safe on the server. Contact your project manager if data was lost before syncing.
-:::
-
-### "Sync keeps failing"
-
-**Causes:**
-- Poor internet connection
-- Server temporarily unavailable
-- Authentication expired
-
-**Fix:**
-1. Check internet connection (try browsing web)
-2. Wait a few minutes
-3. Log out and log back in
-4. Restart the app
-5. Contact your project manager if still failing
-
-## Tips for Success
-
-### Before You Start
-- 📋 **Read form instructions** - Each form may have specific guidance
-- 📱 **Make sure you're online** - Download forms while connected
-- 🔋 **Charge your phone** - Ensure good battery level
-
-### While Collecting
-- ✏️ **Complete forms immediately** - Don't wait to fill them later
-- 📸 **Use good lighting** - For photos (if required)
-- 🔊 **Find quiet places** - If recording audio
-- 🗺️ **Enable location** - If the form requests GPS data
-
-### Before Submitting
-- ✅ **Review your answers** - Make sure everything is correct
-- 🔴 **Check for required fields** - Fields with * must be filled
-- 📍 **Verify dates are correct** - Easy to enter wrong date by mistake
-
-### After Submitting
-- 🔄 **Sync as soon as possible** - When you have internet
-- 📊 **Check if your data appears** - Ask your project manager to confirm
-- 💾 **Keep backups** - Periodically back up your phone
+You installed Formulus, connected it to your project, filled in and submitted a form, and synced it to the server. Your phone keeps working without internet; anything you submit offline syncs the next time you connect.
 
 ## Next Steps
 
 Congratulations! You've successfully submitted your first form. Now:
 
-1. **[Learn about the app features](/docs/using/formulus-features)** - Explore what Formulus can do
-2. **[Understand working offline](/docs/using/working-offline)** - Maximize battery and storage
-3. **[Get help with issues](/docs/using/troubleshooting)** - Find solutions to common problems
-4. **[Check the FAQ](/docs/getting-started/faq)** - Common questions answered
+1. **[Everyday tasks in Formulus](/docs/collector/everyday-tasks)** - Drafts, past submissions and field tips
+2. **[Learn about the app features](/docs/using/formulus-features)** - Explore what Formulus can do
+3. **[Understand working offline](/docs/using/working-offline)** - Maximize battery and storage
+4. **[Get help with issues](/docs/using/troubleshooting)** - Find solutions to common problems
+5. **[Check the FAQ](/docs/getting-started/faq)** - Common questions answered
 
 ## Need Help?
 

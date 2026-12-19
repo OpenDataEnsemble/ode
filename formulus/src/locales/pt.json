@@ -124,7 +124,7 @@
   "sync.file_one": "{{count}} ficheiro ({{size}} MB)",
   "sync.file_other": "{{count}} ficheiros ({{size}} MB)",
   "sync.dismiss": "Dispensar",
-  "sync.syncObservationsPullPush": "Sincronizar observações (enviar+receber)",
+  "sync.syncObservationsPullPush": "Sincronizar observações (receber+enviar)",
   "sync.syncObservationsPull": "Sincronizar observações (receber)",
   "sync.updating": "A atualizar...",
   "sync.update": "Atualizar",
