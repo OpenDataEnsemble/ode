@@ -14,10 +14,13 @@ import {
 import { persistWebViewConsole, webViewTag } from '../diagnostics/logger';
 import {
   createFormulusMessageHandlers,
+  type FormSessionBridge,
   disposeFormulusMessageHandlers,
 } from './FormulusMessageHandlers';
 import { profileActivity } from '../profiles/ProfileActivity';
 import { FormInitData } from './FormulusInterfaceDefinition';
+
+export class ObsoleteWebViewRequestError extends Error {}
 
 /**
  * FormulusWebViewMessageManager class
@@ -44,9 +47,11 @@ export class FormulusWebViewMessageManager {
       resolve: (value: unknown) => void;
       reject: (reason?: unknown) => void;
       timeout: number;
+      target: WebView | null;
     }
   > = new Map();
   private nativeSideHandlers: ReturnType<typeof createFormulusMessageHandlers>;
+  private generation = 0;
   private readinessSource?: ReadinessSource;
   private formInitRetryCount = 0;
   private static readonly FORM_INIT_MAX_RETRIES = 12; // 12 * 500ms = 6 seconds
@@ -57,11 +62,16 @@ export class FormulusWebViewMessageManager {
     webViewRef: React.RefObject<WebView | null>,
     appName: string = 'WebView',
     private readonly timingOperationId?: string,
+    private readonly formSession?: FormSessionBridge,
   ) {
     this.webViewRef = webViewRef;
     this.appName = appName;
     this.logPrefix = `[${this.appName}]`;
-    this.nativeSideHandlers = createFormulusMessageHandlers(); // Initialize native handlers
+    this.nativeSideHandlers = createFormulusMessageHandlers(formSession);
+  }
+
+  public isSessionLive(): boolean {
+    return this.formSession?.isLive() ?? true;
   }
 
   private queueMessage<T>(
@@ -152,6 +162,7 @@ export class FormulusWebViewMessageManager {
   public send<T = void>(callbackName: string, data: unknown = {}): Promise<T> {
     return new Promise<T>((resolve, reject) => {
       profileActivity.assertAvailable();
+      if (!this.isSessionLive()) throw new Error('Form session is closed');
       if (!this.isWebViewReady) {
         this.queueMessage(callbackName, data, resolve, reject);
         return;
@@ -180,6 +191,7 @@ export class FormulusWebViewMessageManager {
         resolve: resolve as (value: unknown) => void,
         reject,
         timeout,
+        target: this.webViewRef.current,
       });
       this.sendToWebViewInternal(callbackName, data, requestId);
     });
@@ -187,6 +199,7 @@ export class FormulusWebViewMessageManager {
 
   public handleWebViewMessage = (event: WebViewMessageEvent): void => {
     try {
+      if (!this.isSessionLive()) return;
       const eventData = JSON.parse(event.nativeEvent.data);
       const { type, messageId, ...payload } = eventData;
 
@@ -370,8 +383,17 @@ export class FormulusWebViewMessageManager {
       );
       return;
     }
-    clearTimeout(pendingRequest.timeout as unknown as number); // Cast to number for clearTimeout
+    clearTimeout(pendingRequest.timeout);
     this.pendingRequests.delete(messageId);
+    if (
+      !this.isSessionLive() ||
+      pendingRequest.target !== this.webViewRef.current
+    ) {
+      pendingRequest.reject(
+        new ObsoleteWebViewRequestError('WebView request is no longer current'),
+      );
+      return;
+    }
 
     if (error) {
       const errorStr = String(error);
@@ -431,6 +453,9 @@ export class FormulusWebViewMessageManager {
     data: any,
     messageId?: string,
   ): Promise<void> {
+    const target = this.webViewRef.current;
+    const generation = this.generation;
+    if (!target || !this.isSessionLive()) return;
     const handlerName = `on${
       type.charAt(0).toUpperCase() + type.slice(1)
     }` as keyof typeof this.nativeSideHandlers;
@@ -474,8 +499,14 @@ export class FormulusWebViewMessageManager {
       error = String(e);
     }
 
-    // If the original message had a messageId, send a response back
-    if (messageId) {
+    // Covered parents can still receive replies to work admitted before
+    // opening the child. Only retirement or a changed target invalidates it.
+    if (
+      messageId &&
+      generation === this.generation &&
+      target === this.webViewRef.current &&
+      this.isSessionLive()
+    ) {
       const responsePayload = {
         type: `${type}_response`,
         messageId: messageId,
@@ -485,14 +516,24 @@ export class FormulusWebViewMessageManager {
 
       // Directly post a message to the webview, which will be caught by the event listeners
       // in FormulusInjectionScript.js
-      this.webViewRef.current?.injectJavaScript(
+      target.injectJavaScript(
         `window.postMessage(${JSON.stringify(responsePayload)}, '*');
         true;`, // Return true to prevent iOS warning
       );
     }
+    // Settle the original child even when its reply target disappeared, as
+    // long as the modal still owns the operation.
+    if (
+      error === undefined &&
+      (type === 'submitObservation' || type === 'updateObservation') &&
+      this.isSessionLive()
+    ) {
+      this.formSession?.finishSubmission();
+    }
   }
 
   public reset(): void {
+    this.generation += 1;
     formOpeningTraces.finish(this.timingOperationId, 'cancelled');
     disposeFormulusMessageHandlers(this.nativeSideHandlers);
     if (this.readySignalTimeout) {
@@ -506,11 +547,15 @@ export class FormulusWebViewMessageManager {
     this.formInitRetryCount = 0;
     this.pendingRequests.forEach(request => {
       clearTimeout(request.timeout as unknown as number); // Cast to number
-      request.reject(new Error('WebViewMessageManager reset'));
+      request.reject(
+        new ObsoleteWebViewRequestError('WebViewMessageManager reset'),
+      );
     });
     this.pendingRequests.clear();
     this.messageQueue.forEach(request =>
-      request.reject(new Error('WebViewMessageManager reset')),
+      request.reject(
+        new ObsoleteWebViewRequestError('WebViewMessageManager reset'),
+      ),
     );
     this.messageQueue = [];
     this.isWebViewReady = false;

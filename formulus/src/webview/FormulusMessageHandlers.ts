@@ -196,32 +196,16 @@ export const openFormplayerFromNative = (
   );
 };
 
-export type ActiveFormplayerModalHandle = {
-  handleSubmission: (data: {
-    formType: string;
-    finalData: Record<string, unknown>;
-    observationId?: string | null;
-  }) => Promise<string>;
+export type FormSubmission = {
+  formType: string;
+  finalData: Record<string, unknown>;
+  observationId?: string;
 };
 
-let activeFormplayerModalRef: ActiveFormplayerModalHandle | null = null;
-
-export const setActiveFormplayerModal = (
-  modalRef: ActiveFormplayerModalHandle | null,
-) => {
-  activeFormplayerModalRef = modalRef;
-};
-
-/** Clears the global active modal only if it still points to this submission handler (stacked modals). */
-export const clearActiveFormplayerModalIfMatches = (
-  handleSubmission: ActiveFormplayerModalHandle['handleSubmission'],
-) => {
-  if (
-    activeFormplayerModalRef &&
-    activeFormplayerModalRef.handleSubmission === handleSubmission
-  ) {
-    activeFormplayerModalRef = null;
-  }
+export type FormSessionBridge = {
+  isLive: () => boolean;
+  submit: (data: FormSubmission) => Promise<string>;
+  finishSubmission: () => void;
 };
 
 export const resolveFormOperation = (
@@ -258,7 +242,15 @@ export function disposeFormulusMessageHandlers(handlers: object): void {
   handlerCleanups.get(handlers)?.();
 }
 
-export function createFormulusMessageHandlers() {
+export function createFormulusMessageHandlers(formSession?: FormSessionBridge) {
+  const submit = (data: FormSubmission): Promise<string> => {
+    if (!formSession?.isLive()) {
+      throw new Error(
+        'Form submission failed: no active form session. Close and reopen the form.',
+      );
+    }
+    return formSession.submit(data);
+  };
   let locationWatch: { fieldId: string; stop: () => void } | null = null;
   const stopLocationWatch = () => {
     locationWatch?.stop();
@@ -273,50 +265,22 @@ export function createFormulusMessageHandlers() {
       // meaningful compatibility checks (see isCompatibleVersion).
       return FORMULUS_INTERFACE_VERSION;
     },
-    onSubmitObservation: async (data: {
+    onSubmitObservation: (data: {
       formType: string;
       finalData: Record<string, unknown>;
-    }) => {
-      const { formType, finalData } = data;
-
-      // Use the active FormplayerModal's handleSubmission method if available
-      if (activeFormplayerModalRef) {
-        return await activeFormplayerModalRef.handleSubmission({
-          formType,
-          finalData,
-        });
-      }
-
-      console.error(
-        'FormulusMessageHandlers: No active FormplayerModal for submitObservation; refusing to persist.',
-        { formType },
-      );
-      throw new Error(
-        'Form submission failed: no active form session. Close and reopen the form.',
-      );
-    },
-    onUpdateObservation: async (data: {
+    }) => submit({ formType: data.formType, finalData: data.finalData }),
+    onUpdateObservation: (data: {
       observationId: string;
       formType: string;
       finalData: Record<string, unknown>;
     }) => {
-      // Formplayer uses updateObservation for existing rows; submitObservation for new.
-      // Route updates through the modal too so the operation promise resolves and the UI closes.
-      if (activeFormplayerModalRef) {
-        return await activeFormplayerModalRef.handleSubmission({
-          formType: data.formType,
-          finalData: data.finalData,
-          observationId: data.observationId,
-        });
-      }
-
-      console.error(
-        'FormulusMessageHandlers: No active FormplayerModal for updateObservation; refusing to persist.',
-        { observationId: data.observationId, formType: data.formType },
-      );
-      throw new Error(
-        'Form update failed: no active form session. Close and reopen the form.',
-      );
+      if (!data.observationId)
+        throw new Error('Form update requires an observation ID.');
+      return submit({
+        formType: data.formType,
+        finalData: data.finalData,
+        observationId: data.observationId,
+      });
     },
     onRequestCamera: async (fieldId: string): Promise<unknown> => {
       logger.debug('bridge', 'camera requested');

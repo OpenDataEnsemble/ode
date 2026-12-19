@@ -493,3 +493,90 @@ describe('headless host-resolved form version', () => {
     );
   });
 });
+
+test.each(['reset', 'replace', 'retire'] as const)(
+  '%s suppresses a deferred native reply without releasing real profile work early',
+  async change => {
+    const work = deferred();
+    const original = { injectJavaScript: jest.fn() };
+    const successor = { injectJavaScript: jest.fn() };
+    const ref = { current: original };
+    let live = true;
+    const manager = new FormulusWebViewMessageManager(
+      ref as never,
+      'Formplayer',
+      'owner',
+      {
+        isLive: () => live,
+        submit: jest.fn(),
+        finishSubmission: jest.fn(),
+      },
+    );
+    const { FormService } = require('../../services/FormService');
+    FormService.getInstance.mockReturnValueOnce(work.promise);
+    manager.handleWebViewMessage({
+      nativeEvent: {
+        data: JSON.stringify({
+          type: 'getAvailableForms',
+          messageId: 'old',
+        }),
+      },
+    } as never);
+    expect(FormService.getInstance).toHaveBeenCalledTimes(1);
+    expect(profileActivity.isBusy()).toBe(true);
+    if (change === 'reset') manager.reset();
+    if (change === 'replace') ref.current = successor;
+    if (change === 'retire') live = false;
+    expect(profileActivity.isBusy()).toBe(true);
+    work.resolve({ getFormSpecs: () => [] });
+    // Drain the handler and its profile wrapper.
+    await new Promise<void>(resolve => setImmediate(resolve));
+    expect(profileActivity.isBusy()).toBe(false);
+    expect(original.injectJavaScript).not.toHaveBeenCalled();
+    expect(successor.injectJavaScript).not.toHaveBeenCalled();
+  },
+);
+
+test('a live parent manager delivers its child result without checking active submission state', async () => {
+  const ref = { current: { injectJavaScript: jest.fn() } };
+  const submit = jest.fn();
+  const manager = new FormulusWebViewMessageManager(
+    ref as never,
+    'Formplayer',
+    'parent',
+    {
+      isLive: () => true,
+      submit,
+      finishSubmission: jest.fn(),
+    },
+  );
+  let childId = '';
+  const listener: Listener = payload => {
+    childId = (payload as { operationId: string }).operationId;
+  };
+  appEvents.addListener('openFormplayerRequested', listener);
+  try {
+    manager.handleWebViewMessage({
+      nativeEvent: {
+        data: JSON.stringify({
+          type: 'openFormplayer',
+          messageId: 'parent-call',
+          formType: 'child',
+        }),
+      },
+    } as never);
+    expect(childId).not.toBe('');
+    resolveFormOperation(childId, {
+      status: 'form_submitted',
+      formType: 'child',
+      formData: { embedded: true },
+    });
+    await new Promise<void>(resolve => setImmediate(resolve));
+    expect(ref.current.injectJavaScript).toHaveBeenCalledWith(
+      expect.stringContaining('"formData":{"embedded":true}'),
+    );
+    expect(submit).not.toHaveBeenCalled();
+  } finally {
+    appEvents.removeListener('openFormplayerRequested', listener);
+  }
+});

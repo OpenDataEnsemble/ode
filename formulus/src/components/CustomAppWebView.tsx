@@ -1,3 +1,4 @@
+import type { FormSessionBridge } from '../webview/FormulusMessageHandlers';
 import React, {
   useRef,
   useEffect,
@@ -38,6 +39,7 @@ export interface CustomAppWebViewHandle {
 interface CustomAppWebViewProps {
   appUrl: string;
   timingOperationId?: string;
+  formSession?: FormSessionBridge;
   appName?: string; // To identify the source of logs
   onLoadEndProp?: () => void; // Propagate WebView's onLoadEnd event
   onCanGoBackChange?: (canGoBack: boolean) => void; // Notify parent when WebView back-navigability changes
@@ -187,6 +189,7 @@ const CustomAppWebView = forwardRef<
     {
       appUrl,
       timingOperationId,
+      formSession,
       appName,
       onLoadEndProp,
       onCanGoBackChange,
@@ -272,11 +275,13 @@ const CustomAppWebView = forwardRef<
         webViewRef,
         appName,
         timingOperationId,
+        formSession,
       );
 
       // Extend the message manager to handle API recovery requests
       const originalHandleMessage = manager.handleWebViewMessage;
       manager.handleWebViewMessage = event => {
+        if (!manager.isSessionLive()) return;
         try {
           const eventData = JSON.parse(event.nativeEvent.data);
 
@@ -357,7 +362,7 @@ const CustomAppWebView = forwardRef<
       };
 
       return manager;
-    }, [appName, timingOperationId]);
+    }, [appName, formSession, timingOperationId]);
 
     useEffect(() => () => messageManager.reset(), [messageManager]);
 
