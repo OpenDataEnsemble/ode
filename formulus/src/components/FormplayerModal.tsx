@@ -45,6 +45,8 @@ import {
 import { FormSpec, FormService } from '../services';
 import { formOpeningTraces } from '../diagnostics/FormOpeningTrace';
 import { collectLinkedFormIds } from '../utils/collectLinkedFormIds';
+import { loadFormExtensionSources } from '../services/FormExtensionSources';
+import { ExtensionService } from '../services/ExtensionService';
 import RNFS from 'react-native-fs';
 import { useAppTheme } from '../contexts/AppThemeContext';
 import { useConfirmModal } from '../contexts/ConfirmModalContext';
@@ -569,107 +571,15 @@ const FormplayerModal = forwardRef<FormplayerModalHandle, FormplayerModalProps>(
           return;
         }
 
-        // Scan custom question types and validators, read their source code
-        // Check app/question_types and app/validators (bundle root) and app/forms/question_types, app/forms/validators (legacy)
-        let customQuestionTypes = undefined;
+        let customQuestionTypes: FormInitData['customQuestionTypes'];
         try {
-          const qtDirs = [
-            `${customAppPath}/question_types`,
-            `${customAppPath}/forms/question_types`,
-            `${profilePaths.forms()}/question_types`,
-          ];
-
-          const validatorDirs = [
-            `${customAppPath}/validators`,
-            `${customAppPath}/forms/validators`,
-            `${profilePaths.forms()}/validators`,
-          ];
-
-          const custom_types: Record<string, { source: string }> = {};
-          const validators: Record<string, { source: string }> = {};
-
-          // Scan custom question types
-          for (const qtDir of qtDirs) {
-            const qtDirExists = await RNFS.exists(qtDir);
-            if (!qtDirExists) {
-              continue;
-            }
-
-            const folders = await RNFS.readDir(qtDir);
-
-            for (const folder of folders) {
-              if (folder.isDirectory() && !custom_types[folder.name]) {
-                // Try renderer.js first, then index.js as fallback
-                const rendererPath = `${folder.path}/renderer.js`;
-                const indexPath = `${folder.path}/index.js`;
-                const hasRenderer = await RNFS.exists(rendererPath);
-                const hasIndex = !hasRenderer && (await RNFS.exists(indexPath));
-                const jsPath = hasRenderer
-                  ? rendererPath
-                  : hasIndex
-                    ? indexPath
-                    : null;
-
-                if (jsPath) {
-                  // Read the source code so the WebView can evaluate it directly
-                  const source = await RNFS.readFile(jsPath, 'utf8');
-                  custom_types[folder.name] = { source };
-                } else {
-                  console.warn(
-                    `[FormplayerModal] Skipping "${folder.name}": no renderer.js or index.js found`,
-                  );
-                }
-              }
-            }
-          }
-
-          // Scan custom validators
-          for (const validatorDir of validatorDirs) {
-            const validatorDirExists = await RNFS.exists(validatorDir);
-            if (!validatorDirExists) {
-              continue;
-            }
-
-            const folders = await RNFS.readDir(validatorDir);
-
-            for (const folder of folders) {
-              if (folder.isDirectory() && !validators[folder.name]) {
-                // Validators use index.js (standard convention)
-                const indexPath = `${folder.path}/index.js`;
-                const hasIndex = await RNFS.exists(indexPath);
-
-                if (hasIndex) {
-                  // Read the source code so the WebView can evaluate it directly
-                  const source = await RNFS.readFile(indexPath, 'utf8');
-                  validators[folder.name] = { source };
-                } else {
-                  console.warn(
-                    `[FormplayerModal] Skipping validator "${folder.name}": no index.js found`,
-                  );
-                }
-              }
-            }
-          }
-
-          // Build manifest with both question types and validators
-          if (
-            Object.keys(custom_types).length > 0 ||
-            Object.keys(validators).length > 0
-          ) {
-            customQuestionTypes = {
-              custom_types:
-                Object.keys(custom_types).length > 0 ? custom_types : undefined,
-              validators:
-                Object.keys(validators).length > 0 ? validators : undefined,
-            };
-          } else {
-            console.warn(
-              '[FormplayerModal] No custom question types or validators found in any path',
-            );
-          }
+          customQuestionTypes = await loadFormExtensionSources(
+            customAppPath,
+            profilePaths.forms(),
+          );
         } catch (error) {
           console.warn(
-            'Failed to scan custom question types and validators:',
+            'Failed to load custom question types and validators:',
             error,
           );
         }
