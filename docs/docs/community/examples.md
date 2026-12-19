@@ -214,32 +214,50 @@ volumes:
 
 ### API Integration
 
-Example API integration using different methods:
+Example API integration using different methods. Replace `your-server:8080`
+with your Synkronus server address, the username and password with a real
+account's (fictional below), and `1.0.0` with your client's ODE version —
+the `x-ode-version` header is required on every request and its major
+segment must match the server's. See the [Authentication API](/docs/reference/rest-api/authentication)
+and [Sync API](/docs/reference/rest-api/sync) references for the full contract.
 
 <Tabs>
   <TabItem value="curl" label="curl">
 
 ```bash
 # Authenticate
-TOKEN=$(curl -X POST http://your-server:8080/auth/login \
+TOKEN=$(curl -X POST http://your-server:8080/api/auth/login \
   -H "Content-Type: application/json" \
+  -H "x-ode-version: 1.0.0" \
   -d '{"username":"user","password":"pass"}' \
   | jq -r '.token')
 
 # Pull data
-curl -X POST http://your-server:8080/sync/pull \
+curl -X POST http://your-server:8080/api/sync/pull \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"client_id":"my-client","since_change_id":0}'
+  -H "x-ode-version: 1.0.0" \
+  -d '{"client_id":"my-client","since":{"version":0}}'
 
 # Push data
-curl -X POST http://your-server:8080/sync/push \
+curl -X POST http://your-server:8080/api/sync/push \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
+  -H "x-ode-version: 1.0.0" \
   -d '{
     "transmission_id": "550e8400-e29b-41d4-a716-446655440000",
     "client_id": "my-client",
-    "records": [...]
+    "records": [
+      {
+        "observation_id": "obs-example-1",
+        "form_type": "survey",
+        "form_version": "1.0.0",
+        "data": {"name": "Example Person", "age": 30},
+        "created_at": "2026-01-01T09:00:00Z",
+        "updated_at": "2026-01-01T09:00:00Z",
+        "deleted": false
+      }
+    ]
   }'
 ```
 
@@ -263,18 +281,21 @@ synk sync push data.json
 ```python
 import requests
 
+VERSION_HEADERS = {'x-ode-version': '1.0.0'}
+
 # Authenticate
 response = requests.post(
-    'http://your-server:8080/auth/login',
+    'http://your-server:8080/api/auth/login',
+    headers=VERSION_HEADERS,
     json={'username': 'user', 'password': 'pass'}
 )
 token = response.json()['token']
 
 # Pull data
 response = requests.post(
-    'http://your-server:8080/sync/pull',
-    headers={'Authorization': f'Bearer {token}'},
-    json={'client_id': 'my-client', 'since_change_id': 0}
+    'http://your-server:8080/api/sync/pull',
+    headers={**VERSION_HEADERS, 'Authorization': f'Bearer {token}'},
+    json={'client_id': 'my-client', 'since': {'version': 0}}
 )
 data = response.json()
 ```
