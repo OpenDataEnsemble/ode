@@ -92,3 +92,18 @@ it('acknowledges once after StrictMode replays the effect', () => {
   act(() => vi.advanceTimersToNextFrame());
   expect(postMessage).toHaveBeenCalledTimes(1);
 });
+
+it('suppresses a scheduled paint acknowledgment after its session retires', () => {
+  const isCurrent = vi.fn(() => false);
+  render(
+    <FormOpeningPaintMark
+      operationId="retired"
+      stage="render"
+      isCurrent={isCurrent}
+    />,
+  );
+  act(() => vi.advanceTimersToNextFrame());
+  act(() => vi.advanceTimersToNextFrame());
+  expect(isCurrent).toHaveBeenCalledWith('retired');
+  expect(postMessage).not.toHaveBeenCalled();
+});

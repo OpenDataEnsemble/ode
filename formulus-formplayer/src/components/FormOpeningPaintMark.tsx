@@ -44,9 +44,11 @@ export function readDraftForOpening<T>(
 export function FormOpeningPaintMark({
   operationId,
   stage,
+  isCurrent,
 }: {
   operationId?: string;
   stage: PaintStage;
+  isCurrent?: (operationId: string) => boolean;
 }) {
   useEffect(() => {
     if (!operationId) return;
@@ -55,15 +57,16 @@ export function FormOpeningPaintMark({
     // cannot confirm when the device compositor actually displays the frame.
     let secondFrame: number | undefined;
     const firstFrame = requestAnimationFrame(() => {
-      secondFrame = requestAnimationFrame(() =>
-        reportFormOpening(operationId, stage),
-      );
+      secondFrame = requestAnimationFrame(() => {
+        if (isCurrent?.(operationId) ?? true)
+          reportFormOpening(operationId, stage);
+      });
     });
     return () => {
       cancelAnimationFrame(firstFrame);
       if (secondFrame !== undefined) cancelAnimationFrame(secondFrame);
     };
-  }, [operationId, stage]);
+  }, [operationId, stage, isCurrent]);
 
   return null;
 }
