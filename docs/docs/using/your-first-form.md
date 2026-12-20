@@ -16,11 +16,11 @@ Before starting, ensure you have:
 
 ## Creating a Form
 
-Forms in ODE are defined using JSON schema. A basic form consists of a schema definition and optionally a UI schema.
+A published form needs two files: `schema.json` defines what to collect, and `ui.json` defines how the fields appear.
 
 ### Basic Form Example
 
-Here's a simple form that collects a name and age:
+Save this sample in `forms/basic-survey/schema.json`:
 
 ```json
 {
@@ -38,6 +38,18 @@ Here's a simple form that collects a name and age:
     }
   },
   "required": ["name", "age"]
+}
+```
+
+Save this companion file in `forms/basic-survey/ui.json`. Its controls point to the two properties in the schema.
+
+```json
+{
+  "type": "VerticalLayout",
+  "elements": [
+    { "type": "Control", "scope": "#/properties/name" },
+    { "type": "Control", "scope": "#/properties/age" }
+  ]
 }
 ```
 
