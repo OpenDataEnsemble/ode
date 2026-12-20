@@ -305,7 +305,7 @@
   "observations.map.offlineNotice": "Sem internet. Os locais não guardados neste telefone aparecem com fundo simples.",
   "observations.map.offlineWithStudyMaps": "Sem internet. A mostrar os mapas incluídos no seu estudo.",
   "offlineMaps.title": "Mapas offline",
-  "offlineMaps.intro": "As áreas guardadas aqui aparecem no mapa sem internet. As áreas que já viu também ficam guardadas durante algum tempo.",
+  "offlineMaps.intro": "Guarde ruas e pontos de referência para usar sem internet. Os pontos das observações já estão neste telefone.",
   "offlineMaps.bundledTitle": "Incluídos no seu estudo",
   "offlineMaps.bundledHint": "Sempre disponível offline",
   "offlineMaps.downloadTitle": "Descarregar uma área",

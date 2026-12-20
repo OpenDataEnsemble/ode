@@ -305,7 +305,7 @@
   "observations.map.offlineNotice": "Offline. Places not saved on this phone show a plain background.",
   "observations.map.offlineWithStudyMaps": "Offline. Showing the maps included with your study.",
   "offlineMaps.title": "Offline maps",
-  "offlineMaps.intro": "Areas saved here show on the map without internet. Areas you have already viewed are also kept for a while.",
+  "offlineMaps.intro": "Save streets and landmarks to use without internet. Observation points are already stored on this phone.",
   "offlineMaps.bundledTitle": "Included with your study",
   "offlineMaps.bundledHint": "Always available offline",
   "offlineMaps.downloadTitle": "Download an area",

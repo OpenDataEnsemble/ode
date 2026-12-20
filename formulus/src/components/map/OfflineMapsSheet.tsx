@@ -282,9 +282,11 @@ const OfflineMapsSheet: React.FC<Props> = ({
             </Pressable>
           </View>
           <ScrollView contentContainerStyle={styles.body}>
-            <Text style={[styles.meta, { color: onSurface }]}>
-              {t('offlineMaps.intro')}
-            </Text>
+            {basemap.downloadStyle ? (
+              <Text style={[styles.meta, { color: onSurface }]}>
+                {t('offlineMaps.intro')}
+              </Text>
+            ) : null}
 
             {basemap.bundledFiles.length > 0 ? (
               <View style={styles.section}>
@@ -312,40 +314,45 @@ const OfflineMapsSheet: React.FC<Props> = ({
               </View>
             ) : null}
 
-            <View style={styles.section}>
-              <Text style={[styles.sectionTitle, { color: strongText }]}>
-                {t('offlineMaps.downloadTitle')}
-              </Text>
-              {blockedMessage ? (
-                <View
-                  style={[styles.notice, { borderColor: themeColors.divider }]}>
-                  <Icon
-                    name="information-outline"
-                    size={20}
-                    color={onSurface}
-                  />
-                  <Text
-                    style={[styles.meta, styles.flex, { color: onSurface }]}>
-                    {blockedMessage}
-                  </Text>
-                </View>
-              ) : (
-                <>
-                  {renderDownloadOption(
-                    'observations',
-                    'map-marker-radius-outline',
-                    t('offlineMaps.observationsArea'),
-                    observationsBounds,
-                  )}
-                  {renderDownloadOption(
-                    'view',
-                    'crop-free',
-                    t('offlineMaps.viewArea'),
-                    viewBounds,
-                  )}
-                </>
-              )}
-            </View>
+            {basemap.downloadStyle ? (
+              <View style={styles.section}>
+                <Text style={[styles.sectionTitle, { color: strongText }]}>
+                  {t('offlineMaps.downloadTitle')}
+                </Text>
+                {blockedMessage ? (
+                  <View
+                    style={[
+                      styles.notice,
+                      { borderColor: themeColors.divider },
+                    ]}>
+                    <Icon
+                      name="information-outline"
+                      size={20}
+                      color={onSurface}
+                    />
+                    <Text
+                      style={[styles.meta, styles.flex, { color: onSurface }]}>
+                      {blockedMessage}
+                    </Text>
+                  </View>
+                ) : (
+                  <>
+                    {renderDownloadOption(
+                      'observations',
+                      'map-marker-radius-outline',
+                      t('offlineMaps.observationsArea'),
+                      observationsBounds,
+                    )}
+                    {renderDownloadOption(
+                      'view',
+                      'crop-free',
+                      t('offlineMaps.viewArea'),
+                      viewBounds,
+                    )}
+                  </>
+                )}
+              </View>
+            ) : null}
 
             <View style={styles.section}>
               <Text style={[styles.sectionTitle, { color: strongText }]}>

@@ -305,7 +305,7 @@
   "observations.map.offlineNotice": "Hors ligne. Les lieux non enregistrés sur ce téléphone s'affichent sur un fond uni.",
   "observations.map.offlineWithStudyMaps": "Hors ligne. Affichage des cartes fournies avec votre étude.",
   "offlineMaps.title": "Cartes hors ligne",
-  "offlineMaps.intro": "Les zones enregistrées ici s'affichent sur la carte sans internet. Les zones déjà consultées sont aussi conservées un certain temps.",
+  "offlineMaps.intro": "Enregistrez les rues et les repères pour les consulter hors ligne. Les points des observations sont déjà sur ce téléphone.",
   "offlineMaps.bundledTitle": "Fournies avec votre étude",
   "offlineMaps.bundledHint": "Toujours disponible hors ligne",
   "offlineMaps.downloadTitle": "Télécharger une zone",

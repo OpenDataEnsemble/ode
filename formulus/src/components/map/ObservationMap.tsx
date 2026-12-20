@@ -50,6 +50,7 @@ import {
 } from '../../maps/observationClusters';
 import { CLUSTER_BADGE_IMAGES } from '../../maps/clusterBadgeImages';
 import type { Basemap } from '../../maps/basemap';
+import { listOfflineAreas } from '../../maps/OfflineMapsService';
 import { formatDateTimeShort } from '../../utils/dateUtils';
 
 type Bounds = [number, number, number, number];
@@ -87,10 +88,31 @@ const ObservationMap: React.FC<Props> = ({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [leafList, setLeafList] = useState<PointProps[] | null>(null);
   const [legendOpen, setLegendOpen] = useState(false);
+  const [hasSavedAreas, setHasSavedAreas] = useState(false);
+
+  // Keep access to previously saved packs even after the provider changes.
+  useEffect(() => {
+    if (basemap.downloadStyle) return;
+    let active = true;
+    void listOfflineAreas()
+      .then(areas => {
+        if (active) setHasSavedAreas(areas.length > 0);
+      })
+      .catch(() => {
+        if (active) setHasSavedAreas(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [basemap]);
 
   const formColors = useMemo(
-    () => colorsByFormType(points.map(p => p.formType)),
-    [points],
+    () =>
+      colorsByFormType([
+        ...Object.keys(formNames),
+        ...points.map(p => p.formType),
+      ]),
+    [formNames, points],
   );
   const featureCollection = useMemo(
     () => toFeatureCollection(points, formColors),
@@ -117,6 +139,7 @@ const ObservationMap: React.FC<Props> = ({
 
   const onSourcePress = useCallback(
     async (event: NativeSyntheticEvent<PressEventWithFeatures>) => {
+      setLegendOpen(false);
       const features = event.nativeEvent.features ?? [];
       const cluster = features.find(f => f.properties?.cluster);
       if (cluster && cluster.geometry.type === 'Point') {
@@ -158,13 +181,15 @@ const ObservationMap: React.FC<Props> = ({
   );
 
   const onRecenter = useCallback(() => {
-    if (fitBounds) {
-      cameraRef.current?.fitBounds(fitBounds, {
+    setLegendOpen(false);
+    const all = boundsOfPoints(points);
+    if (all) {
+      cameraRef.current?.fitBounds(all, {
         padding: FIT_PADDING,
         duration: 400,
       });
     }
-  }, [fitBounds]);
+  }, [points]);
 
   const selected = selectedId ? pointsById.get(selectedId) : undefined;
   const surface = themeColors.surface as string;
@@ -174,7 +199,13 @@ const ObservationMap: React.FC<Props> = ({
     : (colors.neutral[900] as string);
   const primary = themeColors.primary as string;
   const onPrimary = themeColors.onPrimary as string;
-  const legendEntries = Object.entries(formColors);
+  const visibleForms = useMemo(
+    () => new Set(points.map(p => p.formType)),
+    [points],
+  );
+  const legendEntries = Object.entries(formColors).filter(([type]) =>
+    visibleForms.has(type),
+  );
 
   const initialViewState = fitBounds
     ? { bounds: fitBounds, padding: FIT_PADDING }
@@ -194,9 +225,13 @@ const ObservationMap: React.FC<Props> = ({
         scaleBarPosition={{ bottom: 8, right: 8 }}
         touchPitch={false}
         onRegionDidChange={event => {
+          setLegendOpen(false);
           viewBounds.current = event.nativeEvent.bounds as Bounds;
         }}
-        onPress={() => setSelectedId(null)}>
+        onPress={() => {
+          setLegendOpen(false);
+          setSelectedId(null);
+        }}>
         <Camera
           ref={cameraRef}
           initialViewState={initialViewState}
@@ -281,7 +316,11 @@ const ObservationMap: React.FC<Props> = ({
       <View style={styles.topControls} pointerEvents="box-none">
         <View style={styles.topLeft} pointerEvents="box-none">
           <Pressable
-            onPress={() => setLegendOpen(open => !open)}
+            accessibilityState={{ expanded: legendOpen }}
+            onPress={() => {
+              setSelectedId(null);
+              setLegendOpen(open => !open);
+            }}
             style={[styles.chip, { backgroundColor: surface }]}
             accessibilityRole="button"
             accessibilityLabel={t('observations.map.legend')}>
@@ -307,13 +346,26 @@ const ObservationMap: React.FC<Props> = ({
             accessibilityLabel={t('observations.map.fitAll')}>
             <Icon name="fit-to-screen-outline" size={22} color={strongText} />
           </Pressable>
-          <Pressable
-            onPress={() => onOpenOfflineMaps(viewBounds.current)}
-            style={[styles.iconButton, { backgroundColor: surface }]}
-            accessibilityRole="button"
-            accessibilityLabel={t('offlineMaps.title')}>
-            <Icon name="download-circle-outline" size={22} color={strongText} />
-          </Pressable>
+          {basemap.downloadStyle || hasSavedAreas ? (
+            <Pressable
+              onPress={() => {
+                setLegendOpen(false);
+                onOpenOfflineMaps(viewBounds.current);
+              }}
+              style={[styles.iconButton, { backgroundColor: surface }]}
+              accessibilityRole="button"
+              accessibilityLabel={t('offlineMaps.title')}>
+              <Icon
+                name={
+                  basemap.downloadStyle
+                    ? 'download-circle-outline'
+                    : 'map-check-outline'
+                }
+                size={22}
+                color={strongText}
+              />
+            </Pressable>
+          ) : null}
         </View>
       </View>
 
