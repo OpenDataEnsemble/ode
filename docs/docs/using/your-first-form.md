@@ -10,8 +10,8 @@ This guide walks you through creating and submitting your first form using ODE.
 
 Before starting, ensure you have:
 
-- Formulus app installed and configured
-- A disposable or isolated Synkronus test server and an admin account for it
+- Formulus [installed and configured](/docs/getting-started/installation/installing-formulus).
+- A disposable or isolated [Synkronus test server](/docs/getting-started/installation/installing-synkronus) and an admin account for it.
 
 ## Creating a Form
 
