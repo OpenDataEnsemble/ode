@@ -1,5 +1,12 @@
 import React, { useContext, useMemo, useCallback } from 'react';
-import { Box, List, ListItem, Typography, IconButton } from '@mui/material';
+import {
+  Alert,
+  Box,
+  List,
+  ListItem,
+  Typography,
+  IconButton,
+} from '@mui/material';
 import { tokens } from '../theme/tokens-adapter';
 import { Button } from '@ode/components/react-web';
 import { JsonFormsRendererRegistryEntry } from '@jsonforms/core';
@@ -13,10 +20,13 @@ import { formatDurationHuman } from '../components/duration/durationFormat';
 import { useOdeT } from '../i18n/useOdeT';
 import { translateAjvError } from '../i18n/createOdeI18n';
 import { FormplayerLocaleContext } from '../i18n/FormplayerLocaleContext';
-import { titleForAjvError } from '../utils/errorPageNavigation';
+import {
+  resolveErrorPageIndex,
+  titleForAjvError,
+} from '../utils/errorPageNavigation';
 import { instancePathForAjvError } from '../utils/validationNavigation';
 import { resolveFieldLabel } from '../utils/controlDisplayText';
-import type { JsonSchema7 } from '@jsonforms/core';
+import type { JsonSchema7, UISchemaElement } from '@jsonforms/core';
 
 interface SummaryItem {
   label: string;
@@ -308,11 +318,6 @@ const FinalizeRenderer = ({ data }: ControlProps) => {
     );
   };
 
-  const handleErrorClick = (error: ErrorObject) => {
-    const path = instancePathForAjvError(error);
-    if (path) navigateToPath(path, error.keyword === 'required');
-  };
-
   const handleFieldEdit = (item: SummaryItem) => {
     if (item.pageIndex >= 0) {
       // Navigate to the page containing this field
@@ -366,21 +371,63 @@ const FinalizeRenderer = ({ data }: ControlProps) => {
               gap: 1,
               alignItems: 'center',
             }}>
-            {errors.map((error: ErrorObject, index: number) => (
-              <Button
-                key={index}
-                variant="danger"
-                size="medium"
-                onPress={() => handleErrorClick(error)}
-                style={{
-                  width: '100%',
-                  whiteSpace: 'normal',
-                  wordBreak: 'break-word',
-                  textAlign: 'center',
-                }}>
-                {formatErrorMessage(error)}
-              </Button>
-            ))}
+            {errors.map((error: ErrorObject, index: number) => {
+              const path = instancePathForAjvError(error);
+              const required = error.keyword === 'required';
+              if (
+                required &&
+                path &&
+                resolveErrorPageIndex(
+                  fullUISchema as UISchemaElement | undefined,
+                  path,
+                  true,
+                ) === null
+              ) {
+                const title = titleForAjvError(
+                  error,
+                  fullSchema as JsonSchema7 | undefined,
+                  localizedUiSchema,
+                );
+                return (
+                  <Alert
+                    key={index}
+                    severity="error"
+                    variant="outlined"
+                    role="note"
+                    sx={{
+                      width: '100%',
+                      boxSizing: 'border-box',
+                      overflowWrap: 'anywhere',
+                    }}>
+                    {t(
+                      'finalize.requiredFieldUnavailable',
+                      'The required field {{field}} is not available in this form. Contact your project lead.',
+                      {
+                        field:
+                          title && title !== path ? `${title} (${path})` : path,
+                      },
+                    )}
+                  </Alert>
+                );
+              }
+              return (
+                <Button
+                  key={index}
+                  variant="danger"
+                  size="medium"
+                  onPress={() => {
+                    if (path) navigateToPath(path, required);
+                  }}
+                  style={{
+                    width: '100%',
+                    whiteSpace: 'normal',
+                    wordBreak: 'break-word',
+                    textAlign: 'center',
+                  }}>
+                  {formatErrorMessage(error)}
+                </Button>
+              );
+            })}
           </Box>
         </>
       ) : (

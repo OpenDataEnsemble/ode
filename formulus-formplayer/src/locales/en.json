@@ -39,6 +39,7 @@
   "finalize.notProvided": "Not provided",
   "finalize.allValid": "All validations passed! Review your answers and submit.",
   "finalize.fixErrors": "Please fix the following errors before finalizing:",
+  "finalize.requiredFieldUnavailable": "The required field {{field}} is not available in this form. Contact your project lead.",
   "finalize.reviewHint": "Review all your entered data below. Click on any field to edit it.",
   "finalize.editField": "Edit field",
   "finalize.yes": "Yes",

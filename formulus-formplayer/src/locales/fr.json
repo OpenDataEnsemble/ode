@@ -39,6 +39,7 @@
   "finalize.notProvided": "Non renseigné",
   "finalize.allValid": "Toutes les validations sont passées ! Vérifiez vos réponses et soumettez.",
   "finalize.fixErrors": "Veuillez corriger les erreurs suivantes avant de finaliser :",
+  "finalize.requiredFieldUnavailable": "Le champ obligatoire {{field}} n’est pas disponible dans ce formulaire. Contactez la personne responsable de votre projet.",
   "finalize.reviewHint": "Vérifiez toutes vos réponses ci-dessous. Cliquez sur un champ pour le modifier.",
   "finalize.editField": "Modifier le champ",
   "finalize.yes": "Oui",
