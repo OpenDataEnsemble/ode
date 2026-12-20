@@ -65,6 +65,10 @@ async function openForm(
     skipFinalize,
     skipDraftSelection: true,
   } as FormInitData;
+  return initializeForm(formInitData);
+}
+
+async function initializeForm(formInitData: FormInitData) {
   const submit = vi
     .spyOn(FormulusClient.prototype, 'submitObservationWithContext')
     .mockResolvedValue('synthetic-observation');
@@ -208,6 +212,69 @@ describe('required field finalization', () => {
     ).not.toBeInTheDocument();
     expect(submit).not.toHaveBeenCalled();
   });
+
+  it.each([false, true])(
+    'protects the form object when an empty-name control is unsupported (nested: %s)',
+    async nested => {
+      const emptyField = { type: 'string', title: 'Empty-name field' };
+      const emptyProperties = {
+        properties: { '': emptyField },
+        required: [''],
+      };
+      const name = { type: 'string', title: 'Name' };
+      const submit = await initializeForm({
+        formType: 'synthetic-empty-name',
+        params: { profileId: 'synthetic-test-profile' },
+        formSchema: nested
+          ? {
+              type: 'object',
+              properties: {
+                name,
+                group: { type: 'object', ...emptyProperties },
+              },
+            }
+          : {
+              type: 'object',
+              ...emptyProperties,
+              properties: { name, '': emptyField },
+            },
+        uiSchema: {
+          type: 'SwipeLayout',
+          elements: [
+            {
+              type: 'Group',
+              elements: [
+                { type: 'Control', scope: '#/properties/name' },
+                {
+                  type: 'Control',
+                  scope: nested
+                    ? '#/properties/group/properties/'
+                    : '#/properties/',
+                },
+              ],
+            },
+          ],
+        },
+        savedData: nested
+          ? { name: 'Preserved name', group: {} }
+          : { name: 'Preserved name' },
+        skipDraftSelection: true,
+      } as FormInitData);
+
+      const finalize = await showFinalize();
+      expect(finalize).toBeDisabled();
+      expect(screen.getByRole('note')).toHaveTextContent(
+        nested ? '/group/' : '(/)',
+      );
+      expect(
+        screen.queryByRole('button', { name: /Empty-name field:.*required/i }),
+      ).not.toBeInTheDocument();
+      await userEvent.click(finalize);
+      expect(submit).not.toHaveBeenCalled();
+      await userEvent.click(screen.getByRole('button', { name: 'Previous' }));
+      expect(await findNameInput()).toHaveValue('Preserved name');
+    },
+  );
 
   it('keeps a reachable error keyboard-actionable alongside an unavailable field', async () => {
     const submit = await openForm({});

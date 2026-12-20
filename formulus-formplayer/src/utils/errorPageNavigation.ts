@@ -69,6 +69,9 @@ export function instancePathMatchesControlScope(
 ): boolean {
   if (!scope) return false;
   const normalized = normalizeErrorInstancePath(instancePath);
+  // JSON Forms drops a root empty name into the document path and cannot
+  // reliably resolve empty property segments in control schemas.
+  if (required && normalized.slice(1).split('/').includes('')) return false;
   const regex = scopeToInstancePathRegex(scope);
   if (regex?.test(normalized)) return true;
   if (required) return false;

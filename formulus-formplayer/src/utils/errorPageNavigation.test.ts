@@ -119,15 +119,15 @@ describe('resolveErrorPageIndex', () => {
     expect(resolveErrorPageIndex(layoutWith(scope), path, true)).toBe(0);
   });
 
-  it('distinguishes the empty property pointer from the document root', () => {
+  it('rejects an unsupported empty-name control as a required target', () => {
     const layout = layoutWith('#/properties/');
-    expect(resolveErrorPageIndex(layout, '/', true)).toBe(0);
+    expect(resolveErrorPageIndex(layout, '/', true)).toBeNull();
     expect(resolveErrorPageIndex(layout, '', true)).toBeNull();
   });
 
-  it('resolves empty nested properties without matching their parent paths', () => {
+  it('rejects controls with nested empty property segments', () => {
     const layout = layoutWith('#/properties/group~1name/properties/');
-    expect(resolveErrorPageIndex(layout, '/group~1name/', true)).toBe(0);
+    expect(resolveErrorPageIndex(layout, '/group~1name/', true)).toBeNull();
     expect(resolveErrorPageIndex(layout, '/group~1name', true)).toBeNull();
   });
 
