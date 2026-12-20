@@ -120,12 +120,12 @@ export interface MapsConfig {
   /** Highest zoom the online tile source serves (default 19). */
   maxZoom?: number;
   /**
-   * Whether enumerators may download areas of the online basemap for offline
-   * use. Only enable this when the provider's terms allow bulk download. It is
-   * never enabled for the public OpenStreetMap tile servers.
+   * Allow packs for an HTTPS styleUrl with explicit HTTPS tile templates.
+   * Enable only when the provider permits bulk downloads. Public OSM tiles,
+   * unresolved TileJSON sources and inline-only styles remain ineligible.
    */
   allowOfflineDownload?: boolean;
-  /** Highest zoom an area download fetches (default 16 raster, 14 vector). */
+  /** Highest zoom an area download fetches (default 14, range 8–20). */
   offlineMaxZoom?: number;
 }
 

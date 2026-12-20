@@ -19,16 +19,16 @@ import {
   odeRadius,
   odeBorderWidth,
 } from '../../theme/odeDesign';
-import { padBounds, type Basemap } from '../../maps/basemap';
+import { OfflineAreaRow, DownloadOption } from './OfflineAreaRow';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { type Basemap } from '../../maps/basemap';
 import {
   deleteOfflineArea,
   downloadOfflineArea,
-  estimateAreaTiles,
   listOfflineAreas,
   resumeOfflineArea,
   unwatchOfflineArea,
   watchOfflineArea,
-  OFFLINE_PACK_TILE_LIMIT,
   type OfflineArea,
 } from '../../maps/OfflineMapsService';
 import { formatDateTimeShort } from '../../utils/dateUtils';
@@ -48,18 +48,8 @@ type Props = {
   viewBounds: Bounds | null;
 };
 
-/** Margin around the observations so the edge of the work area stays usable. */
-const OBSERVATION_AREA_PADDING_KM = 1;
-/** Rough average tile size, for the estimate shown before a download. */
-const ESTIMATED_BYTES_PER_TILE = 18 * 1024;
-
-function formatBytes(bytes: number): string {
-  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
 function isComplete(status: OfflinePackStatus | null): boolean {
-  return status?.state === 'complete' || (status?.percentage ?? 0) >= 100;
+  return status?.state === 'complete';
 }
 
 const OfflineMapsSheet: React.FC<Props> = ({
@@ -71,6 +61,7 @@ const OfflineMapsSheet: React.FC<Props> = ({
   viewBounds,
 }) => {
   const { t } = useTranslation();
+  const { bottom } = useSafeAreaInsets();
   const { themeColors, resolvedMode } = useAppTheme();
   const isDark = resolvedMode === 'dark';
   const strongText = isDark
@@ -84,6 +75,7 @@ const OfflineMapsSheet: React.FC<Props> = ({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const mounted = useRef(true);
   const watched = useRef(new Set<string>());
 
   const updateStatus = useCallback((status: OfflinePackStatus) => {
@@ -100,11 +92,16 @@ const OfflineMapsSheet: React.FC<Props> = ({
     setLoading(true);
     try {
       const list = await listOfflineAreas();
+      if (!mounted.current) return;
       setAreas(list);
       for (const area of list) {
         if (!isComplete(area.status) && !watched.current.has(area.id)) {
           watched.current.add(area.id);
           await watchOfflineArea(area.id, updateStatus, reportError);
+          if (!mounted.current) {
+            unwatchOfflineArea(area.id);
+            return;
+          }
         }
       }
     } catch (err) {
@@ -127,8 +124,10 @@ const OfflineMapsSheet: React.FC<Props> = ({
   }, [visible, refresh]);
 
   useEffect(() => {
+    mounted.current = true;
     const ids = watched.current;
     return () => {
+      mounted.current = false;
       ids.forEach(id => unwatchOfflineArea(id));
       ids.clear();
     };
@@ -148,11 +147,15 @@ const OfflineMapsSheet: React.FC<Props> = ({
         const id = await downloadOfflineArea({
           name,
           bounds,
-          mapStyle: basemap.downloadStyle,
+          basemap,
           maxZoom: basemap.offlineMaxZoom,
           onProgress: updateStatus,
           onError: reportError,
         });
+        if (!mounted.current) {
+          unwatchOfflineArea(id);
+          return;
+        }
         watched.current.add(id);
         await refresh();
       } catch (err) {
@@ -201,53 +204,6 @@ const OfflineMapsSheet: React.FC<Props> = ({
     [reportError, t, updateStatus],
   );
 
-  const renderDownloadOption = (
-    kind: 'observations' | 'view',
-    icon: React.ComponentProps<typeof Icon>['name'],
-    label: string,
-    rawBounds: Bounds | null,
-  ) => {
-    if (!rawBounds) return null;
-    const bounds =
-      kind === 'observations'
-        ? padBounds(rawBounds, OBSERVATION_AREA_PADDING_KM)
-        : rawBounds;
-    const tiles = estimateAreaTiles(bounds, basemap.offlineMaxZoom);
-    const tooLarge = tiles > OFFLINE_PACK_TILE_LIMIT;
-    const disabled = tooLarge || busyId != null;
-    return (
-      <Pressable
-        key={kind}
-        disabled={disabled}
-        onPress={() => void startDownload(kind, bounds)}
-        style={[
-          styles.option,
-          {
-            borderColor: themeColors.divider,
-            opacity: disabled ? 0.55 : 1,
-          },
-        ]}
-        accessibilityRole="button">
-        <Icon name={icon} size={24} color={primary} />
-        <View style={styles.optionText}>
-          <Text style={[styles.rowTitle, { color: strongText }]}>{label}</Text>
-          <Text style={[styles.meta, { color: onSurface }]}>
-            {tooLarge
-              ? t('offlineMaps.tooLarge')
-              : t('offlineMaps.estimate', {
-                  size: formatBytes(tiles * ESTIMATED_BYTES_PER_TILE),
-                })}
-          </Text>
-        </View>
-        {busyId === kind ? (
-          <ActivityIndicator color={primary} />
-        ) : (
-          <Icon name="download" size={22} color={onSurface} />
-        )}
-      </Pressable>
-    );
-  };
-
   const blockedMessage =
     basemap.downloadBlockedReason === 'osm-policy'
       ? t('offlineMaps.blockedOsm')
@@ -265,9 +221,16 @@ const OfflineMapsSheet: React.FC<Props> = ({
       transparent
       animationType="slide"
       onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose}>
+      <Pressable accessible={false} style={styles.backdrop} onPress={onClose}>
         <Pressable
-          style={[styles.sheet, { backgroundColor: themeColors.surface }]}
+          accessible={false}
+          style={[
+            styles.sheet,
+            {
+              backgroundColor: themeColors.surface,
+              paddingBottom: Math.max(bottom, odeSpacing.md),
+            },
+          ]}
           onPress={() => undefined}>
           <View style={styles.header}>
             <Text style={[styles.title, { color: strongText }]}>
@@ -314,7 +277,7 @@ const OfflineMapsSheet: React.FC<Props> = ({
               </View>
             ) : null}
 
-            {basemap.downloadStyle ? (
+            {basemap.downloadStyle || areas.length > 0 ? (
               <View style={styles.section}>
                 <Text style={[styles.sectionTitle, { color: strongText }]}>
                   {t('offlineMaps.downloadTitle')}
@@ -337,18 +300,24 @@ const OfflineMapsSheet: React.FC<Props> = ({
                   </View>
                 ) : (
                   <>
-                    {renderDownloadOption(
-                      'observations',
-                      'map-marker-radius-outline',
-                      t('offlineMaps.observationsArea'),
-                      observationsBounds,
-                    )}
-                    {renderDownloadOption(
-                      'view',
-                      'crop-free',
-                      t('offlineMaps.viewArea'),
-                      viewBounds,
-                    )}
+                    <DownloadOption
+                      kind="observations"
+                      label={t('offlineMaps.observationsArea')}
+                      icon="map-marker-radius-outline"
+                      rawBounds={observationsBounds}
+                      basemap={basemap}
+                      busyId={busyId}
+                      startDownload={startDownload}
+                    />
+                    <DownloadOption
+                      kind="view"
+                      label={t('offlineMaps.viewArea')}
+                      icon="map-outline"
+                      rawBounds={viewBounds}
+                      basemap={basemap}
+                      busyId={busyId}
+                      startDownload={startDownload}
+                    />
                   </>
                 )}
               </View>
@@ -365,89 +334,16 @@ const OfflineMapsSheet: React.FC<Props> = ({
                   {t('offlineMaps.none')}
                 </Text>
               ) : (
-                areas.map(area => {
-                  const status = area.status;
-                  const done = isComplete(status);
-                  const pct = Math.floor(status?.percentage ?? 0);
-                  const active = status?.state === 'active';
-                  return (
-                    <View
-                      key={area.id}
-                      style={[
-                        styles.row,
-                        { borderBottomColor: themeColors.divider },
-                      ]}>
-                      <Icon
-                        name={done ? 'map-check-outline' : 'map-clock-outline'}
-                        size={22}
-                        color={done ? primary : onSurface}
-                      />
-                      <View style={styles.optionText}>
-                        <Text
-                          style={[styles.rowTitle, { color: strongText }]}
-                          numberOfLines={1}>
-                          {area.metadata.name}
-                        </Text>
-                        <Text style={[styles.meta, { color: onSurface }]}>
-                          {done
-                            ? t('offlineMaps.ready', {
-                                size: formatBytes(
-                                  status?.completedResourceSize ?? 0,
-                                ),
-                              })
-                            : active
-                              ? t('offlineMaps.downloading', { percent: pct })
-                              : t('offlineMaps.paused', { percent: pct })}
-                        </Text>
-                        {!done ? (
-                          <View
-                            style={[
-                              styles.progressTrack,
-                              { backgroundColor: themeColors.divider },
-                            ]}>
-                            <View
-                              style={[
-                                styles.progressFill,
-                                {
-                                  width: `${Math.min(100, pct)}%`,
-                                  backgroundColor: primary,
-                                },
-                              ]}
-                            />
-                          </View>
-                        ) : null}
-                      </View>
-                      {!done && !active && online ? (
-                        <Pressable
-                          onPress={() => void resumeArea(area.id)}
-                          hitSlop={8}
-                          accessibilityRole="button"
-                          accessibilityLabel={t('offlineMaps.resume')}>
-                          <Icon
-                            name="play-circle-outline"
-                            size={24}
-                            color={primary}
-                          />
-                        </Pressable>
-                      ) : null}
-                      {busyId === area.id ? (
-                        <ActivityIndicator color={primary} />
-                      ) : (
-                        <Pressable
-                          onPress={() => void removeArea(area.id)}
-                          hitSlop={8}
-                          accessibilityRole="button"
-                          accessibilityLabel={t('common.delete')}>
-                          <Icon
-                            name="trash-can-outline"
-                            size={22}
-                            color={themeColors.error as string}
-                          />
-                        </Pressable>
-                      )}
-                    </View>
-                  );
-                })
+                areas.map(area => (
+                  <OfflineAreaRow
+                    key={area.id}
+                    area={area}
+                    busy={busyId === area.id}
+                    canResume={online && !!basemap.downloadStyle}
+                    resumeArea={resumeArea}
+                    removeArea={removeArea}
+                  />
+                ))
               )}
             </View>
 
@@ -475,7 +371,7 @@ const OfflineMapsSheet: React.FC<Props> = ({
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.4)',
+    backgroundColor: colors.ui.background,
     justifyContent: 'flex-end',
   },
   sheet: {
@@ -510,14 +406,6 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
-  option: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: odeSpacing.sm,
-    padding: odeSpacing.sm,
-    borderRadius: odeRadius.inner,
-    borderWidth: odeBorderWidth.hairline,
-  },
   optionText: {
     flex: 1,
     gap: 2,
@@ -545,15 +433,6 @@ const styles = StyleSheet.create({
     padding: odeSpacing.sm,
     borderRadius: odeRadius.inner,
     borderWidth: odeBorderWidth.hairline,
-  },
-  progressTrack: {
-    height: 4,
-    borderRadius: 2,
-    overflow: 'hidden',
-    marginTop: 4,
-  },
-  progressFill: {
-    height: 4,
   },
   doneButton: {
     marginHorizontal: odeSpacing.md,

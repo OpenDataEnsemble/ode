@@ -1,11 +1,15 @@
 import RNFS from 'react-native-fs';
 import type { StyleSpecification } from '@maplibre/maplibre-react-native';
 import AppConfigService from '../services/AppConfigService';
-import { profileCachePath, profilePath } from '../profiles/ProfilePaths';
+import { profileCacheRootFor, profileRootFor } from '../profiles/ProfilePaths';
+import { getActiveProfile } from '../profiles/ProfileRuntime';
+import { profileActivity } from '../profiles/ProfileActivity';
 import { logger } from '../diagnostics/logger';
 import {
   BUNDLED_TILE_EXTENSIONS,
   basemapProbeUrl,
+  isMapStyle,
+  OSM_USER_AGENT,
   resolveBasemap,
   resolveBundledStyle,
   type Basemap,
@@ -67,26 +71,38 @@ async function readBundledStyle(mapsDir: string) {
 const NETWORK_TIMEOUT_MS = 4000;
 const STYLE_CACHE_FILE = 'maps/remote-style.json';
 
-async function fetchWithTimeout(url: string): Promise<Response | null> {
+async function fetchWithTimeout(
+  url: string,
+  signal?: AbortSignal,
+): Promise<Response | null> {
   const controller = new AbortController();
+  if (signal?.aborted) return null;
+  const abort = () => controller.abort();
+  signal?.addEventListener('abort', abort);
   const timer = setTimeout(() => controller.abort(), NETWORK_TIMEOUT_MS);
   try {
-    return await fetch(url, { signal: controller.signal });
+    return await fetch(url, {
+      signal: controller.signal,
+      headers: /tile\.openstreetmap\.org/i.test(url)
+        ? { 'User-Agent': OSM_USER_AGENT }
+        : undefined,
+    });
   } catch {
     return null;
   } finally {
     clearTimeout(timer);
+    signal?.removeEventListener('abort', abort);
   }
 }
 
 async function readCachedStyle(
+  path: string,
   styleUrl: string,
 ): Promise<StyleSpecification | null> {
   try {
-    const path = profileCachePath(STYLE_CACHE_FILE);
     if (!(await RNFS.exists(path))) return null;
     const cached = JSON.parse(await RNFS.readFile(path, 'utf8'));
-    return cached?.url === styleUrl && cached.style?.version === 8
+    return cached?.url === styleUrl && isMapStyle(cached.style)
       ? (cached.style as StyleSpecification)
       : null;
   } catch {
@@ -94,9 +110,12 @@ async function readCachedStyle(
   }
 }
 
-async function cacheStyle(styleUrl: string, style: StyleSpecification) {
+async function cacheStyle(
+  path: string,
+  styleUrl: string,
+  style: StyleSpecification,
+) {
   try {
-    const path = profileCachePath(STYLE_CACHE_FILE);
     const dir = path.slice(0, path.lastIndexOf('/'));
     if (!(await RNFS.exists(dir))) await RNFS.mkdir(dir);
     await RNFS.writeFile(
@@ -124,42 +143,40 @@ async function mapsConfig() {
  * as cached by an earlier online visit. Never touches the network.
  */
 export async function loadBasemap(): Promise<Basemap> {
-  const config = await mapsConfig();
-  const mapsDir = profilePath(BUNDLE_MAPS_DIR);
-  const [bundledFiles, bundledStyle, remoteStyle] = await Promise.all([
-    listBundledTileFiles(mapsDir),
-    readBundledStyle(mapsDir),
-    config?.styleUrl ? readCachedStyle(config.styleUrl) : null,
-  ]);
-  return resolveBasemap({ config, bundledFiles, bundledStyle, remoteStyle });
+  return profileActivity.run('Load map files', async () => {
+    const profileId = getActiveProfile().id;
+    const config = await mapsConfig();
+    const mapsDir = profileRootFor(profileId) + '/' + BUNDLE_MAPS_DIR;
+    const cache = profileCacheRootFor(profileId) + '/' + STYLE_CACHE_FILE;
+    const [bundledFiles, bundledStyle, remoteStyle] = await Promise.all([
+      listBundledTileFiles(mapsDir),
+      readBundledStyle(mapsDir),
+      config?.styleUrl ? readCachedStyle(cache, config.styleUrl) : null,
+    ]);
+    return resolveBasemap({ config, bundledFiles, bundledStyle, remoteStyle });
+  });
 }
 
-/**
- * Check, in the background, whether the online basemap is reachable. A
- * configured style URL is fetched and cached so it is available offline later;
- * `styleUpdated` says the caller should reload the basemap to use it.
- */
-export async function checkBasemapOnline(): Promise<{
-  online: boolean;
-  styleUpdated: boolean;
-}> {
+export async function checkBasemapOnline(signal?: AbortSignal) {
+  const profileId = getActiveProfile().id;
+  const cache = profileCacheRootFor(profileId) + '/' + STYLE_CACHE_FILE;
+  const current = () => !signal?.aborted && getActiveProfile().id === profileId;
+  const unavailable = { online: false, styleUpdated: false };
   const config = await mapsConfig();
-  if (config?.styleUrl) {
-    const response = await fetchWithTimeout(config.styleUrl);
-    if (!response?.ok) return { online: false, styleUpdated: false };
-    try {
-      const style = (await response.json()) as StyleSpecification;
-      if (style?.version !== 8) return { online: true, styleUpdated: false };
-      const previous = await readCachedStyle(config.styleUrl);
-      await cacheStyle(config.styleUrl, style);
-      return {
-        online: true,
-        styleUpdated: JSON.stringify(previous) !== JSON.stringify(style),
-      };
-    } catch {
-      return { online: true, styleUpdated: false };
-    }
-  }
-  const response = await fetchWithTimeout(basemapProbeUrl(config));
-  return { online: Boolean(response?.ok), styleUpdated: false };
+  if (!current()) return unavailable;
+  const response = await fetchWithTimeout(basemapProbeUrl(config), signal);
+  if (!response?.ok || !current()) return unavailable;
+  const url = config?.styleUrl;
+  if (!url) return { online: true, styleUpdated: false };
+  const style: unknown = await response.json();
+  if (!current() || !isMapStyle(style)) return unavailable;
+  // Only guard disk access. Slow network requests mustn't block a profile switch.
+  return profileActivity.run('Cache map style', async () => {
+    if (!current()) return unavailable;
+    const previous = await readCachedStyle(cache, url);
+    if (!current()) return unavailable;
+    const styleUpdated = JSON.stringify(previous) !== JSON.stringify(style);
+    if (styleUpdated) await cacheStyle(cache, url, style);
+    return { online: true, styleUpdated };
+  });
 }

@@ -4,8 +4,8 @@ import type { MapsConfig } from '../types/AppConfig';
 export const OSM_TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 export const OSM_ATTRIBUTION = '© OpenStreetMap contributors';
 
-/** Hosts whose usage policy forbids bulk (offline) tile download. */
-const NO_BULK_DOWNLOAD_HOSTS = ['tile.openstreetmap.org'];
+export const OSM_USER_AGENT =
+  'Formulus (https://github.com/OpenDataEnsemble/ode)';
 
 export const BUNDLED_TILE_EXTENSIONS = ['.mbtiles', '.pmtiles'] as const;
 
@@ -17,8 +17,9 @@ export type BundledTileFile = {
 };
 
 export type Basemap = {
-  /** What MapLibre renders: an inline style object or a style URL. */
-  mapStyle: StyleSpecification | string;
+  /** Resolved style for display, including offline layers. */
+  mapStyle: StyleSpecification;
+  showOsmAttribution: boolean;
   /**
    * Style used to create offline packs, or null when downloads are not
    * allowed for this tile source.
@@ -46,8 +47,9 @@ function safeLayerId(name: string): string {
   return name.replace(/[^A-Za-z0-9_-]/g, '_');
 }
 
+/** The public OSM tile service prohibits bulk downloads. */
 function isNoBulkDownloadHost(url: string): boolean {
-  return NO_BULK_DOWNLOAD_HOSTS.some(host => url.includes(host));
+  return /tile\.openstreetmap\.org/i.test(url);
 }
 
 /**
@@ -95,9 +97,68 @@ export function buildRasterStyle(
   return style;
 }
 
-/** Same style without bundled files: what an offline pack downloads. */
-function onlineOnlyRasterStyle(config: MapsConfig | undefined): string {
-  return JSON.stringify(buildRasterStyle(config, []));
+export function usesOsm(style: StyleSpecification) {
+  return Object.values(style.sources).some(
+    source =>
+      ('tiles' in source && source.tiles?.some(isNoBulkDownloadHost)) ||
+      ('url' in source &&
+        typeof source.url === 'string' &&
+        isNoBulkDownloadHost(source.url)) ||
+      ('attribution' in source &&
+        typeof source.attribution === 'string' &&
+        /openstreetmap/i.test(source.attribution)),
+  );
+}
+
+// Native offline packs require a hosted style URL. A TileJSON reference can
+// conceal the tile host, so only explicitly listed HTTPS templates qualify.
+export function canDownloadStyle(
+  url: string,
+  style: StyleSpecification | null | undefined,
+) {
+  if (!style || !isDownloadUrl(url)) return false;
+  const sources = Object.values(style.sources);
+  return (
+    sources.length > 0 &&
+    sources.every(
+      source =>
+        (source.type === 'raster' ||
+          source.type === 'vector' ||
+          source.type === 'raster-dem') &&
+        !source.url &&
+        Array.isArray(source.tiles) &&
+        source.tiles.length > 0 &&
+        source.tiles.every(isDownloadUrl),
+    )
+  );
+}
+function isDownloadUrl(url: string) {
+  return (
+    typeof url === 'string' &&
+    /^https:\/\/[^/\s]+\//i.test(url) &&
+    !isNoBulkDownloadHost(url)
+  );
+}
+
+export function isMapStyle(value: unknown): value is StyleSpecification {
+  if (!value || typeof value !== 'object') return false;
+  const style = value as Partial<StyleSpecification>;
+  return (
+    style.version === 8 &&
+    Array.isArray(style.layers) &&
+    !!style.sources &&
+    typeof style.sources === 'object' &&
+    !Array.isArray(style.sources) &&
+    Object.values(style.sources).every(
+      source =>
+        source &&
+        typeof source === 'object' &&
+        typeof source.type === 'string' &&
+        (!('tiles' in source) ||
+          (Array.isArray(source.tiles) &&
+            source.tiles.every(tile => typeof tile === 'string'))),
+    )
+  );
 }
 
 /**
@@ -111,7 +172,7 @@ export function resolveBundledStyle(
   try {
     const dir = mapsDir.replace(/\/+$/, '');
     const parsed = JSON.parse(rawStyle.split('{mapsDir}').join(dir));
-    if (parsed && typeof parsed === 'object' && parsed.version === 8) {
+    if (isMapStyle(parsed)) {
       return parsed as StyleSpecification;
     }
   } catch {
@@ -145,47 +206,34 @@ export function resolveBasemap(input: {
 }): Basemap {
   const { config, bundledFiles, bundledStyle, remoteStyle } = input;
 
-  if (bundledStyle) {
-    return {
-      mapStyle: bundledStyle,
-      downloadStyle: null,
-      downloadBlockedReason: 'bundled',
-      offlineMaxZoom: 14,
-      bundledFiles,
-      usesBundledStyle: true,
-    };
-  }
-
-  if (config?.styleUrl) {
-    const allowed =
-      config.allowOfflineDownload === true &&
-      !isNoBulkDownloadHost(config.styleUrl);
-    return {
-      // A style URL that cannot be fetched would leave the map blank; the
-      // built-in raster style still draws the observations.
-      mapStyle: remoteStyle ?? buildRasterStyle(config, bundledFiles),
-      downloadStyle: allowed ? config.styleUrl : null,
-      downloadBlockedReason: allowed
-        ? null
-        : isNoBulkDownloadHost(config.styleUrl)
+  const mapStyle =
+    bundledStyle ??
+    (config?.styleUrl ? remoteStyle : null) ??
+    buildRasterStyle(config, bundledFiles);
+  const allowed =
+    !bundledStyle &&
+    config?.allowOfflineDownload === true &&
+    !!config.styleUrl &&
+    canDownloadStyle(config.styleUrl, remoteStyle);
+  const osm = usesOsm(mapStyle);
+  const zoom = config?.offlineMaxZoom;
+  return {
+    mapStyle,
+    showOsmAttribution: osm,
+    downloadStyle: allowed ? (config.styleUrl ?? null) : null,
+    downloadBlockedReason: allowed
+      ? null
+      : bundledStyle
+        ? 'bundled'
+        : osm
           ? 'osm-policy'
           : 'not-enabled',
-      offlineMaxZoom: config.offlineMaxZoom ?? 14,
-      bundledFiles,
-      usesBundledStyle: false,
-    };
-  }
-
-  const tiles = config?.tiles?.length ? config.tiles : [OSM_TILE_URL];
-  const osm = tiles.some(isNoBulkDownloadHost);
-  const allowed = !osm && config?.allowOfflineDownload === true;
-  return {
-    mapStyle: buildRasterStyle(config, bundledFiles),
-    downloadStyle: allowed ? onlineOnlyRasterStyle(config) : null,
-    downloadBlockedReason: allowed ? null : osm ? 'osm-policy' : 'not-enabled',
-    offlineMaxZoom: config?.offlineMaxZoom ?? 16,
+    offlineMaxZoom:
+      typeof zoom === 'number' && Number.isFinite(zoom)
+        ? Math.max(8, Math.min(20, Math.floor(zoom)))
+        : 14,
     bundledFiles,
-    usesBundledStyle: false,
+    usesBundledStyle: !!bundledStyle,
   };
 }
 

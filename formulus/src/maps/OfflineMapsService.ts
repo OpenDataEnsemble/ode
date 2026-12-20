@@ -5,7 +5,8 @@ import {
 } from '@maplibre/maplibre-react-native';
 import { getActiveProfile } from '../profiles/ProfileRuntime';
 import { logger } from '../diagnostics/logger';
-import { estimateTileCount } from './basemap';
+import { estimateTileCount, canDownloadStyle, type Basemap } from './basemap';
+import { profileActivity } from '../profiles/ProfileActivity';
 
 /**
  * Hard cap on tiles in one area download. Keeps a mis-sized area (a whole
@@ -94,47 +95,57 @@ export function estimateAreaTiles(
 export async function downloadOfflineArea(options: {
   name: string;
   bounds: [number, number, number, number];
-  mapStyle: string;
+  basemap: Basemap;
   maxZoom: number;
   onProgress: (status: OfflinePackStatus) => void;
   onError: (message: string) => void;
 }): Promise<string> {
-  configureOnce();
-  const metadata: OfflineAreaMetadata = {
-    name: options.name,
-    profileId: getActiveProfile().id,
-    createdAt: Date.now(),
-    minZoom: OFFLINE_PACK_MIN_ZOOM,
-    maxZoom: options.maxZoom,
-  };
-  logger.info('map', 'offline area download start', {
-    phase: 'start',
-    counts: estimateAreaTiles(options.bounds, options.maxZoom),
-  });
-  const pack = await OfflineManager.createPack(
-    {
-      mapStyle: options.mapStyle,
-      bounds: options.bounds,
+  return profileActivity.run('Start offline map download', async () => {
+    const { downloadStyle, mapStyle } = options.basemap;
+    if (
+      !downloadStyle ||
+      !canDownloadStyle(downloadStyle, mapStyle) ||
+      estimateAreaTiles(options.bounds, options.maxZoom) >
+        OFFLINE_PACK_TILE_LIMIT
+    )
+      throw new Error('Offline area is not available');
+    configureOnce();
+    const metadata: OfflineAreaMetadata = {
+      name: options.name,
+      profileId: getActiveProfile().id,
+      createdAt: Date.now(),
       minZoom: OFFLINE_PACK_MIN_ZOOM,
       maxZoom: options.maxZoom,
-      metadata,
-    },
-    (_pack, status) => {
-      options.onProgress(status);
-      if (status.state === 'complete') {
-        logger.info('map', 'offline area download complete', {
-          phase: 'done',
-          counts: status.completedTileCount,
-          success: true,
-        });
-      }
-    },
-    (_pack, error) => {
-      logger.warn('map', `offline area download error: ${error.message}`);
-      options.onError(error.message);
-    },
-  );
-  return pack.id;
+    };
+    logger.info('map', 'offline area download start', {
+      phase: 'start',
+      counts: estimateAreaTiles(options.bounds, options.maxZoom),
+    });
+    const pack = await OfflineManager.createPack(
+      {
+        mapStyle: downloadStyle,
+        bounds: options.bounds,
+        minZoom: OFFLINE_PACK_MIN_ZOOM,
+        maxZoom: options.maxZoom,
+        metadata,
+      },
+      (_pack, status) => {
+        options.onProgress(status);
+        if (status.state === 'complete') {
+          logger.info('map', 'offline area download complete', {
+            phase: 'done',
+            counts: status.completedTileCount,
+            success: true,
+          });
+        }
+      },
+      (_pack, error) => {
+        logger.warn('map', `offline area download error: ${error.message}`);
+        options.onError(error.message);
+      },
+    );
+    return pack.id;
+  });
 }
 
 export async function watchOfflineArea(
@@ -143,6 +154,7 @@ export async function watchOfflineArea(
   onError: (message: string) => void,
 ): Promise<void> {
   configureOnce();
+  await ownedPack(id);
   await OfflineManager.addListener(
     id,
     (_pack, status) => onProgress(status),
@@ -155,11 +167,36 @@ export function unwatchOfflineArea(id: string): void {
 }
 
 export async function resumeOfflineArea(id: string): Promise<void> {
-  const pack = await OfflineManager.getPack(id);
-  await pack.resume();
+  return profileActivity.run('Resume offline map', async () => {
+    const pack = await ownedPack(id);
+    await pack.resume();
+  });
 }
 
 export async function deleteOfflineArea(id: string): Promise<void> {
-  OfflineManager.removeListener(id);
-  await OfflineManager.deletePack(id);
+  return profileActivity.run('Delete offline map', async () => {
+    await ownedPack(id);
+    OfflineManager.removeListener(id);
+    await OfflineManager.deletePack(id);
+  });
+}
+
+async function ownedPack(id: string) {
+  const owner = getActiveProfile().id;
+  const pack = await OfflineManager.getPack(id);
+  if (
+    getActiveProfile().id !== owner ||
+    readMetadata(pack)?.profileId !== owner
+  )
+    throw new Error('Offline area unavailable in this profile');
+  return pack;
+}
+
+// OfflineManager keeps its own database outside the profile directories.
+export async function removeProfileMaps(profileId: string) {
+  for (const pack of await OfflineManager.getPacks()) {
+    if (readMetadata(pack)?.profileId !== profileId) continue;
+    OfflineManager.removeListener(pack.id);
+    await OfflineManager.deletePack(pack.id);
+  }
 }

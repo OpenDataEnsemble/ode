@@ -31,23 +31,45 @@ describe('resolveBasemap', () => {
     expect(basemap.downloadBlockedReason).toBe('osm-policy');
   });
 
-  it('allows downloads from a provider that opts in', () => {
-    const basemap = resolveBasemap({
-      config: {
-        tiles: ['https://tiles.example.org/{z}/{x}/{y}.png'],
-        allowOfflineDownload: true,
-      },
-      bundledFiles: [{ name: 'area.mbtiles', path: '/data/maps/area.mbtiles' }],
-      bundledStyle: null,
+  it('requires a hosted style and explicit non-OSM tile templates', () => {
+    const config = {
+      tiles: ['https://study.example/{z}/{x}/{y}.png'],
+      allowOfflineDownload: true,
+    };
+    const styleUrl = 'https://study.example/offline.json';
+    const base = { config, bundledFiles: [], bundledStyle: null };
+    expect(resolveBasemap(base).downloadStyle).toBeNull();
+    const hosted = { ...base, config: { ...config, styleUrl } };
+    expect(resolveBasemap(hosted).downloadStyle).toBeNull();
+    expect(
+      resolveBasemap({ ...hosted, remoteStyle: buildRasterStyle(config, []) })
+        .downloadStyle,
+    ).toBe(styleUrl);
+    const osm = resolveBasemap({
+      ...hosted,
+      remoteStyle: buildRasterStyle(undefined, []),
     });
-    expect(basemap.downloadBlockedReason).toBeNull();
-    // The pack style excludes bundled files: they are already on the device.
-    expect(basemap.downloadStyle).not.toContain('mbtiles://');
-    expect(basemap.downloadStyle).toContain('tiles.example.org');
+    expect(osm.downloadStyle).toBeNull();
+    expect(osm.showOsmAttribution).toBe(true);
+    expect(
+      resolveBasemap({
+        ...hosted,
+        remoteStyle: {
+          version: 8,
+          layers: [],
+          sources: {
+            v: { type: 'vector', url: 'https://study.example/tile.json' },
+          },
+        },
+      }).downloadStyle,
+    ).toBeNull();
   });
 
   it('uses the fetched or cached style for a configured style URL', () => {
-    const remoteStyle = { version: 8 as const, sources: {}, layers: [] };
+    const remoteStyle = buildRasterStyle(
+      { tiles: ['https://study.example/{z}/{x}/{y}.png'] },
+      [],
+    );
     const basemap = resolveBasemap({
       config: {
         styleUrl: 'https://tiles.example.org/styles/liberty',
