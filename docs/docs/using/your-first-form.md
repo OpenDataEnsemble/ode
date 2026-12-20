@@ -101,6 +101,14 @@ Use a disposable or isolated test server. Activating this sample changes the bun
 
 See the [app bundle format](/docs/reference/app-bundle-format#form-specifications) for more about the form files and the [app bundle publishing reference](/docs/reference/rest-api/app-bundle) for how uploads and activation work.
 
+## Install the Bundle in Formulus
+
+1. In Formulus, use a profile connected to the same Synkronus test server.
+2. Open **Sync**. Under **App bundle**, wait for **Update available**, then tap **Update**.
+3. When the update finishes, check that the installed version matches the active version you noted in the Portal.
+
+**Update** installs the app bundle and its forms. Observation synchronization is a separate action on the **Sync** tab.
+
 ## Filling Out the Form
 
 1. Open the Formulus app on your device
