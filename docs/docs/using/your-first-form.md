@@ -10,17 +10,16 @@ This guide walks you through creating and submitting your first form using ODE.
 
 Before starting, ensure you have:
 
-- Formulus app installed and configured
-- Synkronus server running and accessible
-- App connected to the server
+- Formulus [installed and configured](/docs/getting-started/installation/installing-formulus).
+- A disposable or isolated [Synkronus test server](/docs/getting-started/installation/installing-synkronus) and an admin account for it.
 
 ## Creating a Form
 
-Forms in ODE are defined using JSON schema. A basic form consists of a schema definition and optionally a UI schema.
+A published form needs two files: `schema.json` defines what to collect, and `ui.json` defines how the fields appear.
 
 ### Basic Form Example
 
-Here's a simple form that collects a name and age:
+Save this sample in `forms/basic-survey/schema.json`:
 
 ```json
 {
@@ -41,79 +40,83 @@ Here's a simple form that collects a name and age:
 }
 ```
 
-### Uploading the Form
+Save this companion file in `forms/basic-survey/ui.json`. Its controls point to the two properties in the schema.
 
-Upload the form to your Synkronus server using one of these methods:
-
-<Tabs>
-  <TabItem value="curl" label="curl">
-
-```bash
-curl -X POST http://your-server:8080/api/formspecs \
-  -H "Content-Type: application/json" \
-  -H "Authorization: Bearer YOUR_TOKEN" \
-  -d '{
-    "formType": "basic-survey",
-    "version": "1.0.0",
-    "schema": {
-      "type": "object",
-      "properties": {
-        "name": {"type": "string", "title": "Full Name"},
-        "age": {"type": "integer", "title": "Age", "minimum": 0, "maximum": 120}
-      },
-      "required": ["name", "age"]
-    }
-  }'
+```json
+{
+  "type": "VerticalLayout",
+  "elements": [
+    { "type": "Control", "scope": "#/properties/name" },
+    { "type": "Control", "scope": "#/properties/age" }
+  ]
+}
 ```
 
-  </TabItem>
-  <TabItem value="cli" label="CLI">
+### Package the Form
 
-```bash
-# Create a form specification file (form.json)
-synk formspec create form.json --form-type basic-survey --version 1.0.0
+In the same folder that contains `forms/`, create `app/index.html`:
+
+```html
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>First form</title>
+  </head>
+  <body>
+    <h1>First form</h1>
+    <p>Open the Forms tab to start basic-survey.</p>
+  </body>
+</html>
 ```
 
-  </TabItem>
-  <TabItem value="portal" label="Portal">
+Organize the files like this:
 
-1. Navigate to the Portal
-2. Go to "Form Specifications"
-3. Click "Create New Form"
-4. Enter form type and version
-5. Paste or upload your JSON schema
-6. Click "Save"
+```text
+first-form/
+├── app/
+│   └── index.html
+└── forms/
+    └── basic-survey/
+        ├── schema.json
+        └── ui.json
+```
 
-  </TabItem>
-</Tabs>
+From inside `first-form/`, run:
+
+```bash
+zip -r first-form.zip app forms
+```
+
+If you use a file manager, select the `app` and `forms` folders together and compress them into `first-form.zip`. When you open the ZIP, `app/` and `forms/` should be at its root.
+
+### Publish the Bundle
+
+Use a disposable or isolated test server. Activating this sample changes the bundle that devices connected to that server can download.
+
+1. Open the Synkronus Portal for your test server and sign in as an admin.
+2. Open **App Bundles** and make sure **Auto-activate** is checked.
+3. Select **Upload Bundle**, then choose `first-form.zip`.
+4. Wait for the uploaded version to show **Active**. Note its version number so you can check it on the device.
+
+See the [app bundle format](/docs/reference/app-bundle-format#form-specifications) for more about the form files and the [app bundle publishing reference](/docs/reference/rest-api/app-bundle) for how uploads and activation work.
+
+## Install the Bundle in Formulus
+
+1. In Formulus, use a profile connected to the same Synkronus test server.
+2. Open **Sync**. Under **App bundle**, wait for **Update available**, then tap **Update**.
+3. When the update finishes, check the **Local** and **Server** versions in the **App bundle** panel. Both should match the version marked **Active** in the Synkronus Portal.
+
+**Update** installs the app bundle and its forms. Observation synchronization is a separate action on the **Sync** tab.
 
 ## Filling Out the Form
 
-1. Open the Formulus app on your device
-2. Navigate to the forms list
-3. Select your form from the list
-4. Fill out the form fields
-5. Review your entries
-6. Submit the form
+1. Open the **Forms** tab and find `basic-survey`.
+2. Tap the plus button labeled **New observation** on that row.
+3. Confirm that **Full Name** and **Age** are visible. Seeing both fields means the published form is ready to use on your device.
+4. Enter fictional values, such as `Practice Sample` for **Full Name** and `42` for **Age**. Review your entries and submit the form.
 
-## Submitting Observations
-
-When you submit a form, an observation is created. The observation contains:
-
-- The form data you entered
-- Metadata such as creation timestamp
-- A unique identifier
-- Sync status
-
-Observations are stored locally on your device and synchronized to the server when connectivity is available.
-
-## Verifying Submission
-
-To verify that your observation was created:
-
-1. Check the app's observation list
-2. Verify the observation appears with a "synced" status after synchronization
-3. Query the server API to confirm the observation was received
+Submitting saves the observation on your device. You can find it in the **Observations** tab. To send it to Synkronus, use the separate observation sync action on the **Sync** tab.
 
 ## Next Steps
 
