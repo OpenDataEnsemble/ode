@@ -268,11 +268,19 @@ jobs:
     name: Build and launch Formulus on iOS
     if: github.event_name == 'pull_request'
     runs-on: macos-15
+    env:
+      # Camera Kit uses AVFoundation deferred start APIs from the iOS 26 SDK.
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     needs: build-formplayer-assets
     permissions:
       contents: read
     timeout-minutes: 55
     steps:
+      - name: Show Xcode and simulator SDK versions
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphonesimulator --show-sdk-version
+
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
