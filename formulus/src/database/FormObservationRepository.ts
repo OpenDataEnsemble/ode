@@ -47,11 +47,7 @@ export class FormObservationRepository implements LocalRepoInterface {
         // Use pre-cached GPS when available, fall back to fresh capture
         let geolocation = null;
         try {
-          geolocation = geolocationService.getCachedLocation();
-          if (!geolocation) {
-            geolocation =
-              await geolocationService.getCurrentLocationForObservation();
-          }
+          geolocation = await geolocationService.locationForSave();
           if (geolocation) {
             ToastService.showGeolocationCaptured();
           } else {

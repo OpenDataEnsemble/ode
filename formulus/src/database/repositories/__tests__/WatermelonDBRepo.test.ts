@@ -9,8 +9,7 @@ jest.mock(
 
 jest.mock('../../../services/GeolocationService', () => ({
   geolocationService: {
-    getCachedLocation: jest.fn(() => null),
-    getCurrentLocationForObservation: jest.fn(async () => null),
+    locationForSave: jest.fn(async () => null),
   },
 }));
 
