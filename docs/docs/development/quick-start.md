@@ -95,8 +95,11 @@ Upload this form to your Synkronus server using the API or CLI tool.
 1. Open the Formulus app
 2. Navigate to your form
 3. Enter a unique test label in **Name**, such as `Quick Start test 2026-12-20-01`, and enter `42` in **Age**. Change the label for each test and use made-up values instead of personal information.
-4. Submit the observation
-5. The data will be stored locally and synchronized to the server
+4. Submit the form to save the observation on your device.
+5. Open the **Sync** tab. Under **Pending items**, the **Observations** count shows how many local records are waiting to upload.
+6. Tap **Sync observations (pull+push)** and wait for sync to finish. Uploading requires a read-write or admin account. A read-only account can download updates.
+
+A successful sync status is for the whole sync. Use Step 6 to check whether your specific test observation reached Synkronus.
 
 ## Step 6: Verify Data Collection
 
