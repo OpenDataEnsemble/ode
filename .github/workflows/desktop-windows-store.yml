@@ -6,6 +6,9 @@ on:
       - '.github/workflows/desktop-windows-store.yml'
       - 'desktop/windows/**'
       - 'desktop/scripts/*windows-store.ps1'
+      - 'desktop/scripts/*windows-store.mjs'
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
@@ -16,7 +19,37 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  check:
+    name: Check Windows release
+    if: github.event_name != 'release' || (!github.event.release.prerelease && startsWith(github.event.release.tag_name, 'v'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: ${{ github.event_name == 'release' && '0' || '1' }}
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: node --test desktop/scripts/test-windows-store.mjs
+      - name: Check the stable tag against main and the Desktop version
+        if: github.event_name == 'release'
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+          node --input-type=module <<'JS'
+          import { releaseVersion } from './desktop/scripts/submit-windows-store.mjs';
+          import pkg from './desktop/package.json' with { type: 'json' };
+          if (releaseVersion(process.env.RELEASE_TAG) !== pkg.version + '.0') {
+            throw new Error('Release tag must match the Desktop version.');
+          }
+          JS
+
   build:
+    needs: check
     name: Package ODE Desktop (${{ matrix.platform }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
@@ -43,9 +76,10 @@ jobs:
       - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6
         with:
           version: 11.22.0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '24'
+          package-manager-cache: false
       - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
         with:
           targets: ${{ matrix.target }}
@@ -80,6 +114,8 @@ jobs:
 
   package:
     needs: build
+    outputs:
+      sha256: ${{ steps.verify.outputs.sha256 }}
     name: Package ODE Desktop (windows-msix)
     runs-on: windows-latest
     timeout-minutes: 15
@@ -92,6 +128,7 @@ jobs:
           pattern: msix-input-*
           path: inputs
       - name: Build and check the Store package
+        id: verify
         shell: pwsh
         run: |
           $inputs = @{
@@ -103,6 +140,7 @@ jobs:
           ./desktop/scripts/test-windows-store.ps1 @inputs
           $bundle = Get-Item store/*.msixbundle
           $hash = (Get-FileHash -LiteralPath $bundle.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          "sha256=$hash" >> $env:GITHUB_OUTPUT
           "$hash  $($bundle.Name)" | Set-Content "$($bundle.FullName).sha256" -Encoding ascii
           "Unsigned bundle for commit ${{ github.sha }}. SHA-256: $hash" >> $env:GITHUB_STEP_SUMMARY
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
@@ -111,3 +149,48 @@ jobs:
           path: store/*
           if-no-files-found: error
           retention-days: 14
+
+  submit:
+    name: Submit Windows update for certification
+    needs: package
+    if: >-
+      github.event_name == 'release' && !github.event.release.prerelease &&
+      (vars.WINDOWS_STORE_PUBLISH_MODE == 'Manual' || vars.WINDOWS_STORE_PUBLISH_MODE == 'Immediate')
+    environment: microsoft-store
+    concurrency:
+      group: ode-desktop-store-submission
+      cancel-in-progress: false
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      RELEASE_TAG: ${{ github.event.release.tag_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+        with:
+          name: windows-store-unsigned
+          path: store
+      - name: Verify and archive only the release bundle
+        shell: pwsh
+        env:
+          EXPECTED_HASH: ${{ needs.package.outputs.sha256 }}
+        run: |
+          $version = $env:RELEASE_TAG.Substring(1) + '.0'
+          $bundle = Get-Item -LiteralPath "store/ODEDesktop_${version}_x64_arm64.msixbundle"
+          if ((Get-FileHash -LiteralPath $bundle.FullName -Algorithm SHA256).Hash -ne $env:EXPECTED_HASH) {
+            throw 'The artifact differs from the verified Windows bundle.'
+          }
+          Compress-Archive -LiteralPath $bundle.FullName -DestinationPath submission.zip -CompressionLevel NoCompression
+      - name: Submit the package update
+        env:
+          STORE_MODE: ${{ vars.WINDOWS_STORE_PUBLISH_MODE }}
+          PARTNER_CENTER_TENANT_ID: ${{ secrets.PARTNER_CENTER_TENANT_ID }}
+          PARTNER_CENTER_CLIENT_ID: ${{ secrets.PARTNER_CENTER_CLIENT_ID }}
+          PARTNER_CENTER_CLIENT_SECRET: ${{ secrets.PARTNER_CENTER_CLIENT_SECRET }}
+        run: node desktop/scripts/submit-windows-store.mjs
