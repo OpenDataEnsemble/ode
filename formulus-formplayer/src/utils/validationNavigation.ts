@@ -51,11 +51,10 @@ export function getValidationErrorTarget(error: BlockingValidationError): {
 }
 
 function ordinaryErrorPath(error: BlockingValidationError): string | null {
-  const missing =
-    error.keyword === 'required' ? error.params?.missingProperty : undefined;
-  if (typeof missing === 'string' && missing.length > 0) {
-    const parent = error.instancePath ?? '';
-    return `${parent}/${escapePointerSegment(missing)}`;
+  if (error.keyword === 'required') {
+    const missing = error.params?.missingProperty;
+    if (typeof missing !== 'string') return null;
+    return `${error.instancePath ?? ''}/${escapePointerSegment(missing)}`;
   }
 
   if (error.instancePath) return error.instancePath;

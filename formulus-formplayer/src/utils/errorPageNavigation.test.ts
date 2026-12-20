@@ -119,6 +119,18 @@ describe('resolveErrorPageIndex', () => {
     expect(resolveErrorPageIndex(layoutWith(scope), path, true)).toBe(0);
   });
 
+  it('distinguishes the empty property pointer from the document root', () => {
+    const layout = layoutWith('#/properties/');
+    expect(resolveErrorPageIndex(layout, '/', true)).toBe(0);
+    expect(resolveErrorPageIndex(layout, '', true)).toBeNull();
+  });
+
+  it('resolves empty nested properties without matching their parent paths', () => {
+    const layout = layoutWith('#/properties/group~1name/properties/');
+    expect(resolveErrorPageIndex(layout, '/group~1name/', true)).toBe(0);
+    expect(resolveErrorPageIndex(layout, '/group~1name', true)).toBeNull();
+  });
+
   it('rejects a matching leaf in a different branch for required fields', () => {
     const layout = layoutWith('#/properties/parent/properties/id');
     expect(resolveErrorPageIndex(layout, '/other/id', true)).toBeNull();

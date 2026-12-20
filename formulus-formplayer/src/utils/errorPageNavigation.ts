@@ -217,9 +217,11 @@ export function titleForErrorPath(
   uischema?: UISchemaElement,
 ): string | null {
   const normalized = normalizeErrorInstancePath(errorPath);
+  if (!normalized) return null;
   const propertyPath = normalized
+    .slice(1)
     .split('/')
-    .filter(segment => segment && !/^\d+$/.test(segment))
+    .filter(segment => !/^\d+$/.test(segment))
     .map(decodePointerSegment);
 
   if (uischema && propertyPath.length === 1) {

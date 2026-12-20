@@ -6,6 +6,7 @@ import {
 } from './formObservationData';
 import {
   firstBlockingErrorInstancePath,
+  getValidationErrorTarget,
   instancePathForAjvError,
 } from './validationNavigation';
 
@@ -61,6 +62,29 @@ describe('firstBlockingErrorInstancePath', () => {
         params: { missingProperty: 'id/~part' },
       }),
     ).toBe('/group~1name/id~1~0part');
+  });
+
+  it.each([
+    ['', '/'],
+    ['/people/0', '/people/0/'],
+    ['/', '//'],
+  ])('preserves an empty required property under %j', (instancePath, path) => {
+    expect(
+      getValidationErrorTarget({
+        instancePath,
+        keyword: 'required',
+        params: { missingProperty: '' },
+      }),
+    ).toEqual({ required: true, path });
+  });
+
+  it('does not guess a field from the parent path of a pathless required error', () => {
+    expect(
+      getValidationErrorTarget({
+        instancePath: '/people/0',
+        keyword: 'required',
+      }),
+    ).toEqual({ required: true, path: null });
   });
 
   it('prefers instancePath from JSON Forms errors', () => {
