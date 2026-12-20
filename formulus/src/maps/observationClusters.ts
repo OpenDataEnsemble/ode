@@ -1,9 +1,10 @@
-import type { ObservationMapPoint } from '../database/observationMapQuery';
+import type { FeatureCollection, Point } from 'geojson';
+import {
+  boundsOfPoints,
+  type ObservationMapPoint,
+} from '../database/observationMapQuery';
 
-/**
- * Colour-blind-safe categorical palette (Okabe–Ito, plus extras), one per form
- * type in a stable order. Sync state is shown by the outline, not by colour.
- */
+export const PENDING_OUTLINE = '#B45309';
 export const FORM_TYPE_PALETTE = [
   '#0072B2',
   '#E69F00',
@@ -21,14 +22,32 @@ export function colorsByFormType(formTypes: string[]): Record<string, string> {
   const sorted = [...new Set(formTypes)].sort((a, b) => a.localeCompare(b));
   const out: Record<string, string> = {};
   sorted.forEach((formType, i) => {
-    out[formType] = FORM_TYPE_PALETTE[i % FORM_TYPE_PALETTE.length];
+    out[formType] =
+      FORM_TYPE_PALETTE[i] ??
+      'hsl(' + Math.round((i * 137.508) % 360) + ', 65%, 42%)';
   });
   return out;
 }
 
-/** Above this zoom nothing is clustered except points that share a spot. */
-export const CLUSTER_MAX_ZOOM = 16;
+// Keep identical fixes grouped even at the camera's maximum zoom.
+export const CLUSTER_MAX_ZOOM = 20;
 export const CLUSTER_RADIUS_PX = 48;
+
+// Avoid fitting a zero-size rectangle, or zooming all the way in on GPS
+// jitter from repeated visits to one site. Only the camera moves.
+export const PICKER_ZOOM = 16;
+export function observationCameraView(
+  points: Array<{ latitude: number; longitude: number }>,
+) {
+  const bounds = boundsOfPoints(points);
+  if (!bounds) return null;
+  const [west, south, east, north] = bounds;
+  if (east - west < 0.0005 && north - south < 0.0005) {
+    const center: [number, number] = [(east + west) / 2, (north + south) / 2];
+    return { center, zoom: PICKER_ZOOM };
+  }
+  return { bounds };
+}
 
 export type PointProps = {
   observationId: string;
@@ -40,7 +59,7 @@ export type PointProps = {
 export function toFeatureCollection(
   points: ObservationMapPoint[],
   colors: Record<string, string>,
-): GeoJSON.FeatureCollection<GeoJSON.Point, PointProps> {
+): FeatureCollection<Point, PointProps> {
   return {
     type: 'FeatureCollection',
     features: points.map(p => ({
@@ -84,7 +103,12 @@ export const CLUSTER_BADGES: Array<[threshold: number, image: string]> = [
 ];
 
 /** MapLibre `step` expression choosing the badge for a cluster's point_count. */
-export function clusterBadgeExpression(): unknown[] {
+export function clusterBadgeExpression(): [
+  'step',
+  ['get', 'point_count'],
+  string,
+  ...(number | string)[],
+] {
   const [first, ...rest] = CLUSTER_BADGES;
   return [
     'step',

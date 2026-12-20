@@ -4,6 +4,7 @@ import {
   clusterBadgeFor,
   colorsByFormType,
   FORM_TYPE_PALETTE,
+  observationCameraView,
   toFeatureCollection,
 } from '../observationClusters';
 import { CLUSTER_BADGE_IMAGES } from '../clusterBadgeImages';
@@ -14,6 +15,29 @@ describe('colorsByFormType', () => {
       colorsByFormType(['a', 'b']),
     );
     expect(colorsByFormType(['a']).a).toBe(FORM_TYPE_PALETTE[0]);
+  });
+});
+
+describe('observationCameraView', () => {
+  it('frames 500 coincident fixes at street level and leaves GPS data intact', () => {
+    const site = { latitude: 0.35, longitude: 32.58 };
+    const points = Array.from({ length: 500 }, () => ({ ...site }));
+    expect(observationCameraView(points)).toEqual({
+      center: [32.58, 0.35],
+      zoom: 16,
+    });
+    points[0].latitude += 0.00004;
+    expect(observationCameraView(points)?.zoom).toBe(16);
+    expect(points[1]).toEqual(site);
+  });
+  it('fits separate sites and handles empty filters', () => {
+    expect(observationCameraView([])).toBeNull();
+    expect(
+      observationCameraView([
+        { latitude: 1, longitude: 31 },
+        { latitude: 2, longitude: 32 },
+      ]),
+    ).toEqual({ bounds: [31, 1, 32, 2] });
   });
 });
 

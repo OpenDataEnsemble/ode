@@ -10,17 +10,18 @@ import {
   Text,
   StyleSheet,
   Pressable,
-  ScrollView,
-  Modal,
+  Linking,
   type NativeSyntheticEvent,
 } from 'react-native';
 import {
+  TransformRequestManager,
   Camera,
   GeoJSONSource,
   Images,
   Layer,
   Map,
   Marker,
+  type FilterSpecification,
   type CameraRef,
   type GeoJSONSourceRef,
   type PressEventWithFeatures,
@@ -29,14 +30,8 @@ import Icon from '@react-native-vector-icons/material-design-icons';
 import { useTranslation } from 'react-i18next';
 import { useAppTheme } from '../../contexts/AppThemeContext';
 import colors from '../../theme/colors';
+import { odeSpacing, odeTypography, odeRadius } from '../../theme/odeDesign';
 import {
-  odeSpacing,
-  odeTypography,
-  odeRadius,
-  odeBorderWidth,
-} from '../../theme/odeDesign';
-import {
-  boundsOfPoints,
   framingPoints,
   type ObservationMapPoint,
 } from '../../database/observationMapQuery';
@@ -46,12 +41,30 @@ import {
   toFeatureCollection,
   CLUSTER_MAX_ZOOM,
   CLUSTER_RADIUS_PX,
-  type PointProps,
+  PENDING_OUTLINE,
+  observationCameraView,
+  PICKER_ZOOM,
 } from '../../maps/observationClusters';
 import { CLUSTER_BADGE_IMAGES } from '../../maps/clusterBadgeImages';
-import type { Basemap } from '../../maps/basemap';
+import {
+  OSM_ATTRIBUTION,
+  OSM_USER_AGENT,
+  type Basemap,
+} from '../../maps/basemap';
 import { listOfflineAreas } from '../../maps/OfflineMapsService';
-import { formatDateTimeShort } from '../../utils/dateUtils';
+import { MapLegend } from './MapLegend';
+import { ObservationMapCard } from './ObservationMapCard';
+import {
+  ObservationClusterList,
+  type ClusterSelection,
+} from './ObservationClusterList';
+
+TransformRequestManager.addHeader({
+  id: 'formulus-osm',
+  match: '^https://tile[.]openstreetmap[.]org/',
+  name: 'User-Agent',
+  value: OSM_USER_AGENT,
+});
 
 type Bounds = [number, number, number, number];
 
@@ -66,10 +79,9 @@ type Props = {
 };
 
 const FIT_PADDING = { top: 72, right: 48, bottom: 72, left: 48 };
-const LEAF_LIST_LIMIT = 200;
-const PENDING_OUTLINE = '#B45309';
-const POINT_FILTER = ['!', ['has', 'point_count']];
-const CLUSTER_FILTER = ['has', 'point_count'];
+
+const POINT_FILTER: FilterSpecification = ['!', ['has', 'point_count']];
+const CLUSTER_FILTER: FilterSpecification = ['has', 'point_count'];
 
 const ObservationMap: React.FC<Props> = ({
   points,
@@ -86,7 +98,16 @@ const ObservationMap: React.FC<Props> = ({
   const sourceRef = useRef<GeoJSONSourceRef>(null);
   const viewBounds = useRef<Bounds | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [leafList, setLeafList] = useState<PointProps[] | null>(null);
+  const [clusterList, setClusterList] = useState<ClusterSelection | null>(null);
+  const loadPage = useCallback(
+    async (id: number, limit: number, offset: number) => {
+      const source = sourceRef.current;
+      if (!source) throw new Error('Map unavailable');
+      const leaves = await source.getClusterLeaves(id, limit, offset);
+      return leaves.map(leaf => String(leaf.properties?.observationId));
+    },
+    [],
+  );
   const [legendOpen, setLegendOpen] = useState(false);
   const [hasSavedAreas, setHasSavedAreas] = useState(false);
 
@@ -123,39 +144,48 @@ const ObservationMap: React.FC<Props> = ({
     for (const p of points) byId.set(p.observationId, p);
     return byId;
   }, [points]);
-  const fitBounds = useMemo(
-    () => boundsOfPoints(framingPoints(points)),
+  const initialView = useMemo(
+    () => observationCameraView(framingPoints(points)),
     [points],
   );
 
+  const frame = useCallback(
+    (view: ReturnType<typeof observationCameraView>, duration: number) => {
+      if (view?.bounds) {
+        cameraRef.current?.fitBounds(view.bounds, {
+          padding: FIT_PADDING,
+          duration,
+        });
+      } else if (view) {
+        cameraRef.current?.easeTo({
+          center: view.center,
+          zoom: view.zoom,
+          duration,
+        });
+      }
+    },
+    [],
+  );
   useEffect(() => {
-    if (fitBounds) {
-      cameraRef.current?.fitBounds(fitBounds, {
-        padding: FIT_PADDING,
-        duration: 0,
-      });
-    }
-  }, [fitBounds]);
+    frame(initialView, 0);
+  }, [initialView, frame]);
 
   const onSourcePress = useCallback(
     async (event: NativeSyntheticEvent<PressEventWithFeatures>) => {
+      event.stopPropagation();
       setLegendOpen(false);
+      setSelectedId(null);
       const features = event.nativeEvent.features ?? [];
       const cluster = features.find(f => f.properties?.cluster);
       if (cluster && cluster.geometry.type === 'Point') {
         const clusterId = Number(cluster.properties?.cluster_id);
+        const count = Number(cluster.properties?.point_count);
         const [longitude, latitude] = cluster.geometry.coordinates;
         try {
           const zoom =
             await sourceRef.current?.getClusterExpansionZoom(clusterId);
-          if (zoom == null || zoom > CLUSTER_MAX_ZOOM) {
-            const leaves =
-              (await sourceRef.current?.getClusterLeaves(
-                clusterId,
-                LEAF_LIST_LIMIT,
-                0,
-              )) ?? [];
-            setLeafList(leaves.map(leaf => leaf.properties as PointProps));
+          if (zoom == null || zoom > PICKER_ZOOM) {
+            setClusterList({ id: clusterId, count });
             return;
           }
           cameraRef.current?.easeTo({
@@ -164,32 +194,27 @@ const ObservationMap: React.FC<Props> = ({
             duration: 350,
           });
         } catch {
-          cameraRef.current?.easeTo({
-            center: [longitude, latitude],
-            zoom: CLUSTER_MAX_ZOOM,
-            duration: 350,
-          });
+          setClusterList({ id: clusterId, count });
         }
         return;
       }
-      const id = features[0]?.properties?.observationId;
-      if (typeof id === 'string') {
-        setSelectedId(id);
-      }
+      const ids = [
+        ...new Set(
+          features
+            .map(f => f.properties?.observationId)
+            .filter((id): id is string => typeof id === 'string'),
+        ),
+      ];
+      if (ids.length > 1) setClusterList({ ids, count: ids.length });
+      else if (ids.length) setSelectedId(ids[0]);
     },
     [],
   );
 
   const onRecenter = useCallback(() => {
     setLegendOpen(false);
-    const all = boundsOfPoints(points);
-    if (all) {
-      cameraRef.current?.fitBounds(all, {
-        padding: FIT_PADDING,
-        duration: 400,
-      });
-    }
-  }, [points]);
+    frame(observationCameraView(points), 400);
+  }, [points, frame]);
 
   const selected = selectedId ? pointsById.get(selectedId) : undefined;
   const surface = themeColors.surface as string;
@@ -198,7 +223,7 @@ const ObservationMap: React.FC<Props> = ({
     ? (colors.neutral.white as string)
     : (colors.neutral[900] as string);
   const primary = themeColors.primary as string;
-  const onPrimary = themeColors.onPrimary as string;
+
   const visibleForms = useMemo(
     () => new Set(points.map(p => p.formType)),
     [points],
@@ -207,9 +232,9 @@ const ObservationMap: React.FC<Props> = ({
     visibleForms.has(type),
   );
 
-  const initialViewState = fitBounds
-    ? { bounds: fitBounds, padding: FIT_PADDING }
-    : { center: [0, 15] as [number, number], zoom: 1.5 };
+  const initialViewState = initialView?.bounds
+    ? { bounds: initialView.bounds, padding: FIT_PADDING }
+    : (initialView ?? { center: [0, 15] as [number, number], zoom: 1.5 });
 
   return (
     <View style={styles.container}>
@@ -235,7 +260,7 @@ const ObservationMap: React.FC<Props> = ({
         <Camera
           ref={cameraRef}
           initialViewState={initialViewState}
-          maxZoom={20}
+          maxZoom={CLUSTER_MAX_ZOOM}
         />
         <Images images={CLUSTER_BADGE_IMAGES} />
         <GeoJSONSource
@@ -244,13 +269,14 @@ const ObservationMap: React.FC<Props> = ({
           data={featureCollection}
           cluster
           clusterRadius={CLUSTER_RADIUS_PX}
+          maxzoom={CLUSTER_MAX_ZOOM + 1}
           clusterMaxZoom={CLUSTER_MAX_ZOOM}
           onPress={onSourcePress}
           hitbox={{ top: 12, right: 12, bottom: 12, left: 12 }}>
           <Layer
             id="observation-clusters"
             type="circle"
-            filter={CLUSTER_FILTER as never}
+            filter={CLUSTER_FILTER}
             paint={{
               'circle-color': primary,
               'circle-radius': [
@@ -271,9 +297,9 @@ const ObservationMap: React.FC<Props> = ({
           <Layer
             id="observation-cluster-counts"
             type="symbol"
-            filter={CLUSTER_FILTER as never}
+            filter={CLUSTER_FILTER}
             layout={{
-              'icon-image': clusterBadgeExpression() as never,
+              'icon-image': clusterBadgeExpression(),
               'icon-allow-overlap': true,
               'icon-ignore-placement': true,
             }}
@@ -281,7 +307,7 @@ const ObservationMap: React.FC<Props> = ({
           <Layer
             id="observation-point-halo"
             type="circle"
-            filter={POINT_FILTER as never}
+            filter={POINT_FILTER}
             paint={{
               'circle-radius': 11,
               'circle-color': '#ffffff',
@@ -291,7 +317,7 @@ const ObservationMap: React.FC<Props> = ({
           <Layer
             id="observation-point"
             type="circle"
-            filter={POINT_FILTER as never}
+            filter={POINT_FILTER}
             paint={{
               'circle-radius': 8,
               'circle-color': ['get', 'color'],
@@ -312,6 +338,18 @@ const ObservationMap: React.FC<Props> = ({
           </Marker>
         ) : null}
       </Map>
+      {basemap.showOsmAttribution && (
+        <Pressable
+          accessibilityRole="link"
+          style={[styles.credit, { backgroundColor: surface }]}
+          onPress={() =>
+            void Linking.openURL('https://www.openstreetmap.org/copyright')
+          }>
+          <Text style={[styles.creditText, { color: onSurface }]}>
+            {OSM_ATTRIBUTION}
+          </Text>
+        </Pressable>
+      )}
 
       <View style={styles.topControls} pointerEvents="box-none">
         <View style={styles.topLeft} pointerEvents="box-none">
@@ -369,144 +407,31 @@ const ObservationMap: React.FC<Props> = ({
         </View>
       </View>
 
-      {legendOpen ? (
-        <View
-          style={[
-            styles.legend,
-            { backgroundColor: surface, borderColor: themeColors.divider },
-          ]}>
-          {legendEntries.map(([formType, color]) => (
-            <View key={formType} style={styles.legendRow}>
-              <View style={[styles.legendDot, { backgroundColor: color }]} />
-              <Text
-                style={[styles.legendText, { color: strongText }]}
-                numberOfLines={1}>
-                {formNames[formType] ?? formType}
-              </Text>
-            </View>
-          ))}
-          <View style={styles.legendRow}>
-            <View style={[styles.legendDot, styles.legendPending]} />
-            <Text style={[styles.legendText, { color: onSurface }]}>
-              {t('observations.map.pendingOutline')}
-            </Text>
-          </View>
-        </View>
-      ) : null}
-
-      {selected ? (
-        <View
-          style={[
-            styles.card,
-            { backgroundColor: surface, borderColor: themeColors.divider },
-          ]}>
-          <View style={styles.cardHeader}>
-            <View
-              style={[
-                styles.legendDot,
-                { backgroundColor: formColors[selected.formType] },
-              ]}
-            />
-            <Text
-              style={[styles.cardTitle, { color: strongText }]}
-              numberOfLines={1}>
-              {formNames[selected.formType] ?? selected.formType}
-            </Text>
-            <Pressable
-              onPress={() => setSelectedId(null)}
-              hitSlop={10}
-              accessibilityRole="button"
-              accessibilityLabel={t('common.close')}>
-              <Icon name="close" size={20} color={onSurface} />
-            </Pressable>
-          </View>
-          <Text style={[styles.cardMeta, { color: onSurface }]}>
-            {formatDateTimeShort(selected.createdAt)}
-            {'  ·  '}
-            <Text
-              style={{
-                color: selected.synced
-                  ? (themeColors.success as string)
-                  : (themeColors.warning as string),
-              }}>
-              {selected.synced ? t('filters.synced') : t('filters.pending')}
-            </Text>
-            {selected.accuracy != null
-              ? `  ·  ±${Math.round(selected.accuracy)} m`
-              : ''}
-          </Text>
-          <Pressable
-            onPress={() => onOpenObservation(selected.observationId)}
-            style={[styles.openButton, { backgroundColor: primary }]}
-            accessibilityRole="button">
-            <Text style={[styles.openButtonText, { color: onPrimary }]}>
-              {t('observations.map.open')}
-            </Text>
-            <Icon name="chevron-right" size={18} color={onPrimary} />
-          </Pressable>
-        </View>
-      ) : null}
-
-      <Modal
-        visible={leafList != null}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setLeafList(null)}>
-        <Pressable style={styles.backdrop} onPress={() => setLeafList(null)}>
-          <Pressable
-            style={[styles.sheet, { backgroundColor: surface }]}
-            onPress={() => undefined}>
-            <Text style={[styles.sheetTitle, { color: strongText }]}>
-              {t('observations.map.samePlace', {
-                count: leafList?.length ?? 0,
-              })}
-            </Text>
-            <ScrollView style={styles.sheetList}>
-              {(leafList ?? []).map(leaf => {
-                const point = pointsById.get(leaf.observationId);
-                return (
-                  <Pressable
-                    key={leaf.observationId}
-                    style={[
-                      styles.sheetRow,
-                      { borderBottomColor: themeColors.divider },
-                    ]}
-                    onPress={() => {
-                      setLeafList(null);
-                      onOpenObservation(leaf.observationId);
-                    }}>
-                    <View
-                      style={[
-                        styles.legendDot,
-                        { backgroundColor: leaf.color },
-                      ]}
-                    />
-                    <View style={styles.sheetRowText}>
-                      <Text
-                        style={[styles.legendText, { color: strongText }]}
-                        numberOfLines={1}>
-                        {formNames[leaf.formType] ?? leaf.formType}
-                      </Text>
-                      {point ? (
-                        <Text
-                          style={[styles.cardMeta, { color: onSurface }]}
-                          numberOfLines={1}>
-                          {formatDateTimeShort(point.createdAt)}
-                          {'  ·  '}
-                          {leaf.synced
-                            ? t('filters.synced')
-                            : t('filters.pending')}
-                        </Text>
-                      ) : null}
-                    </View>
-                    <Icon name="chevron-right" size={20} color={onSurface} />
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-          </Pressable>
-        </Pressable>
-      </Modal>
+      {legendOpen && (
+        <MapLegend legendEntries={legendEntries} formNames={formNames} />
+      )}
+      {selected && (
+        <ObservationMapCard
+          selected={selected}
+          color={formColors[selected.formType]}
+          formName={formNames[selected.formType] ?? selected.formType}
+          onClose={() => setSelectedId(null)}
+          onOpenObservation={onOpenObservation}
+        />
+      )}
+      {clusterList && (
+        <ObservationClusterList
+          selection={clusterList}
+          loadPage={loadPage}
+          pointsById={pointsById}
+          formNames={formNames}
+          onClose={() => setClusterList(null)}
+          onOpen={id => {
+            setClusterList(null);
+            onOpenObservation(id);
+          }}
+        />
+      )}
     </View>
   );
 };
@@ -577,104 +502,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     elevation: 3,
   },
-  legend: {
-    position: 'absolute',
-    top: 56,
-    left: odeSpacing.sm,
-    maxWidth: '70%',
-    padding: odeSpacing.sm,
-    borderRadius: odeRadius.inner,
-    borderWidth: odeBorderWidth.hairline,
-    gap: odeSpacing.xxs,
-    elevation: 4,
+  credit: {
+    alignItems: 'flex-end',
+    paddingHorizontal: odeSpacing.sm,
+    paddingVertical: 2,
   },
-  legendRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: odeSpacing.xs,
-  },
-  legendDot: {
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-  },
-  legendPending: {
-    backgroundColor: 'transparent',
-    borderWidth: 2.5,
-    borderColor: PENDING_OUTLINE,
-  },
-  legendText: {
-    fontSize: odeTypography.bodySm,
-    flexShrink: 1,
-  },
-  card: {
-    position: 'absolute',
-    left: odeSpacing.sm,
-    right: odeSpacing.sm,
-    bottom: odeSpacing.xl,
-    padding: odeSpacing.md,
-    borderRadius: odeRadius.card,
-    borderWidth: odeBorderWidth.hairline,
-    gap: odeSpacing.xs,
-    elevation: 6,
-  },
-  cardHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: odeSpacing.xs,
-  },
-  cardTitle: {
-    flex: 1,
-    fontSize: odeTypography.body,
-    fontWeight: '700',
-  },
-  cardMeta: {
+  creditText: {
     fontSize: odeTypography.caption,
-  },
-  openButton: {
-    marginTop: odeSpacing.xxs,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: odeSpacing.xxs,
-    paddingVertical: odeSpacing.sm,
-    borderRadius: odeRadius.inner,
-  },
-  openButtonText: {
-    fontSize: odeTypography.bodySm,
-    fontWeight: '700',
-  },
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.4)',
-    justifyContent: 'flex-end',
-  },
-  sheet: {
-    maxHeight: '60%',
-    borderTopLeftRadius: odeRadius.card,
-    borderTopRightRadius: odeRadius.card,
-    paddingTop: odeSpacing.md,
-    paddingBottom: odeSpacing.lg,
-  },
-  sheetTitle: {
-    fontSize: odeTypography.body,
-    fontWeight: '700',
-    paddingHorizontal: odeSpacing.md,
-    paddingBottom: odeSpacing.sm,
-  },
-  sheetList: {
-    flexGrow: 0,
-  },
-  sheetRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: odeSpacing.sm,
-    paddingHorizontal: odeSpacing.md,
-    paddingVertical: odeSpacing.sm,
-    borderBottomWidth: odeBorderWidth.hairline,
-  },
-  sheetRowText: {
-    flex: 1,
+    textDecorationLine: 'underline',
   },
 });
 
