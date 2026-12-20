@@ -7,6 +7,7 @@ import {
   isControl,
   isObjectArrayWithNesting,
   Resolve,
+  toDataPathSegments,
   type ControlElement,
   type JsonSchema7,
   type UISchemaElement,
@@ -28,15 +29,9 @@ function decodePointerSegment(segment: string): string {
 
 /** `#/properties/a/items/properties/b` → regex matching `/a/0/b`. */
 export function scopeToInstancePathRegex(scope: string): RegExp | null {
-  if (!scope?.startsWith('#')) return null;
-  let pointer: string;
-  try {
-    pointer = decodeURIComponent(scope.slice(1));
-  } catch {
-    return null;
-  }
-  if (!pointer.startsWith('/')) return null;
-  const parts = pointer.slice(1).split('/');
+  if (!scope?.startsWith('#/')) return null;
+  // JSON Forms decodes JSON Pointer escapes but leaves percent sequences literal.
+  const parts = scope.slice(2).split('/');
   const segments: string[] = [];
 
   for (let i = 0; i < parts.length; i += 1) {
@@ -84,7 +79,14 @@ export function instancePathMatchesControlScope(
 function requiredControlPrefix(path: string, scope: string): string | null {
   // Empty property segments can resolve to the document instead of a field.
   if (path.slice(1).split('/').includes('')) return null;
-  return scopeToInstancePathRegex(scope)?.exec(path)?.[0] ?? null;
+  const prefix = scopeToInstancePathRegex(scope)?.exec(path)?.[0];
+  if (!prefix) return null;
+  const intended = prefix.slice(1).split('/').map(decodePointerSegment);
+  const rendered = toDataPathSegments(scope);
+  return rendered.length === intended.length &&
+    rendered.every((segment, index) => segment === intended[index])
+    ? prefix
+    : null;
 }
 
 function requiredTargetInLayout(

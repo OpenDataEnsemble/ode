@@ -110,12 +110,33 @@ describe('resolveErrorPageIndex', () => {
 
   it.each([
     ['#/properties/group/properties/id', '/group/id'],
-    ['#/properties/people/items/properties/id', '/people/0/id'],
     ['#/properties/items/properties/properties', '/items/properties'],
     ['#/properties/id~1part~0code', '/id~1part~0code'],
-    ['#/properties/%C3%A9tat', '/état'],
+    ['#/properties/état', '/état'],
+    ['#/properties/%C3%A9tat', '/%C3%A9tat'],
+    ['#/properties/100%', '/100%'],
   ])('resolves a required control at %s', (scope, path) => {
     expect(resolveErrorPageIndex(layoutWith(scope), path, true)).toBe(0);
+  });
+
+  it('does not decode a percent-encoded property name for navigation', () => {
+    expect(
+      resolveErrorPageIndex(
+        layoutWith('#/properties/%C3%A9tat'),
+        '/état',
+        true,
+      ),
+    ).toBeNull();
+  });
+
+  it('does not mistake a flat scope through items for a row detail control', () => {
+    expect(
+      resolveErrorPageIndex(
+        layoutWith('#/properties/people/items/properties/id'),
+        '/people/0/id',
+        true,
+      ),
+    ).toBeNull();
   });
 
   it('rejects an unsupported empty-name control as a required target', () => {

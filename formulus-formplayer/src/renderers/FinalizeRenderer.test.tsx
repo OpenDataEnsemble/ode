@@ -387,6 +387,92 @@ describe('required field finalization', () => {
     },
   );
 
+  it.each([
+    ['état', 'état', true],
+    ['état', '%C3%A9tat', false],
+    ['%C3%A9tat', '%C3%A9tat', true],
+    ['slash/~', 'slash~1~0', true],
+  ] as const)(
+    'matches required field %s to literal renderer scope %s',
+    async (key, suffix, actionable) => {
+      const submit = await initializeForm({
+        formType: 'synthetic-scope-encoding',
+        params: { profileId: 'synthetic-test-profile' },
+        formSchema: {
+          type: 'object',
+          properties: {
+            name: { type: 'string' },
+            [key]: { type: 'string', title: 'Required value' },
+            ...(!actionable
+              ? {
+                  [suffix]: { type: 'string', title: 'Separate percent field' },
+                }
+              : {}),
+          },
+          required: [key],
+        },
+        uiSchema: {
+          type: 'SwipeLayout',
+          elements: [
+            {
+              type: 'Group',
+              elements: [{ type: 'Control', scope: '#/properties/name' }],
+            },
+            {
+              type: 'Group',
+              elements: [{ type: 'Control', scope: `#/properties/${suffix}` }],
+            },
+          ],
+        },
+        savedData: { name: 'Preserved name' },
+        skipDraftSelection: true,
+      } as FormInitData);
+
+      expect(await showFinalize(2)).toBeDisabled();
+      const action = screen.queryByRole('button', {
+        name: /Required value: This field is required/i,
+      });
+      if (actionable) {
+        expect(action).toBeInTheDocument();
+        await userEvent.click(action!);
+      } else {
+        expect(action).not.toBeInTheDocument();
+        expect(screen.getByRole('note')).toHaveTextContent('/état');
+        await userEvent.click(screen.getByRole('button', { name: 'Previous' }));
+      }
+      const input = await waitFor(() => {
+        const field = document.getElementById(`#/properties/${suffix}`);
+        expect(field).toBeInstanceOf(HTMLInputElement);
+        return field as HTMLInputElement;
+      });
+      await userEvent.type(input, 'dummy-value');
+      expect(input).toHaveValue('dummy-value');
+      const finalize = await showFinalize(2);
+      if (actionable) {
+        await waitFor(() => expect(finalize).toBeEnabled());
+        await userEvent.click(finalize);
+        await waitFor(() =>
+          expect(submit).toHaveBeenCalledWith(
+            expect.anything(),
+            expect.objectContaining({
+              name: 'Preserved name',
+              [key]: 'dummy-value',
+            }),
+          ),
+        );
+      } else {
+        expect(finalize).toBeDisabled();
+        expect(submit).not.toHaveBeenCalled();
+        await userEvent.click(screen.getByRole('button', { name: 'Previous' }));
+        await waitFor(() =>
+          expect(document.getElementById(`#/properties/${suffix}`)).toHaveValue(
+            'dummy-value',
+          ),
+        );
+      }
+    },
+  );
+
   it('keeps a reachable error keyboard-actionable alongside an unavailable field', async () => {
     const submit = await openForm({});
     await showFinalize();
