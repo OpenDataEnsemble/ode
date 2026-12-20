@@ -114,26 +114,9 @@ See the [app bundle format](/docs/reference/app-bundle-format#form-specification
 1. Open the **Forms** tab and find `basic-survey`.
 2. Tap the plus button labeled **New observation** on that row.
 3. Confirm that **Full Name** and **Age** are visible. Seeing both fields means the published form is ready to use on your device.
-4. Fill out the form, review your entries, and submit it.
+4. Enter fictional values, such as `Practice Sample` for **Full Name** and `42` for **Age**. Review your entries and submit the form.
 
-## Submitting Observations
-
-When you submit a form, an observation is created. The observation contains:
-
-- The form data you entered
-- Metadata such as creation timestamp
-- A unique identifier
-- Sync status
-
-Observations are stored locally on your device and synchronized to the server when connectivity is available.
-
-## Verifying Submission
-
-To verify that your observation was created:
-
-1. Check the app's observation list
-2. Verify the observation appears with a "synced" status after synchronization
-3. Query the server API to confirm the observation was received
+Submitting saves the observation on your device. You can find it in the **Observations** tab. To send it to Synkronus, use the separate observation sync action on the **Sync** tab.
 
 ## Next Steps
 
