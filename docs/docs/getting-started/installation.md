@@ -17,6 +17,12 @@ Start with the task you want to do. If your project already provides a Synkronus
 
 If your project already has a hosted server, administrators can sign in to its Portal with their project account. The standard Synkronus deployment includes the Portal, which you open in a browser.
 
+## Included components and developer tools
+
+Formplayer renders forms and comes with Formulus and ODE Desktop. There is no separate Formplayer installation for users of those apps.
+
+If you are [building a custom app](/docs/guides/building-custom-apps), use ODE Desktop to preview it locally and Formulus to test it on a device. If you are contributing to ODE itself, see the [developer installation guide](/docs/development/installation) for source builds.
+
 ## For IT / infrastructure teams
 
 Hosting Synkronus for a study? See **[Server Architecture for IT](/docs/guides/server-architecture-for-it)** for a one-page overview: container layout, TLS, backups, and how custom apps (app bundles) relate to the server. Current platform release: **v1.3.2**.
