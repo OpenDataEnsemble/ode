@@ -2,6 +2,25 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
+import sidebars from '../sidebars';
+
+// Generated category pages have routes but no Markdown source file.
+function collectIndexRoutes(value: unknown, routes: Set<string>): void {
+  if (!value || typeof value !== 'object') return;
+  if ('type' in value && value.type === 'generated-index' &&
+      'slug' in value && typeof value.slug === 'string') {
+    routes.add(value.slug.replace(/^\//, '').replace(/\/$/, ''));
+  }
+  for (const child of Object.values(value)) collectIndexRoutes(child, routes);
+}
+
+const indexRoutes = new Set<string>();
+collectIndexRoutes(sidebars, indexRoutes);
+
+function docIdFromPath(url: string): string {
+  // The full site build validates anchors. This check looks up source files.
+  return url.split(/[?#]/, 1)[0].replace(/^\/docs\//, '').replace(/\/$/, '');
+}
 
 interface ValidationResult {
   errors: string[];
@@ -38,6 +57,7 @@ function getAllDocFiles(): string[] {
 }
 
 function docFileExists(docId: string, docFiles: string[]): boolean {
+  if (indexRoutes.has(docId)) return true;
   if (docFiles.includes(docId)) return true;
   if (docFiles.includes(`${docId}/index`)) return true;
   
@@ -101,7 +121,7 @@ function validateConfigPaths(docFiles: string[], result: ValidationResult): void
   for (const docPath of extractDocPathsFromConfig()) {
     if (docPath.startsWith('/api')) continue;
     
-    const relativePath = docPath.replace(/^\/docs\//, '').replace(/\/$/, '');
+    const relativePath = docIdFromPath(docPath);
     if (!docFileExists(relativePath, docFiles) && !docFileExists(`${relativePath}/index`, docFiles)) {
       result.warnings.push(`Path "${docPath}" in docusaurus.config.ts may not exist (verify manually)`);
     }
@@ -132,7 +152,7 @@ function validateMarkdownLinks(docFiles: string[], result: ValidationResult): vo
           
           if (linkPath.startsWith('http') || linkPath.startsWith('/api')) continue;
           
-          const docPath = linkPath.replace(/^\/docs\//, '').replace(/\/$/, '');
+          const docPath = docIdFromPath(linkPath);
           if (!docFileExists(docPath, docFiles) && !docFileExists(`${docPath}/index`, docFiles)) {
             result.warnings.push(`${relativePath}: Link "${linkText}" points to "${linkPath}" which may not exist`);
           }
