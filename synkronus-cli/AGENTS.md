@@ -4,7 +4,7 @@
 
 **See also:** [../AGENTS.md](../AGENTS.md).
 
-**User-facing docs:** [Synkronus CLI](https://opendataensemble.org/docs/reference/synkronus-cli) on [opendataensemble.org](https://opendataensemble.org/).
+**User-facing docs:** [Synkronus CLI](https://docs.opendataensemble.org/docs/reference/synkronus-cli) on [opendataensemble.org](https://opendataensemble.org/).
 
 ---
 
@@ -23,7 +23,7 @@
 
 ## License note
 
-The CLI may be **GPL-2.0-or-later** until the QR dependency cleanup described in the root [README.md](../README.md) and [FOLLOWUP-custom-qrcode-writer.md](FOLLOWUP-custom-qrcode-writer.md). **Do not** change license without maintainer intent.
+The CLI is licensed under **MIT** (see [`LICENSE`](LICENSE)).
 
 ---
 

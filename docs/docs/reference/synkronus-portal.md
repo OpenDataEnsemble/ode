@@ -8,7 +8,7 @@ Complete technical reference for the Synkronus Portal web interface.
 
 ## Overview
 
-Synkronus Portal is a web-based administrative interface for managing Synkronus server operations. It provides a user-friendly interface for app bundle management, user administration, observation viewing, and data export. The portal is built with React, TypeScript, and Vite.
+Synkronus Portal is a web-based administrative interface for managing Synkronus server operations. It provides a user-friendly interface for app bundle management, user administration, and data export. The portal is built with React, TypeScript, and Vite.
 
 ## Architecture
 
@@ -68,19 +68,13 @@ synkronus-portal/
 - **Delete Users**: Remove users
 - **Role Management**: Assign user roles
 
-### Observation Management
-
-- **View Observations**: Browse collected observations
-- **Filter Observations**: Filter by form type, date, etc.
-- **Search**: Search observations
-- **Export**: Export observations in various formats
-
 ### Data Export
 
-- **Parquet Export**: Export as Parquet ZIP
-- **JSON Export**: Export as JSON
-- **CSV Export**: Export as CSV
-- **Filtered Export**: Export filtered data
+The **Data Export** tab is available to Portal admins. It offers Parquet and raw JSON exports for observations and a separate ZIP export for attachments.
+
+To inspect an individual observation, choose **Data Export → Observations (raw JSON) → Export raw JSON**. The ZIP groups observations into folders by form type, with one JSON file per observation. The filename uses the observation ID, and form answers are nested under `data`. See [Verify Data Collection](/docs/development/quick-start#step-6-verify-data-collection) for an example.
+
+The Portal requires an admin account to show this tab. API clients can call `GET /api/dataexport/raw-json` as an authenticated read-only, read-write, or admin user. See the [REST API overview](/docs/reference/rest-api/overview) for the export endpoints.
 
 ## User Interface
 
@@ -89,7 +83,6 @@ synkronus-portal/
 The main dashboard provides:
 
 - **Overview Statistics**: Total observations, users, bundles
-- **Recent Activity**: Latest observations and changes
 - **Quick Actions**: Common administrative tasks
 - **System Status**: Server health and status
 
@@ -169,27 +162,7 @@ pnpm run build
 
 ## Deployment
 
-### Docker Deployment
-
-The portal can be deployed with Docker:
-
-```bash
-docker compose up -d
-```
-
-**Docker Compose Services:**
-- `synkronus-portal`: Frontend portal
-- `synkronus`: Backend API
-- `postgres`: Database
-
-### Standalone Deployment
-
-Build and serve with any static file server:
-
-```bash
-pnpm run build
-# Serve dist/ directory
-```
+The Portal ships inside the Synkronus container and is deployed with it. See the [Deployment guide](/docs/guides/deployment). For Portal problems, see [Monitor and troubleshoot the server](/docs/guides/monitor-and-troubleshoot-server#portal-problems).
 
 ## Development
 
@@ -320,29 +293,10 @@ The portal uses ODE design tokens:
 3. **Optimistic Updates**: Update UI before server response
 4. **Debouncing**: Debounce search and filter inputs
 
-## Troubleshooting
-
-### Common Issues
-
-**Portal Won't Load:**
-- Check backend is running
-- Verify API URL configuration
-- Check browser console for errors
-
-**Authentication Fails:**
-- Verify credentials
-- Check JWT_SECRET on server
-- Clear localStorage and retry
-
-**API Calls Fail:**
-- Check network connectivity
-- Verify CORS configuration
-- Check server logs
-
 ## Related Documentation
 
 - [Synkronus Server Reference](/reference/synkronus-server) - Backend API
 - [Deployment Guide](/guides/deployment) - Production deployment
-- [Configuration Guide](/guides/configuration) - Configuration options
-- [API Reference](/reference/api) - Complete API documentation
+- [Configuration Guide](/docs/reference/configuration/server) - Configuration options
+- [API Reference](/docs/reference/rest-api/overview) - Complete API documentation
 

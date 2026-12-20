@@ -181,3 +181,112 @@ For production planning (TLS, backups, sizing, security), see **[Server Architec
 <p style={{textAlign: 'center'}}>
   <img src="/img/girrnababy_small.png" alt="" style={{maxWidth: '120px', height: 'auto', width: '120px'}} />
 </p>
+
+## Install manually without the installer
+
+If you prefer to configure manually:
+
+### 1. Clone and prepare
+
+```bash
+git clone https://github.com/OpenDataEnsemble/synkronus-quickstart.git
+cd synkronus-quickstart
+```
+
+### 2. Edit docker-compose.yml
+
+Set environment variables:
+
+```yaml
+postgres:
+  environment:
+    POSTGRES_PASSWORD: <generate strong password>
+
+synkronus:
+  environment:
+    DB_CONNECTION: "user=synkronus password=<from postgres> host=db dbname=synkronus"
+    JWT_SECRET: <openssl rand -base64 32>
+    ADMIN_USERNAME: admin
+    ADMIN_PASSWORD: <strong password>
+```
+
+### 3. Initialize the database
+
+```bash
+# Terminal 1: Start database only
+podman compose up db
+
+# Terminal 2: Create the Synkronus database
+chmod +x ./create_sync_db.sh
+./create_sync_db.sh
+```
+
+### 4. Start the full stack
+
+```bash
+podman compose up -d
+```
+
+### 5. Verify
+
+```bash
+curl http://localhost:8080/health
+# Response: "OK"
+```
+
+---
+
+## Try it in GitHub Codespaces
+
+Perfect for trying out Synkronus in 30 seconds — no local setup needed.
+
+1. Go to [synkronus-quickstart repo](https://github.com/OpenDataEnsemble/synkronus-quickstart)
+2. Click **"Open in Codespaces"**
+3. Wait for startup (containers will auto-start)
+4. Check **Ports** tab to find the forwarded URL
+5. Test:
+   ```bash
+   curl <forwarded-url>/health
+   ```
+
+---
+
+## Where the data is stored
+
+Data is stored in a single Docker volume at `/app/data`:
+
+```
+/app/data/
+├── app-bundle/active/      # Currently deployed app bundle
+├── app-bundle/versions/     # Version history
+├── attachments/             # Photos, documents, etc.
+└── database/                # PostgreSQL data (in named volume)
+```
+
+To find the volume path:
+
+```bash
+podman volume inspect <volume_name> --format '{{ .Mountpoint }}'
+```
+
+---
+
+## Quickstart utilities
+
+The repo includes helpful scripts:
+
+| Script | Purpose |
+|--------|---------|
+| `backup-db.sh` | Backup PostgreSQL database to `.sql` file |
+| `backup-attachments.sh` | Copy attachment blobs from container |
+| `migrate-synkronus-data.sh` | Used when upgrading from older versions |
+
+**Example: Backup the database**
+
+```bash
+chmod +x ./utilities/backup-db.sh
+./utilities/backup-db.sh
+# Creates: synkronus-db-backup-<timestamp>.sql
+```
+
+---

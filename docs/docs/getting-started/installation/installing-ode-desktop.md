@@ -6,12 +6,6 @@ sidebar_position: 3
 
 Complete guide for installing **ODE Desktop** on Windows, macOS, and Linux.
 
-:::info ODE v1.3.2
-
-ODE Desktop is part of the **ODE v1.3.2** release. Use the [Downloads](/downloads) page for direct, platform-matched installers or browse [GitHub Releases](https://github.com/OpenDataEnsemble/ode/releases).
-
-:::
-
 ## Overview
 
 ODE Desktop is a native desktop application (Tauri) for:
@@ -37,16 +31,37 @@ Choose the installation method that fits your role:
 ## Method 1: GitHub Releases (recommended)
 
 1. Open [Downloads](/downloads) to download the installer matched to your platform, or open [OpenDataEnsemble/ode releases](https://github.com/OpenDataEnsemble/ode/releases).
-2. Select the **v1.3.2** release (or the latest stable tag).
+2. Select the latest stable release.
 3. Download the artifact for your platform:
 
    | Platform | Typical artifact |
    |----------|------------------|
    | Windows | `.msi` installer |
-   | macOS | `.dmg` or `.app` bundle |
+   | macOS | Universal `.dmg` for Intel and Apple silicon |
    | Linux | AppImage, `.deb`, or similar |
 
-4. Run the installer or extract the bundle and launch **ODE Desktop**.
+4. On macOS, follow the steps below. On Windows or Linux, run the installer or extract the bundle and launch **ODE Desktop**.
+
+### Installing on a Mac
+
+1. Choose **macOS — Universal**. Older releases may have separate downloads. In **Apple menu → About This Mac**, choose the Apple silicon download for a Mac with an Apple chip or the Intel download for an Intel processor.
+2. Open the disk image and drag **ODE Desktop** into **Applications**.
+3. Eject the disk image and launch **ODE Desktop** from **Applications**.
+
+To check a universal download, save the DMG and its matching `.dmg.sha256` file from the same GitHub release into Downloads. In Terminal, replace `VERSION` with the version in the filename and run
+
+```bash
+cd ~/Downloads
+shasum -a 256 -c ode-desktop-darwin-universal-VERSION.dmg.sha256
+```
+
+The result should end in `OK`. Stop if the checksum fails. A matching checksum verifies the file against the supplied digest. It does not establish the publisher's identity.
+
+### If macOS blocks the app
+
+Ad-hoc builds can trigger an alert that Apple could not verify the app. Only if you trust the source and have verified the download, try opening the app once, then use **System Settings → Privacy & Security → Open Anyway** for ODE Desktop. On a managed Mac, contact your IT team if that option is unavailable.
+
+If macOS reports damage or malware, stop and contact [ODE support](/docs/community/getting-help). Leave Gatekeeper enabled. See [Apple's guidance for opening downloaded apps](https://support.apple.com/102445).
 
 :::note Installer script
 

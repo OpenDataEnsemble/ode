@@ -2,6 +2,7 @@ import React, {useEffect, useState} from 'react';
 import Layout from '@theme/Layout';
 import Link from '@docusaurus/Link';
 
+import {desktopMacDownloads, type ReleaseAsset} from '../../desktopMacDownloads';
 import styles from './styles.module.css';
 
 const RELEASE_API_URL = 'https://api.github.com/repos/OpenDataEnsemble/ode/releases/latest';
@@ -13,11 +14,6 @@ const APP_STORE_URL = 'https://apps.apple.com/dk/app/formulus/id6798318215';
 type Platform = 'macOS' | 'Windows' | 'Linux' | null;
 type Architecture = 'arm64' | 'amd64';
 
-type ReleaseAsset = {
-  name: string;
-  browser_download_url: string;
-};
-
 type Release = {
   tag_name: string;
   html_url: string;
@@ -27,7 +23,7 @@ type Release = {
 type PlatformDownload = {
   label: string;
   platform: Platform;
-  architecture: Architecture;
+  architecture: Architecture | 'universal';
   asset?: ReleaseAsset;
   note: string;
 };
@@ -120,20 +116,7 @@ export default function Downloads(): React.ReactElement {
 
   const assets = release?.assets ?? [];
   const desktopDownloads: PlatformDownload[] = [
-    {
-      label: 'macOS — Apple silicon',
-      platform: 'macOS',
-      architecture: 'arm64',
-      asset: findAsset(assets, ['ode-desktop-darwin-arm64'], ['.dmg', '.zip']),
-      note: 'M-series Mac',
-    },
-    {
-      label: 'macOS — Intel',
-      platform: 'macOS',
-      architecture: 'amd64',
-      asset: findAsset(assets, ['ode-desktop-darwin-amd64'], ['.dmg', '.zip']),
-      note: 'Intel Mac',
-    },
+    ...desktopMacDownloads(assets),
     {
       label: 'Windows — ARM64',
       platform: 'Windows',
@@ -210,7 +193,7 @@ export default function Downloads(): React.ReactElement {
   const recommendedDesktop = desktopDownloads.find(
     download =>
       download.platform === detected.platform &&
-      download.architecture === detected.architecture,
+      (download.architecture === 'universal' || download.architecture === detected.architecture),
   );
   const recommendedCli = cliDownloads.find(
     download =>

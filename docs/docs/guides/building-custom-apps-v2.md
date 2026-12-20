@@ -582,26 +582,9 @@ The Formulus API:
 
 ---
 
-## API reference
+## The calls you used
 
-The bridge also exposes synchronous `api.getProfileId()` and `api.getLocalStorageRef()` for profile-aware custom-app state. Use the storage reference instead of raw `localStorage` under the shared `file://` origin; see [profile-aware browser storage](./custom-applications.md#profile-aware-browser-storage) for examples and limitations.
-
-### getObservations(formName)
-
-```javascript
-const observations = await api.getObservations('register_coffee');
-// Returns array of observation objects: [{ id, data, ... }, ...]
-```
-
-### openFormplayer(formName, injection, options)
-
-```javascript
-await api.openFormplayer(
-  'pull_shot',
-  { bean: 'Prainema', roaster: 'Local' },
-  { readOnly: ['roaster'] }  // Optional: make fields read-only
-);
-```
+This tutorial used two bridge calls: `api.getObservations(formName)` to list the beans, and `api.openFormplayer(formName, params, options)` to open the shot form with `defaultData`. Every call the bridge offers, including profile-aware storage with `api.getProfileId()` and `api.getLocalStorageRef()`, is listed in the [Formulus JavaScript interface reference](/docs/reference/formulus#javascript-interface).
 
 ---
 

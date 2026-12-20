@@ -2,9 +2,9 @@
 sidebar_position: 4
 ---
 
-# Understanding App Bundles
+# How app bundles work
 
-Learn how app bundles work in ODE and how they enable custom applications and forms.
+What an app bundle is, how devices download and update it, and how versions work. To publish a bundle, use the [Synkronus CLI](/docs/reference/synkronus-cli) or the [Synkronus Portal](/docs/reference/synkronus-portal).
 
 ## What Are App Bundles?
 
