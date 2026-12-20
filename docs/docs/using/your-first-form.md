@@ -111,12 +111,10 @@ See the [app bundle format](/docs/reference/app-bundle-format#form-specification
 
 ## Filling Out the Form
 
-1. Open the Formulus app on your device
-2. Navigate to the forms list
-3. Select your form from the list
-4. Fill out the form fields
-5. Review your entries
-6. Submit the form
+1. Open the **Forms** tab and find `basic-survey`.
+2. Tap the plus button labeled **New observation** on that row.
+3. Confirm that **Full Name** and **Age** are visible. Seeing both fields means the published form is ready to use on your device.
+4. Fill out the form, review your entries, and submit it.
 
 ## Submitting Observations
 
