@@ -1,4 +1,4 @@
-name: ODE Desktop Microsoft Store
+name: ODE Desktop
 
 on:
   pull_request:
@@ -17,17 +17,19 @@ concurrency:
 
 jobs:
   build:
-    name: Build Windows (${{ matrix.arch }})
+    name: Package ODE Desktop (${{ matrix.platform }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         include:
-          - arch: x64
+          - platform: windows-amd64
+            arch: x64
             runner: windows-latest
             target: x86_64-pc-windows-msvc
-          - arch: arm64
+          - platform: windows-arm64
+            arch: arm64
             runner: windows-11-arm
             target: aarch64-pc-windows-msvc
     defaults:
@@ -78,7 +80,7 @@ jobs:
 
   package:
     needs: build
-    name: Package and verify the unsigned MSIX bundle
+    name: Package ODE Desktop (windows-msix)
     runs-on: windows-latest
     timeout-minutes: 15
     steps:

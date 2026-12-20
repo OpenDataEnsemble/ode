@@ -4,7 +4,7 @@ The [Windows Store workflow](../../.github/workflows/desktop-windows-store.yml) 
 
 ## Build and verify
 
-Pull requests that touch the Windows packaging files exercise the workflow. For submission, run **Actions → ODE Desktop Microsoft Store → Run workflow** from the reviewed source revision. Check the commit and both architecture jobs before using the result. No Partner Center credentials are needed in GitHub.
+Pull requests that touch the Windows packaging files exercise the workflow. For submission, open [ODE Desktop for Windows](https://github.com/OpenDataEnsemble/ode/actions/workflows/desktop-windows-store.yml) and select **Run workflow** from the reviewed source revision. Check the commit and both architecture jobs before using the result. No Partner Center credentials are needed in GitHub.
 
 1. The native Windows runners each build `odedesktop.exe` and `ode.exe`. Only the GUI appears in Start. No system-wide CLI alias is registered.
 2. The Windows SDK packages x64 and ARM64 separately, then combines them. The scripts check the executable architectures and product versions, unpack the finished bundle and compare the manifests and file hashes with the build inputs.
