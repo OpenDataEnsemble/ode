@@ -88,7 +88,7 @@ Forms are defined using JSON schema. Create a simple form:
 }
 ```
 
-Upload this form to your Synkronus server using the API or CLI tool.
+Use the schema above and follow [Your First Form](/docs/using/your-first-form) to package it in an app bundle, publish it to Synkronus, and install it in Formulus.
 
 ## Step 5: Collect Data
 
