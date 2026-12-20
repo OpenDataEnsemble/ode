@@ -1,0 +1,166 @@
+// @vitest-environment jsdom
+import React from 'react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import App from '../App';
+import FormulusClient from '../services/FormulusInterface';
+import type { FormInitData } from '../types/FormulusInterfaceDefinition';
+
+const schema = {
+  type: 'object',
+  properties: {
+    patient_id: { type: 'string', title: 'Patient ID' },
+    patient_id_notes: { type: 'string', title: 'Patient ID notes' },
+    name: { type: 'string', title: 'Name' },
+  },
+  required: ['patient_id', 'name'],
+};
+
+async function openForm(
+  savedData: Record<string, unknown>,
+  { skipFinalize = false, includeNotes = true } = {},
+) {
+  const formInitData = {
+    formType: 'synthetic-required-fields',
+    params: { profileId: 'synthetic-test-profile' },
+    formSchema: schema,
+    uiSchema: {
+      type: 'SwipeLayout',
+      elements: [
+        {
+          type: 'Group',
+          label: 'Sample page',
+          elements: [
+            { type: 'Control', scope: '#/properties/name' },
+            ...(includeNotes
+              ? [{ type: 'Control', scope: '#/properties/patient_id_notes' }]
+              : []),
+          ],
+        },
+      ],
+    },
+    savedData,
+    skipFinalize,
+    skipDraftSelection: true,
+  } as FormInitData;
+  const submit = vi
+    .spyOn(FormulusClient.prototype, 'submitObservationWithContext')
+    .mockResolvedValue('synthetic-observation');
+  vi.stubGlobal('ReactNativeWebView', { postMessage: vi.fn() });
+  vi.stubGlobal('__odeProfileId', formInitData.params.profileId);
+  vi.stubGlobal('__formplayerOnInitRegistered', false);
+  render(<App />);
+  await waitFor(() => expect(window.onFormInit).toBeTypeOf('function'));
+  await act(async () => window.onFormInit?.(formInitData));
+  await findNameInput();
+  return submit;
+}
+
+function findNameInput() {
+  return waitFor(() => {
+    const input = document.getElementById('#/properties/name');
+    expect(input).toBeInstanceOf(HTMLInputElement);
+    return input as HTMLInputElement;
+  });
+}
+
+async function showFinalize() {
+  await act(async () => {
+    window.dispatchEvent(
+      new CustomEvent('navigateToPage', { detail: { page: 1 } }),
+    );
+  });
+  return screen.findByRole('button', { name: 'Finalize' });
+}
+
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+describe('required field finalization', () => {
+  it.each([true, false])(
+    'explains a missing control with or without a similarly named field (%s)',
+    async includeNotes => {
+      const submit = await openForm({ name: 'Example' }, { includeNotes });
+      const finalize = await showFinalize();
+      expect(screen.getByRole('note')).toHaveTextContent(
+        'The required field Patient ID (/patient_id) is not available in this form. Contact your project lead.',
+      );
+      expect(
+        screen.queryByRole('button', { name: /^Patient ID:/ }),
+      ).not.toBeInTheDocument();
+      expect(finalize).toBeDisabled();
+      await userEvent.click(finalize);
+      expect(submit).not.toHaveBeenCalled();
+    },
+  );
+
+  it('keeps a reachable error keyboard-actionable alongside an unavailable field', async () => {
+    const submit = await openForm({});
+    await showFinalize();
+    expect(screen.getByRole('note')).toHaveTextContent(
+      'Patient ID (/patient_id)',
+    );
+    const button = screen.getByRole('button', {
+      name: /Name: This field is required/i,
+    });
+    button.focus();
+    expect(button).toHaveFocus();
+    await userEvent.keyboard('{Enter}');
+    const name = await findNameInput();
+    await userEvent.type(name, 'Example');
+    expect(await showFinalize()).toBeDisabled();
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('button', { name: /Name: This field is required/i }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(submit).not.toHaveBeenCalled();
+  });
+
+  it('allows finalization after the visible error is fixed and the unavailable field is already populated', async () => {
+    const submit = await openForm({ patient_id: 'dummy-id' });
+    expect(await showFinalize()).toBeDisabled();
+    expect(screen.queryByRole('note')).not.toBeInTheDocument();
+    await userEvent.click(
+      screen.getByRole('button', { name: /Name: This field is required/i }),
+    );
+    await userEvent.type(await findNameInput(), 'Example');
+    const finalize = await showFinalize();
+    await waitFor(() => expect(finalize).toBeEnabled());
+    expect(screen.queryByRole('note')).not.toBeInTheDocument();
+    await userEvent.click(finalize);
+    await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+    expect(submit).toHaveBeenCalledWith(
+      expect.objectContaining({ formType: 'synthetic-required-fields' }),
+      expect.objectContaining({ name: 'Example', patient_id: 'dummy-id' }),
+    );
+    expect(
+      await screen.findByText('Form submitted successfully!'),
+    ).toBeInTheDocument();
+  });
+
+  it('keeps Done blocked when skipFinalize is set and a required field is absent', async () => {
+    const submit = await openForm({ name: 'Example' }, { skipFinalize: true });
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent('Patient ID'),
+    );
+    expect(submit).not.toHaveBeenCalled();
+    expect(
+      screen.queryByRole('button', { name: 'Finalize' }),
+    ).not.toBeInTheDocument();
+  });
+  it('submits through Done when skipFinalize is set and the form is valid', async () => {
+    const submit = await openForm(
+      { name: 'Example', patient_id: 'dummy-id' },
+      { skipFinalize: true },
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+    await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+  });
+});
