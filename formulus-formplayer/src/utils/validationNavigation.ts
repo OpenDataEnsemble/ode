@@ -10,6 +10,10 @@ export type BlockingValidationError = {
   params?: { missingProperty?: string; [key: string]: unknown };
 };
 
+function escapePointerSegment(segment: string): string {
+  return segment.replace(/~/g, '~0').replace(/\//g, '~1');
+}
+
 /**
  * AJV `required` errors use an empty `instancePath` and put the field name in
  * `params.missingProperty`. Resolve a navigable/display path for any AJV-like error.
@@ -21,7 +25,7 @@ export function instancePathForAjvError(
     error.keyword === 'required' ? error.params?.missingProperty : undefined;
   if (typeof missing === 'string' && missing.length > 0) {
     const parent = error.instancePath ?? '';
-    return parent ? `${parent}/${missing}` : `/${missing}`;
+    return `${parent}/${escapePointerSegment(missing)}`;
   }
 
   if (error.instancePath) return error.instancePath;
@@ -57,7 +61,10 @@ export function navigateToFirstBlockingError(
   if (instancePath) {
     window.dispatchEvent(
       new CustomEvent('navigateToError', {
-        detail: { path: instancePath },
+        detail: {
+          path: instancePath,
+          required: errors[0]?.keyword === 'required',
+        },
       }),
     );
   }

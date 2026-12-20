@@ -299,18 +299,18 @@ const FinalizeRenderer = ({ data }: ControlProps) => {
 
   const hasErrors = Array.isArray(errors) && errors.length > 0;
 
-  const navigateToPath = (path: string) => {
+  const navigateToPath = (path: string, required = false) => {
     if (!path) return;
     window.dispatchEvent(
       new CustomEvent('navigateToError', {
-        detail: { path },
+        detail: { path, required },
       }),
     );
   };
 
   const handleErrorClick = (error: ErrorObject) => {
     const path = instancePathForAjvError(error);
-    if (path) navigateToPath(path);
+    if (path) navigateToPath(path, error.keyword === 'required');
   };
 
   const handleFieldEdit = (item: SummaryItem) => {

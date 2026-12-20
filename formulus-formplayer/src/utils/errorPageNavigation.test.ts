@@ -90,6 +90,49 @@ describe('findSwipePageIndexForInstancePath', () => {
 });
 
 describe('resolveErrorPageIndex', () => {
+  const layoutWith = (...scopes: string[]) => ({
+    type: 'SwipeLayout',
+    elements: [
+      ...scopes.map(scope => ({
+        type: 'Group',
+        elements: [{ type: 'Control', scope }],
+      })),
+      { type: 'Finalize' },
+    ],
+  });
+
+  it('matches exact required paths and preserves the legacy fallback for other errors', () => {
+    const layout = layoutWith('#/properties/patient_id_notes');
+    expect(resolveErrorPageIndex(layout, '/patient_id', true)).toBeNull();
+    expect(resolveErrorPageIndex(layout, '/patient_id')).toBe(0);
+    expect(resolveErrorPageIndex(layout, '/patient_id_notes', true)).toBe(0);
+  });
+
+  it.each([
+    ['#/properties/group/properties/id', '/group/id'],
+    ['#/properties/people', '/people/0/id'],
+    ['#/properties/people/items/properties/id', '/people/0/id'],
+    ['#/properties/items/properties/properties', '/items/properties'],
+    ['#/properties/id~1part~0code', '/id~1part~0code'],
+    ['#/properties/%C3%A9tat', '/état'],
+  ])('resolves a required control at %s', (scope, path) => {
+    expect(resolveErrorPageIndex(layoutWith(scope), path, true)).toBe(0);
+  });
+
+  it('rejects a matching leaf in a different branch for required fields', () => {
+    const layout = layoutWith('#/properties/parent/properties/id');
+    expect(resolveErrorPageIndex(layout, '/other/id', true)).toBeNull();
+  });
+
+  it('resolves a required header field with an escaped pointer segment', () => {
+    const layout = {
+      ...layoutWith('#/properties/name'),
+      options: { headerFields: ['id/part'] },
+    };
+    expect(resolveErrorPageIndex(layout, '/id~1part', true)).toBe(0);
+    expect(resolveErrorPageIndex(layout, '/id~1part/code', true)).toBeNull();
+  });
+
   it('resolves page index from SwipeLayout uischema', () => {
     expect(
       resolveErrorPageIndex(nestedGroupLayout as never, '/validar_cama'),

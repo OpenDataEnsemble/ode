@@ -53,6 +53,16 @@ describe('prepareRootObservationData', () => {
 });
 
 describe('firstBlockingErrorInstancePath', () => {
+  it('escapes the missing property as a single JSON Pointer segment', () => {
+    expect(
+      instancePathForAjvError({
+        instancePath: '/group~1name',
+        keyword: 'required',
+        params: { missingProperty: 'id/~part' },
+      }),
+    ).toBe('/group~1name/id~1~0part');
+  });
+
   it('prefers instancePath from JSON Forms errors', () => {
     expect(
       firstBlockingErrorInstancePath([{ instancePath: '/quarto_num' }]),

@@ -15,20 +15,31 @@ function escapeRegex(segment: string): string {
   return segment.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+function decodePointerSegment(segment: string): string {
+  return segment.replace(/~1/g, '/').replace(/~0/g, '~');
+}
+
 /** `#/properties/a/items/properties/b` → regex matching `/a/0/b`. */
 export function scopeToInstancePathRegex(scope: string): RegExp | null {
-  if (!scope?.startsWith('#/')) return null;
-
-  const parts = scope.replace(/^#\//, '').split('/');
+  if (!scope?.startsWith('#')) return null;
+  let pointer: string;
+  try {
+    pointer = decodeURIComponent(scope.slice(1));
+  } catch {
+    return null;
+  }
+  if (!pointer.startsWith('/')) return null;
+  const parts = pointer.slice(1).split('/');
   const segments: string[] = [];
 
-  for (const part of parts) {
-    if (part === 'properties') continue;
-    if (part === 'items') {
+  for (let i = 0; i < parts.length; i += 1) {
+    if (parts[i] === 'properties' && i + 1 < parts.length) {
+      segments.push(escapeRegex(parts[++i]!));
+    } else if (parts[i] === 'items') {
       segments.push('\\d+');
-      continue;
+    } else {
+      return null;
     }
-    segments.push(escapeRegex(part));
   }
 
   if (segments.length === 0) return null;
@@ -51,11 +62,13 @@ export function normalizeErrorInstancePath(path: string): string {
 export function instancePathMatchesControlScope(
   instancePath: string,
   scope: string | undefined,
+  required = false,
 ): boolean {
   if (!scope) return false;
   const normalized = normalizeErrorInstancePath(instancePath);
   const regex = scopeToInstancePathRegex(scope);
   if (regex?.test(normalized)) return true;
+  if (required) return false;
 
   const leaf = normalized.split('/').filter(Boolean).pop();
   if (!leaf || /^\d+$/.test(leaf)) return false;
@@ -114,6 +127,7 @@ export function findSwipePageIndexForInstancePath(
   layouts: UISchemaElement[],
   instancePath: string,
   headerFields: string[] = [],
+  required = false,
 ): number | null {
   const normalized = normalizeErrorInstancePath(instancePath);
   const topLevelField = normalized
@@ -121,7 +135,11 @@ export function findSwipePageIndexForInstancePath(
     .split('/')
     .find(segment => segment && !/^\d+$/.test(segment));
 
-  if (topLevelField && headerFields.includes(topLevelField)) {
+  if (
+    topLevelField &&
+    (!required || normalized === `/${topLevelField}`) &&
+    headerFields.includes(decodePointerSegment(topLevelField))
+  ) {
     const firstContent = layouts.findIndex(
       page => (page as { type?: string }).type !== 'Finalize',
     );
@@ -135,7 +153,7 @@ export function findSwipePageIndexForInstancePath(
     const controls = collectControlsInSubtree(page);
     if (
       controls.some(({ scope }) =>
-        instancePathMatchesControlScope(normalized, scope),
+        instancePathMatchesControlScope(normalized, scope, required),
       )
     ) {
       return i;
@@ -148,10 +166,16 @@ export function findSwipePageIndexForInstancePath(
 export function resolveErrorPageIndex(
   uischema: UISchemaElement | null | undefined,
   errorPath: string,
+  required = false,
 ): number | null {
   const { layouts, headerFields } = getSwipeLayoutPages(uischema);
   if (layouts.length === 0) return null;
-  return findSwipePageIndexForInstancePath(layouts, errorPath, headerFields);
+  return findSwipePageIndexForInstancePath(
+    layouts,
+    errorPath,
+    headerFields,
+    required,
+  );
 }
 
 function titleAtSchemaPath(
@@ -192,7 +216,8 @@ export function titleForErrorPath(
   const normalized = normalizeErrorInstancePath(errorPath);
   const propertyPath = normalized
     .split('/')
-    .filter(segment => segment && !/^\d+$/.test(segment));
+    .filter(segment => segment && !/^\d+$/.test(segment))
+    .map(decodePointerSegment);
 
   if (uischema && propertyPath.length === 1) {
     return resolveFieldLabel(schema, uischema, propertyPath[0]!);
