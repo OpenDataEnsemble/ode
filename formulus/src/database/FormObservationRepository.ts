@@ -44,7 +44,6 @@ export class FormObservationRepository implements LocalRepoInterface {
           .toString(36)
           .substring(2, 9)}`;
 
-        // Use pre-cached GPS when available, fall back to fresh capture
         let geolocation = null;
         try {
           geolocation = await geolocationService.locationForSave();

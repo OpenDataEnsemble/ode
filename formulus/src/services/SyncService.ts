@@ -218,7 +218,8 @@ export class SyncService {
   }
 
   public async restoreObservationLocations(
-    isCancelled: () => boolean,
+    signal: AbortSignal,
+    onChecked: (total: number) => void,
   ): Promise<number> {
     return profileActivity.run('Restore GPS', async () => {
       if (this.isSyncing) throw new Error('Sync already in progress');
@@ -226,7 +227,12 @@ export class SyncService {
       this.autoLoginRetryCount = 0;
       try {
         return await this.withAutoLoginRetry(
-          () => synkronusApi.restoreObservationLocations({ isCancelled }),
+          () =>
+            synkronusApi.restoreObservationLocations({
+              isCancelled: () => signal.aborted,
+              signal,
+              onChecked,
+            }),
           'restore observation locations',
         );
       } finally {

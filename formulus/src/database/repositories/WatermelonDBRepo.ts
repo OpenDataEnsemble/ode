@@ -27,10 +27,8 @@ import {
   type ObservationListQuery,
 } from '../observationListQuery';
 import {
-  buildObservationMapSql,
-  mapObservationMapRow,
+  readMapPoints,
   parseObservationCoordinates,
-  type ObservationMapPoint,
   type ObservationMapQuery,
   type ObservationMapResult,
 } from '../observationMapQuery';
@@ -128,6 +126,10 @@ export class WatermelonDBRepo implements LocalRepoInterface {
                     [],
                   ],
                   [
+                    'CREATE INDEX IF NOT EXISTS observations_map_order ON observations(deleted,created_at DESC,id DESC)',
+                    [],
+                  ],
+                  [
                     'CREATE INDEX IF NOT EXISTS observations_deleted ON observations(deleted)',
                     [],
                   ],
@@ -168,7 +170,6 @@ export class WatermelonDBRepo implements LocalRepoInterface {
       try {
         logger.info('db', 'saving observation', { formType: input.formType });
 
-        // Use pre-cached GPS when available, fall back to fresh capture
         let geolocation = null;
         try {
           geolocation = await geolocationService.locationForSave();
@@ -453,45 +454,22 @@ export class WatermelonDBRepo implements LocalRepoInterface {
       'Database: listObservationMapPoints',
       async () => {
         await this.ensureColumnIndexes();
-        const built = buildObservationMapSql(query);
         const started = Date.now();
-        const results = await Promise.allSettled([
+        const result = await readMapPoints(query, (sql, params) =>
           this.observationsCollection
-            .query(Q.unsafeSqlQuery(built.pointsSql, built.pointsParams))
+            .query(Q.unsafeSqlQuery(sql, params))
             .unsafeFetchRaw(),
-          this.observationsCollection
-            .query(Q.unsafeSqlQuery(built.countSql, built.countParams))
-            .unsafeFetchRaw(),
-        ]);
-        // Drain both reads on failure before releasing the profile activity.
-        const [pointsResult, countResult] = results;
-        if (pointsResult.status === 'rejected') throw pointsResult.reason;
-        if (countResult.status === 'rejected') throw countResult.reason;
-        const rawRows = pointsResult.value;
-        const total = Number(
-          (countResult.value[0] as { cnt?: number } | undefined)?.cnt ?? 0,
         );
-        const truncated = rawRows.length > built.limit;
-        const points: ObservationMapPoint[] = [];
-        for (const row of rawRows.slice(0, built.limit)) {
-          const point = mapObservationMapRow(row);
-          if (point) points.push(point);
-        }
         logger.info(
           'observations',
           `mapPoints fetch=${Date.now() - started}ms`,
           {
             phase: 'query',
-            counts: points.length,
+            counts: result.points.length,
             formType: query.formType ?? undefined,
           },
         );
-        return {
-          points,
-          total,
-          withoutLocation: truncated ? 0 : Math.max(0, total - points.length),
-          truncated,
-        };
+        return result;
       },
     );
   }

@@ -1,6 +1,7 @@
 import {
   boundsOfPoints,
   buildObservationMapSql,
+  readMapPoints,
   framingPoints,
   mapObservationMapRow,
   OBSERVATION_MAP_POINT_LIMIT,
@@ -9,15 +10,59 @@ import {
 import { buildObservationListSql } from '../observationListQuery';
 
 describe('buildObservationMapSql', () => {
-  it('reads located rows only, never data, capped with one extra row', () => {
-    const built = buildObservationMapSql({});
-    expect(built.pointsSql).toContain('geolocation IS NOT NULL');
-    expect(built.pointsSql).not.toMatch(/\bdata\b/);
-    expect(built.pointsSql).toContain('LIMIT ?');
-    expect(built.pointsParams.at(-1)).toBe(OBSERVATION_MAP_POINT_LIMIT + 1);
-    expect(built.countSql).toBe(
-      'SELECT COUNT(*) AS cnt FROM observations WHERE deleted = 0',
+  it('counts missing locations past the render limit and skips invalid fixes', async () => {
+    const valid = { longitude: 30, latitude: 2 };
+    const rows = [null, valid, '{}', valid, valid, null].map(
+      (geolocation, i) => ({
+        geolocation,
+        observation_id: String(i),
+        created_at: 10,
+        updated_at: 12,
+        synced_at: i === 5 ? null : 1700000000000,
+      }),
     );
+    const result = await readMapPoints({ limit: 2 }, async () => rows);
+    expect(result).toMatchObject({
+      total: 6,
+      withoutLocation: 3,
+      missingSynced: 2,
+      truncated: true,
+    });
+    expect(result.points.map(p => p.observationId)).toEqual(['1', '3']);
+  });
+  it('counts missing GPS beyond the 5000th observation with tied timestamps', async () => {
+    const rows = Array.from({ length: 5002 }, (_, i) => ({
+      id: String(6000 - i),
+      created_at: 3,
+      geolocation: i === 5001 ? '' : { longitude: 2, latitude: 1 },
+      synced_at: 1700000000000,
+    }));
+    const result = await readMapPoints({}, async (sql, params) => {
+      expect(sql).not.toMatch(/\bdata\b/);
+      const id = params.length > 1 ? Number(params.at(-2)) : Infinity;
+      return rows
+        .filter(row => Number(row.id) < id)
+        .slice(0, Number(params.at(-1)));
+    });
+    expect(result.points).toHaveLength(OBSERVATION_MAP_POINT_LIMIT);
+    expect(result).toMatchObject({
+      truncated: true,
+      missingSynced: 1,
+      withoutLocation: 1,
+      total: 5002,
+    });
+  });
+
+  it('stops reading pages when the user changes filters', async () => {
+    const controller = new AbortController();
+    const page = jest.fn(async () => {
+      controller.abort();
+      return Array.from({ length: 1000 }, () => ({}));
+    });
+    await expect(
+      readMapPoints({ signal: controller.signal }, page),
+    ).rejects.toThrow('cancelled');
+    expect(page).toHaveBeenCalledTimes(1);
   });
 
   it('applies exactly the same filters as the list', () => {
@@ -28,9 +73,8 @@ describe('buildObservationMapSql', () => {
     };
     const map = buildObservationMapSql(filters);
     const list = buildObservationListSql({ ...filters, page: 1 });
-    expect(map.countSql).toBe(list.countSql);
-    expect(map.countParams).toEqual(list.countParams);
-    expect(map.pointsParams.slice(0, -1)).toEqual(list.countParams);
+    expect(map.sql).toContain(list.countSql.split(' WHERE ')[1]);
+    expect(map.params.slice(0, -1)).toEqual(list.countParams);
   });
 });
 

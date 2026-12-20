@@ -155,6 +155,11 @@ type DeferredAttachmentDownload = {
   repositoryGeneration: number | null;
 };
 
+type LocationPullOptions = SynkronusSyncOptions & {
+  signal?: AbortSignal;
+  onChecked?: (total: number) => void;
+};
+
 function throwIfSyncCancelled(isCancelled?: () => boolean): void {
   profileActivity.assertAvailable();
   if (isCancelled?.()) {
@@ -1492,7 +1497,7 @@ class SynkronusApi {
    */
   private async pullObservations(
     includeAttachments: boolean = false,
-    options?: SynkronusSyncOptions,
+    options?: LocationPullOptions,
     locationsOnly = false,
   ) {
     const report = options?.onProgress;
@@ -1528,8 +1533,8 @@ class SynkronusApi {
         const limit = pullPageSize;
         try {
           const response = await withTransientRetry(
-            () =>
-              api.syncPull({
+            () => {
+              const request = {
                 xOdeVersion: ODE_VERSION,
                 limit,
                 syncPullRequest: {
@@ -1543,7 +1548,11 @@ class SynkronusApi {
                   schema_types: schemaTypes,
                 },
                 xRepositoryGeneration: clientGen ?? undefined,
-              }),
+              };
+              return options?.signal
+                ? api.syncPull(request, { signal: options.signal })
+                : api.syncPull(request);
+            },
             {
               isCancelled,
               onRetry: (attempt, error, delayMs) => {
@@ -1680,6 +1689,8 @@ class SynkronusApi {
         if (locationsOnly) {
           throwIfSyncCancelled(isCancelled);
           restored += await repo.restoreMissingLocations(domainObservations);
+          if (!isCancelled?.())
+            options?.onChecked?.(totalServerRecordsThisPull);
         } else {
           await repo.applyServerChanges(domainObservations, { isCancelled });
         }
@@ -1760,7 +1771,7 @@ class SynkronusApi {
   }
 
   /** Read-only server scan. Never advance the regular sync or attachment cursor. */
-  async restoreObservationLocations(options?: SynkronusSyncOptions) {
+  async restoreObservationLocations(options?: LocationPullOptions) {
     return profileActivity.run('Restore observation locations', async () => {
       const result = await this.pullObservations(false, options, true);
       return result.restored;

@@ -4,10 +4,7 @@ import {
 } from './observationListQuery';
 import { isObservationFullySynced } from '../utils/observationSyncStatus';
 
-/**
- * Upper bound on points the map loads in one read. Far above what a device
- * normally holds for one study; keeps a runaway dataset from stalling the UI.
- */
+// Keep the native marker collection bounded even for large studies.
 export const OBSERVATION_MAP_POINT_LIMIT = 5000;
 
 export type ObservationMapQuery = Omit<
@@ -15,6 +12,7 @@ export type ObservationMapQuery = Omit<
   'page' | 'pageSize'
 > & {
   limit?: number;
+  signal?: AbortSignal;
 };
 
 export type ObservationMapPoint = {
@@ -33,36 +31,77 @@ export type ObservationMapResult = {
   total: number;
   /** Observations matching the filters that have no usable location. */
   withoutLocation: number;
+  missingSynced: number;
   /** True when more located observations exist than `limit` returned. */
   truncated: boolean;
 };
 
-const MAP_COLUMNS = `observation_id, form_type, created_at, updated_at, synced_at, geolocation`;
+const PAGE_SIZE = 1000;
+type Cursor = { createdAt: number; id: string };
+type RawRow = Record<string, unknown>;
 
-/**
- * Same filters as the Observations table, so List and Map always show the
- * same set. Only rows that stored a geolocation are read; `data` is never read.
- */
-export function buildObservationMapSql(query: ObservationMapQuery): {
-  pointsSql: string;
-  pointsParams: Array<string | number>;
-  countSql: string;
-  countParams: Array<string | number>;
-  limit: number;
-} {
-  const limit = Math.max(1, query.limit ?? OBSERVATION_MAP_POINT_LIMIT);
+export function buildObservationMapSql(
+  query: ObservationMapQuery,
+  cursor?: Cursor,
+) {
   const where: string[] = [];
   const params: Array<string | number> = [];
   appendObservationListFilters(where, params, query);
-  const whereSql = `WHERE ${where.join(' AND ')}`;
+  if (cursor) {
+    where.push('(created_at < ? OR (created_at = ? AND id < ?))');
+    params.push(cursor.createdAt, cursor.createdAt, cursor.id);
+  }
   return {
-    // One extra row tells us whether the cap cut anything off.
-    pointsSql: `SELECT ${MAP_COLUMNS} FROM observations ${whereSql} AND geolocation IS NOT NULL AND geolocation != '' ORDER BY created_at DESC LIMIT ?`,
-    pointsParams: [...params, limit + 1],
-    countSql: `SELECT COUNT(*) AS cnt FROM observations ${whereSql}`,
-    countParams: [...params],
-    limit,
+    sql: `SELECT id, observation_id, form_type, created_at, updated_at, synced_at, geolocation
+    FROM observations WHERE ${where.join(' AND ')}
+    ORDER BY created_at DESC, id DESC LIMIT ?`,
+    params: [...params, PAGE_SIZE],
   };
+}
+
+// Count missing locations across the whole selection. Validate each page
+// in JS because older Android SQLite versions may lack JSON functions.
+export async function readMapPoints(
+  query: ObservationMapQuery,
+  fetchPage: (sql: string, params: (string | number)[]) => Promise<RawRow[]>,
+): Promise<ObservationMapResult> {
+  const limit = Math.min(
+    OBSERVATION_MAP_POINT_LIMIT,
+    Math.max(1, query.limit ?? OBSERVATION_MAP_POINT_LIMIT),
+  );
+  const result: ObservationMapResult = {
+    points: [],
+    total: 0,
+    withoutLocation: 0,
+    missingSynced: 0,
+    truncated: false,
+  };
+  let cursor: Cursor | undefined;
+  for (;;) {
+    const { sql, params } = buildObservationMapSql(query, cursor);
+    const rows = await fetchPage(sql, params);
+    if (query.signal?.aborted) throw new Error('Map query cancelled');
+    result.total += rows.length;
+    for (const row of rows) {
+      const point = mapObservationMapRow(row);
+      if (!point) {
+        result.withoutLocation++;
+        if (rowIsSynced(row)) result.missingSynced++;
+      } else if (result.points.length < limit) {
+        result.points.push(point);
+      } else result.truncated = true;
+    }
+    if (rows.length < PAGE_SIZE) return result;
+    const last = rows[rows.length - 1];
+    cursor = { createdAt: Number(last.created_at), id: String(last.id) };
+  }
+}
+
+function rowIsSynced(row: RawRow) {
+  return isObservationFullySynced({
+    updatedAt: new Date(Number(row.updated_at ?? 0)),
+    syncedAt: row.synced_at == null ? null : new Date(Number(row.synced_at)),
+  });
 }
 
 function finiteNumber(value: unknown): number | null {
@@ -114,15 +153,11 @@ export function mapObservationMapRow(
   if (!coords) {
     return null;
   }
-  const syncedRaw = row.synced_at;
-  const syncedAt =
-    syncedRaw == null || syncedRaw === '' ? null : new Date(Number(syncedRaw));
-  const updatedAt = new Date(Number(row.updated_at ?? 0));
   return {
     observationId: String(row.observation_id ?? row.id ?? ''),
     formType: String(row.form_type ?? ''),
     createdAt: new Date(Number(row.created_at ?? 0)),
-    synced: isObservationFullySynced({ updatedAt, syncedAt }),
+    synced: rowIsSynced(row),
     ...coords,
   };
 }

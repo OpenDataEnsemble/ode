@@ -219,7 +219,11 @@ describe('attachment manifest resume behavior', () => {
       applyServerChanges: jest.fn(),
     };
     (databaseService.getLocalRepo as jest.Mock).mockReturnValue(repo);
-    expect(await synkronusApi.restoreObservationLocations()).toBe(1);
+    const onChecked = jest.fn();
+    expect(await synkronusApi.restoreObservationLocations({ onChecked })).toBe(
+      1,
+    );
+    expect(onChecked).toHaveBeenLastCalledWith(1);
     expect(api.syncPull).toHaveBeenNthCalledWith(
       1,
       expect.objectContaining({
@@ -240,6 +244,43 @@ describe('attachment manifest resume behavior', () => {
     ]);
     expect(api.syncPush).not.toHaveBeenCalled();
     expect(repo.applyServerChanges).not.toHaveBeenCalled();
+    expect(storage.get('@last_seen_version')).toBe('32');
+    expect(storage.get('@last_attachment_version')).toBe('4');
+  });
+
+  test('cancelling after a repair page stops the scan without touching sync state', async () => {
+    storage.set('@last_seen_version', '32');
+    const controller = new AbortController();
+    const syncPull = jest.fn().mockResolvedValue({
+      data: {
+        repository_generation: 7,
+        current_version: 45,
+        change_cutoff: 16,
+        has_more: true,
+        records: [{ observation_id: 'visit-1', data: {} }],
+      },
+    });
+    jest.spyOn(synkronusApi, 'getApi').mockResolvedValue({ syncPull } as never);
+    jest.spyOn(networkProfileService, 'getSyncKnobs').mockResolvedValue({
+      pullPageSize: 8,
+      pushBatchSize: 4,
+      attachmentConcurrency: 1,
+    });
+    jest
+      .spyOn(networkProfileService, 'recordPullPageDuration')
+      .mockResolvedValue(8);
+    const repo = { restoreMissingLocations: jest.fn().mockResolvedValue(1) };
+    (databaseService.getLocalRepo as jest.Mock).mockReturnValue(repo);
+    await expect(
+      synkronusApi.restoreObservationLocations({
+        signal: controller.signal,
+        isCancelled: () => controller.signal.aborted,
+        onChecked: () => controller.abort(),
+      }),
+    ).rejects.toThrow(/cancel/i);
+    expect(syncPull).toHaveBeenCalledTimes(1);
+    expect(syncPull.mock.calls[0][1].signal).toBe(controller.signal);
+    expect(repo.restoreMissingLocations).toHaveBeenCalledTimes(1);
     expect(storage.get('@last_seen_version')).toBe('32');
     expect(storage.get('@last_attachment_version')).toBe('4');
   });

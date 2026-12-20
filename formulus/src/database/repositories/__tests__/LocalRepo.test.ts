@@ -101,6 +101,7 @@ class MockLocalRepo implements LocalRepoInterface {
       points,
       total: rows.length,
       withoutLocation: rows.length - points.length,
+      missingSynced: 0,
       truncated: false,
     };
   }

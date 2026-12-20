@@ -12,7 +12,6 @@ import {
   Text,
   StyleSheet,
   ActivityIndicator,
-  Alert,
   TouchableOpacity,
 } from 'react-native';
 import { Input as ODEInput } from '../components/common';
@@ -29,7 +28,7 @@ import {
   ObservationPager,
 } from '../components/common';
 import { FormService } from '../services/FormService';
-import { SyncService } from '../services/SyncService';
+import { useRestoreObservationLocations } from '../hooks/useRestoreObservationLocations';
 import {
   useFocusEffect,
   useIsFocused,
@@ -135,65 +134,13 @@ const ObservationsScreen: React.FC = () => {
       : map.basemap.usesBundledStyle || map.basemap.bundledFiles.length > 0
         ? t('observations.map.offlineWithStudyMaps')
         : t('observations.map.offlineNotice');
-  // A normal incremental sync skips rows pulled by older app versions.
-  const [restoring, setRestoring] = useState(false);
-  const restoreJob = useRef<{ cancelled: boolean } | null>(null);
-  const refreshMap = useRef(map.refresh);
-  useEffect(() => {
-    refreshMap.current = map.refresh;
-  }, [map.refresh]);
-  useEffect(() => {
-    if (!mapActive) return;
-    return () => {
-      if (restoreJob.current) restoreJob.current.cancelled = true;
-    };
-  }, [mapActive]);
-
-  const canRestore = map.withoutLocation > 0 && syncStatus !== 'pending';
-  const restoreLabel = restoring
-    ? t('observations.map.restoring')
-    : t('observations.map.restore');
-  const restore = async () => {
-    if (restoreJob.current) return;
-    const job = { cancelled: false };
-    restoreJob.current = job;
-    setRestoring(true);
-    try {
-      const restored =
-        await SyncService.getInstance().restoreObservationLocations(
-          () => job.cancelled,
-        );
-      if (!job.cancelled) {
-        Alert.alert(
-          t('observations.map.restore'),
-          t('observations.map.restored', { total: restored }),
-        );
-      }
-    } catch {
-      if (!job.cancelled) {
-        Alert.alert(
-          t('observations.map.restore'),
-          t('observations.map.restoreFailed'),
-        );
-      }
-    } finally {
-      restoreJob.current = null;
-      setRestoring(false);
-      // An interrupted scan may have repaired earlier pages.
-      if (!job.cancelled) void refreshMap.current();
-    }
-  };
-  const confirmRestore = () => {
-    if (restoring) return;
-    Alert.alert(
-      t('observations.map.restore'),
-      t('observations.map.restoreHint'),
-      [
-        { text: t('common.cancel'), style: 'cancel' },
-        { text: t('observations.map.restore'), onPress: () => void restore() },
-      ],
-    );
-  };
+  const { checked, confirmRestore, cancel } = useRestoreObservationLocations(
+    mapActive,
+    map.refresh,
+  );
+  const restoring = checked != null;
+  const canRestore = map.missingSynced > 0 && !restoring;
+  const restoreLabel = t('observations.map.restore');
   const refreshRef = useRef(refresh);
   const skipFocusRefresh = useRef(true);
 
@@ -233,7 +180,8 @@ const ObservationsScreen: React.FC = () => {
     }, []),
   );
 
-  const showSubtitle = total > 0;
+  const visibleTotal = viewMode === 'map' ? map.total : total;
+  const showSubtitle = visibleTotal > 0;
 
   const openObservation = useCallback(
     (observationId: string) => {
@@ -244,11 +192,9 @@ const ObservationsScreen: React.FC = () => {
 
   const handleRowPress = useCallback(
     (row: ObservationListRow) => {
-      navigation.navigate('ObservationDetail', {
-        observationId: row.observationId,
-      });
+      openObservation(row.observationId);
     },
-    [navigation],
+    [openObservation],
   );
 
   return (
@@ -282,7 +228,7 @@ const ObservationsScreen: React.FC = () => {
             </Text>
             {showSubtitle && (
               <Text style={[styles.subtitle, { color: themeColors.onSurface }]}>
-                {t('observations.count', { count: total })}
+                {t('observations.count', { count: visibleTotal })}
               </Text>
             )}
           </View>
@@ -390,6 +336,27 @@ const ObservationsScreen: React.FC = () => {
 
         {viewMode === 'map' ? (
           <View style={styles.tableSection}>
+            {restoring ? (
+              <View style={styles.mapNotice}>
+                <ActivityIndicator color={themeColors.primary} />
+                <Text
+                  accessibilityLiveRegion="polite"
+                  style={[
+                    styles.mapNoticeText,
+                    { color: themeColors.onSurface },
+                  ]}>
+                  {t('observations.map.checked', { total: checked })}
+                </Text>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  style={styles.restoreButton}
+                  onPress={cancel}>
+                  <Text style={{ color: themeColors.primary }}>
+                    {t('common.cancel')}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            ) : null}
             {map.points.length > 0 &&
             (map.withoutLocation > 0 || map.truncated) ? (
               <View
@@ -410,19 +377,23 @@ const ObservationsScreen: React.FC = () => {
                     styles.mapNoticeText,
                     { color: themeColors.onSurface as string },
                   ]}>
-                  {map.truncated
-                    ? t('observations.map.truncated', {
+                  {[
+                    map.truncated &&
+                      t('observations.map.truncated', {
                         count: map.points.length,
-                      })
-                    : t('observations.map.withoutLocation', {
+                      }),
+                    map.withoutLocation > 0 &&
+                      t('observations.map.withoutLocation', {
                         count: map.withoutLocation,
                         total: map.total,
-                      })}
+                      }),
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
                 </Text>
                 {canRestore ? (
                   <TouchableOpacity
                     accessibilityRole="button"
-                    disabled={restoring}
                     onPress={confirmRestore}
                     style={styles.restoreButton}>
                     <Text style={{ color: themeColors.primary }}>
@@ -432,15 +403,15 @@ const ObservationsScreen: React.FC = () => {
                 ) : null}
               </View>
             ) : null}
-            {map.error && map.points.length === 0 ? (
+            {map.error ? (
               <EmptyState
                 icon="alert-circle-outline"
                 title={t('observations.map.errorTitle')}
-                message={map.error}
+                message={t('observations.map.loadFailed')}
                 actionLabel={t('common.retry')}
                 onAction={map.refresh}
               />
-            ) : !map.basemap || (map.loading && map.points.length === 0) ? (
+            ) : !map.basemap || map.loading ? (
               <View style={styles.loadingContainer}>
                 <ActivityIndicator size="large" color={themeColors.primary} />
                 <Text
@@ -493,7 +464,7 @@ const ObservationsScreen: React.FC = () => {
                   visible
                   onClose={() => setOfflineSheet(null)}
                   basemap={map.basemap}
-                  online={map.online !== false}
+                  online={map.online === true}
                   observationsBounds={observationsBounds}
                   viewBounds={offlineSheet.viewBounds}
                 />
