@@ -103,32 +103,14 @@ A successful sync status is for the whole sync. Use Step 6 to check whether your
 
 ## Step 6: Verify Data Collection
 
-Check that your observation was created:
+1. In your computer's browser, open the Portal for the same Synkronus server you configured in Formulus. If the server is running on your computer as shown in Step 1, open `http://localhost:8080`.
+2. Sign in with an admin account for that server. The Portal shows **Data Export** only to admins.
+3. Open **Data Export**. In **Observations (raw JSON)**, select **Export raw JSON** to download a ZIP archive.
+4. Open or extract the ZIP and find the folder for the form type you submitted. Open the JSON files in that folder and look for one with your unique test label in `data.name` and the value `42` in `data.age`.
 
-<Tabs>
-  <TabItem value="curl" label="curl">
+Finding the matching record in the export confirms that your test observation reached Synkronus.
 
-```bash
-curl http://localhost:8080/api/observations \
-  -H "Authorization: Bearer YOUR_TOKEN"
-```
-
-  </TabItem>
-  <TabItem value="cli" label="CLI">
-
-```bash
-synk observations list
-```
-
-  </TabItem>
-  <TabItem value="portal" label="Portal">
-
-1. Navigate to the Portal
-2. Go to "Observations"
-3. View your submitted observations
-
-  </TabItem>
-</Tabs>
+Use an isolated test instance and keep the ZIP private, since it may contain other observations from the server.
 
 ## Next Steps
 
