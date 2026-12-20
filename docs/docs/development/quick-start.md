@@ -176,6 +176,14 @@ If the observation is still listed under **Pending items** on the **Sync** tab:
 3. Check that the profile uses a read-write or admin account. A read-only account can pull updates, but it cannot upload the observation.
 4. Once the connection or account issue is resolved, tap **Sync observations (pull+push)** again. If sync fails again, note the error shown in Formulus and check the Synkronus server logs.
 
+### Test Observation Missing from the Export
+
+If sync finished but you cannot find your test record:
+
+1. Confirm that the Portal is connected to the same Synkronus server as Formulus. Sign in as an admin for that server if **Data Export** is missing.
+2. Download a new ZIP after synchronization finishes. In the folder for the form you submitted, look for your exact dummy label in `data.name` and `42` in `data.age`.
+3. If the export fails, note the error shown in the Portal and check the Synkronus server logs. If you need to ask for help, share the error message with any sensitive details removed and keep the archive and credentials private.
+
 ## Related Documentation
 
 - [Installation Guide](/docs/getting-started/installation)
