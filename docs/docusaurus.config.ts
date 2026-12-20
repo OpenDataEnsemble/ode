@@ -203,6 +203,10 @@ const config: Config = {
           title: 'Legal',
           items: [
             {
+              label: 'ODE Desktop privacy policy',
+              to: '/docs/legal/ode-desktop-privacy-policy',
+            },
+            {
               label: 'Formulus privacy policy',
               to: '/docs/legal/formulus-privacy-policy',
             },
