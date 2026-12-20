@@ -94,7 +94,7 @@ Upload this form to your Synkronus server using the API or CLI tool.
 
 1. Open the Formulus app
 2. Navigate to your form
-3. Fill out the form fields
+3. Enter a unique test label in **Name**, such as `Quick Start test 2026-12-20-01`, and enter `42` in **Age**. Change the label for each test and use made-up values instead of personal information.
 4. Submit the observation
 5. The data will be stored locally and synchronized to the server
 
