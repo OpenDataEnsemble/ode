@@ -11,6 +11,9 @@ Start with the task you want to do. If your project already provides a Synkronus
 | Your task | Start here | What else you need |
 | --- | --- | --- |
 | Collect observations | [Install Formulus](/docs/getting-started/installation/installing-formulus) on your phone or tablet. | Use the server URL and credentials or onboarding QR code from your project. Desktop and the CLI are optional. |
+| Host a project | [Install Synkronus](/docs/getting-started/installation/installing-synkronus) if your team needs to run its own server. | Synkronus uses PostgreSQL to store data. The CLI is optional for automation. |
+
+If your project already has a hosted server, administrators can sign in to its Portal with their project account. The standard Synkronus deployment includes the Portal, which you open in a browser.
 
 ## For IT / infrastructure teams
 
