@@ -21,7 +21,7 @@ Synkronus uses PostgreSQL to store data. The standard deployment includes the br
 
 Formplayer renders forms and comes with Formulus and ODE Desktop. There is no separate Formplayer installation for users of those apps.
 
-If you are [building a custom app](/docs/guides/building-custom-apps), use ODE Desktop to preview it locally and Formulus to test it on a device. If you are contributing to ODE itself, see the [developer installation guide](/docs/development/installation) for source builds.
+If you are [building a custom app](/docs/guides/building-custom-apps), you can preview it locally in ODE Desktop and test it on a device in Formulus. If you are contributing to ODE itself, see the [developer installation guide](/docs/development/installation) for source builds.
 
 ## For IT / infrastructure teams
 
