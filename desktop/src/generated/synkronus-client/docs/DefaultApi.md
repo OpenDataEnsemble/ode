@@ -8,7 +8,7 @@ All URIs are relative to *http://localhost*
 | [**changePassword**](DefaultApi.md#changepasswordoperation) | **POST** /api/users/change-password | Change user password (authenticated user)\&#39;s password |
 | [**checkAttachmentExists**](DefaultApi.md#checkattachmentexists) | **HEAD** /api/attachments/{attachment_id} | Check if an attachment exists |
 | [**createUser**](DefaultApi.md#createuseroperation) | **POST** /api/users/create | Create a new user (admin only) |
-| [**deleteUser**](DefaultApi.md#deleteuser) | **DELETE** /api/users/{username} | Delete a user (admin only) |
+| [**deleteUser**](DefaultApi.md#deleteuser) | **DELETE** /api/users/delete/{username} | Delete a user (admin only) |
 | [**downloadAppBundleFile**](DefaultApi.md#downloadappbundlefile) | **GET** /api/app-bundle/download/{path} | Download a specific file from the app bundle |
 | [**downloadAppBundleZip**](DefaultApi.md#downloadappbundlezip) | **GET** /api/app-bundle/download-zip | Download the active app bundle as a single ZIP |
 | [**downloadAttachment**](DefaultApi.md#downloadattachment) | **GET** /api/attachments/{attachment_id} | Download an attachment by ID |
