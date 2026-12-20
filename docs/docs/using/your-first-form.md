@@ -105,7 +105,7 @@ See the [app bundle format](/docs/reference/app-bundle-format#form-specification
 
 1. In Formulus, use a profile connected to the same Synkronus test server.
 2. Open **Sync**. Under **App bundle**, wait for **Update available**, then tap **Update**.
-3. When the update finishes, check that the installed version matches the active version you noted in the Portal.
+3. When the update finishes, check the **Local** and **Server** versions in the **App bundle** panel. Both should match the version marked **Active** in the Synkronus Portal.
 
 **Update** installs the app bundle and its forms. Observation synchronization is a separate action on the **Sync** tab.
 
