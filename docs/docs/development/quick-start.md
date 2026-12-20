@@ -169,7 +169,7 @@ If forms don't appear in the app:
 
 ### Synchronization Issues
 
-If the observation is still listed under **Pending items** on the **Sync** tab:
+If **Pending items** on the **Sync** tab still shows an **Observations** count after syncing, some local records are still waiting to upload:
 
 1. Check that the active Formulus profile is the one you used to collect the observation and that its server URL is correct.
 2. Check that the server is running and reachable from your device. For a local server, follow [Server Not Accessible](#server-not-accessible) for your device type.
