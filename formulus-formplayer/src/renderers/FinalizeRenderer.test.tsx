@@ -24,12 +24,16 @@ async function openForm(
     includeNotes = true,
     headerFields = [] as string[],
     laterControl = false,
+    errorMessage = undefined as
+      | string
+      | { required: Record<string, string> }
+      | undefined,
   } = {},
 ) {
   const formInitData = {
     formType: 'synthetic-required-fields',
     params: { profileId: 'synthetic-test-profile' },
-    formSchema: schema,
+    formSchema: errorMessage ? { ...schema, errorMessage } : schema,
     uiSchema: {
       type: 'SwipeLayout',
       options: { headerFields },
@@ -147,6 +151,62 @@ describe('required field finalization', () => {
         HTMLInputElement,
       ),
     );
+  });
+
+  it.each([false, true])(
+    'preserves an AJV-authored message and requires a real control to navigate (%s)',
+    async laterControl => {
+      const message = 'Enter the patient identifier.';
+      const submit = await openForm(
+        { name: 'Example' },
+        {
+          errorMessage: { required: { patient_id: message } },
+          laterControl,
+        },
+      );
+      const finalizePage = laterControl ? 2 : 1;
+      expect(await showFinalize(finalizePage)).toBeDisabled();
+      expect(submit).not.toHaveBeenCalled();
+      if (!laterControl) {
+        expect(screen.getByRole('note')).toHaveTextContent(message);
+        expect(screen.getByRole('note')).toHaveTextContent(
+          'Patient ID (/patient_id)',
+        );
+        expect(
+          screen.queryByRole('button', { name: message }),
+        ).not.toBeInTheDocument();
+        return;
+      }
+
+      await userEvent.click(screen.getByRole('button', { name: message }));
+      const input = await waitFor(() => {
+        const field = document.getElementById('#/properties/patient_id');
+        expect(field).toBeInstanceOf(HTMLInputElement);
+        return field as HTMLInputElement;
+      });
+      await userEvent.type(input, 'dummy-id');
+      const finalize = await showFinalize(finalizePage);
+      await waitFor(() => expect(finalize).toBeEnabled());
+      await userEvent.click(finalize);
+      await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+    },
+  );
+
+  it('keeps a genuine AJV wrapper covering multiple required fields non-interactive', async () => {
+    const message = 'Enter the required details.';
+    const submit = await openForm(
+      {},
+      { errorMessage: message, laterControl: true },
+    );
+    expect(await showFinalize(2)).toBeDisabled();
+    const note = screen.getByRole('note');
+    expect(note).toHaveTextContent(message);
+    expect(note).toHaveTextContent('contact your project lead');
+    expect(note).not.toHaveTextContent('/patient_id');
+    expect(
+      screen.queryByRole('button', { name: message }),
+    ).not.toBeInTheDocument();
+    expect(submit).not.toHaveBeenCalled();
   });
 
   it('keeps a reachable error keyboard-actionable alongside an unavailable field', async () => {

@@ -39,6 +39,7 @@
   "finalize.allValid": "Uthibitishaji wote umefaulu! Kagua majibu yako kisha uwasilishe.",
   "finalize.fixErrors": "Tafadhali rekebisha hitilafu zifuatazo kabla ya kukamilisha:",
   "finalize.requiredFieldUnavailable": "Sehemu ya lazima {{field}} haipatikani kwenye fomu hii. Wasiliana na kiongozi wa mradi wako.",
+  "finalize.requiredFieldsUnresolved": "Kagua fomu ili kuona thamani zinazohitajika ambazo hazijajazwa. Ikiwa huwezi kurekebisha makosa, wasiliana na kiongozi wa mradi wako.",
   "finalize.reviewHint": "Kagua data yote uliyoweka hapa chini. Bofya sehemu yoyote ili kuihariri.",
   "finalize.editField": "Hariri sehemu",
   "finalize.yes": "Ndiyo",

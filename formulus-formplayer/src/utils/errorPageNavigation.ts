@@ -8,7 +8,10 @@ import {
   type UISchemaElement,
 } from '@jsonforms/core';
 import type { BlockingValidationError } from './validationNavigation';
-import { instancePathForAjvError } from './validationNavigation';
+import {
+  getValidationErrorTarget,
+  instancePathForAjvError,
+} from './validationNavigation';
 import { resolveFieldLabel } from './controlDisplayText';
 
 function escapeRegex(segment: string): string {
@@ -256,7 +259,12 @@ export function formatBlockingErrorSummary(
   const titles: string[] = [];
   for (const err of errors) {
     const title = titleForAjvError(err, schema, uischema);
-    const label = title || err.message;
+    const label =
+      (err.keyword === 'errorMessage' &&
+        getValidationErrorTarget(err).required &&
+        err.message) ||
+      title ||
+      err.message;
     if (label && !titles.includes(label)) titles.push(label);
     if (titles.length >= maxTitles) break;
   }

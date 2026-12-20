@@ -40,6 +40,7 @@
   "finalize.allValid": "All validations passed! Review your answers and submit.",
   "finalize.fixErrors": "Please fix the following errors before finalizing:",
   "finalize.requiredFieldUnavailable": "The required field {{field}} is not available in this form. Contact your project lead.",
+  "finalize.requiredFieldsUnresolved": "Review the form for missing required values. If you cannot fix the errors, contact your project lead.",
   "finalize.reviewHint": "Review all your entered data below. Click on any field to edit it.",
   "finalize.editField": "Edit field",
   "finalize.yes": "Yes",

@@ -22,9 +22,9 @@ import { translateAjvError } from '../i18n/createOdeI18n';
 import { FormplayerLocaleContext } from '../i18n/FormplayerLocaleContext';
 import {
   resolveErrorPageIndex,
-  titleForAjvError,
+  titleForErrorPath,
 } from '../utils/errorPageNavigation';
-import { instancePathForAjvError } from '../utils/validationNavigation';
+import { getValidationErrorTarget } from '../utils/validationNavigation';
 import { resolveFieldLabel } from '../utils/controlDisplayText';
 import type { JsonSchema7, UISchemaElement } from '@jsonforms/core';
 
@@ -297,12 +297,20 @@ const FinalizeRenderer = ({ data }: ControlProps) => {
     return items;
   }, [fullSchema, data, findFieldPageMemo, getFieldLabel]);
 
-  const formatErrorMessage = (error: ErrorObject) => {
-    const title = titleForAjvError(
-      error,
-      fullSchema as JsonSchema7 | undefined,
-      localizedUiSchema,
-    );
+  const formatErrorMessage = (
+    error: ErrorObject,
+    path: string | null,
+    required: boolean,
+  ) => {
+    if (required && error.keyword === 'errorMessage' && error.message)
+      return error.message;
+    const title =
+      path &&
+      titleForErrorPath(
+        path,
+        fullSchema as JsonSchema7 | undefined,
+        localizedUiSchema,
+      );
     const translated = translateAjvError(locale, error);
     return title ? `${title}: ${translated}` : translated;
   };
@@ -372,22 +380,23 @@ const FinalizeRenderer = ({ data }: ControlProps) => {
               alignItems: 'center',
             }}>
             {errors.map((error: ErrorObject, index: number) => {
-              const path = instancePathForAjvError(error);
-              const required = error.keyword === 'required';
+              const { path, required } = getValidationErrorTarget(error);
               if (
                 required &&
-                path &&
-                resolveErrorPageIndex(
-                  fullUISchema as UISchemaElement | undefined,
-                  path,
-                  true,
-                ) === null
+                (!path ||
+                  resolveErrorPageIndex(
+                    fullUISchema as UISchemaElement | undefined,
+                    path,
+                    true,
+                  ) === null)
               ) {
-                const title = titleForAjvError(
-                  error,
-                  fullSchema as JsonSchema7 | undefined,
-                  localizedUiSchema,
-                );
+                const title =
+                  path &&
+                  titleForErrorPath(
+                    path,
+                    fullSchema as JsonSchema7 | undefined,
+                    localizedUiSchema,
+                  );
                 return (
                   <Alert
                     key={index}
@@ -399,14 +408,24 @@ const FinalizeRenderer = ({ data }: ControlProps) => {
                       boxSizing: 'border-box',
                       overflowWrap: 'anywhere',
                     }}>
-                    {t(
-                      'finalize.requiredFieldUnavailable',
-                      'The required field {{field}} is not available in this form. Contact your project lead.',
-                      {
-                        field:
-                          title && title !== path ? `${title} (${path})` : path,
-                      },
+                    {error.keyword === 'errorMessage' && error.message && (
+                      <Typography>{error.message}</Typography>
                     )}
+                    {path
+                      ? t(
+                          'finalize.requiredFieldUnavailable',
+                          'The required field {{field}} is not available in this form. Contact your project lead.',
+                          {
+                            field:
+                              title && title !== path
+                                ? `${title} (${path})`
+                                : path,
+                          },
+                        )
+                      : t(
+                          'finalize.requiredFieldsUnresolved',
+                          'Review the form for missing required values. If you cannot fix the errors, contact your project lead.',
+                        )}
                   </Alert>
                 );
               }
@@ -424,7 +443,7 @@ const FinalizeRenderer = ({ data }: ControlProps) => {
                     wordBreak: 'break-word',
                     textAlign: 'center',
                   }}>
-                  {formatErrorMessage(error)}
+                  {formatErrorMessage(error, path, required)}
                 </Button>
               );
             })}
