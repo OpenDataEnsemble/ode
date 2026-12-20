@@ -12,6 +12,7 @@ import {
   Text,
   StyleSheet,
   ActivityIndicator,
+  Alert,
   TouchableOpacity,
 } from 'react-native';
 import { Input as ODEInput } from '../components/common';
@@ -28,6 +29,7 @@ import {
   ObservationPager,
 } from '../components/common';
 import { FormService } from '../services/FormService';
+import { SyncService } from '../services/SyncService';
 import {
   useFocusEffect,
   useIsFocused,
@@ -133,6 +135,65 @@ const ObservationsScreen: React.FC = () => {
       : map.basemap.usesBundledStyle || map.basemap.bundledFiles.length > 0
         ? t('observations.map.offlineWithStudyMaps')
         : t('observations.map.offlineNotice');
+  // A normal incremental sync skips rows pulled by older app versions.
+  const [restoring, setRestoring] = useState(false);
+  const restoreJob = useRef<{ cancelled: boolean } | null>(null);
+  const refreshMap = useRef(map.refresh);
+  useEffect(() => {
+    refreshMap.current = map.refresh;
+  }, [map.refresh]);
+  useEffect(() => {
+    if (!mapActive) return;
+    return () => {
+      if (restoreJob.current) restoreJob.current.cancelled = true;
+    };
+  }, [mapActive]);
+
+  const canRestore = map.withoutLocation > 0 && syncStatus !== 'pending';
+  const restoreLabel = restoring
+    ? t('observations.map.restoring')
+    : t('observations.map.restore');
+  const restore = async () => {
+    if (restoreJob.current) return;
+    const job = { cancelled: false };
+    restoreJob.current = job;
+    setRestoring(true);
+    try {
+      const restored =
+        await SyncService.getInstance().restoreObservationLocations(
+          () => job.cancelled,
+        );
+      if (!job.cancelled) {
+        Alert.alert(
+          t('observations.map.restore'),
+          t('observations.map.restored', { total: restored }),
+        );
+      }
+    } catch {
+      if (!job.cancelled) {
+        Alert.alert(
+          t('observations.map.restore'),
+          t('observations.map.restoreFailed'),
+        );
+      }
+    } finally {
+      restoreJob.current = null;
+      setRestoring(false);
+      // An interrupted scan may have repaired earlier pages.
+      if (!job.cancelled) void refreshMap.current();
+    }
+  };
+  const confirmRestore = () => {
+    if (restoring) return;
+    Alert.alert(
+      t('observations.map.restore'),
+      t('observations.map.restoreHint'),
+      [
+        { text: t('common.cancel'), style: 'cancel' },
+        { text: t('observations.map.restore'), onPress: () => void restore() },
+      ],
+    );
+  };
   const refreshRef = useRef(refresh);
   const skipFocusRefresh = useRef(true);
 
@@ -358,6 +419,17 @@ const ObservationsScreen: React.FC = () => {
                         total: map.total,
                       })}
                 </Text>
+                {canRestore ? (
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    disabled={restoring}
+                    onPress={confirmRestore}
+                    style={styles.restoreButton}>
+                    <Text style={{ color: themeColors.primary }}>
+                      {restoreLabel}
+                    </Text>
+                  </TouchableOpacity>
+                ) : null}
               </View>
             ) : null}
             {map.error && map.points.length === 0 ? (
@@ -383,6 +455,8 @@ const ObservationsScreen: React.FC = () => {
               <EmptyState
                 icon="map-marker-off-outline"
                 title={t('observations.map.emptyTitle')}
+                actionLabel={canRestore ? restoreLabel : undefined}
+                onAction={canRestore ? confirmRestore : undefined}
                 message={
                   map.total > 0
                     ? t('observations.map.emptyNoLocation', {
@@ -567,6 +641,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: odeSpacing.md,
     paddingVertical: odeSpacing.xs,
     borderBottomWidth: odeBorderWidth.hairline,
+  },
+  restoreButton: {
+    maxWidth: '45%',
+    minHeight: 44,
+    justifyContent: 'center',
   },
   mapNoticeText: {
     flex: 1,

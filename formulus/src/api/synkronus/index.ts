@@ -1493,12 +1493,15 @@ class SynkronusApi {
   private async pullObservations(
     includeAttachments: boolean = false,
     options?: SynkronusSyncOptions,
+    locationsOnly = false,
   ) {
     const report = options?.onProgress;
     const isCancelled = options?.isCancelled;
     const clientId = await clientIdService.getClientId();
     let since = Number(await AsyncStorage.getItem('@last_seen_version'));
-    if (!since) since = 0;
+    // An explicit GPS repair scans the server with a temporary cursor only.
+    if (!since || locationsOnly) since = 0;
+    let restored = 0;
 
     const repo = databaseService.getLocalRepo();
     const api = await this.getApi();
@@ -1620,9 +1623,11 @@ class SynkronusApi {
           clientGen,
           res.data.repository_generation,
         );
-        await this.persistRepositoryGenerationFromResponse(
-          res.data.repository_generation,
-        );
+        if (!locationsOnly) {
+          await this.persistRepositoryGenerationFromResponse(
+            res.data.repository_generation,
+          );
+        }
 
         const mapStarted = Date.now();
         const domainObservations = res.data.records
@@ -1672,9 +1677,12 @@ class SynkronusApi {
         // index_rebuild made the card blink "Preparing data for search" on
         // every page. That title is for the full rebuild after a bundle change.
         const applyStarted = Date.now();
-        await repo.applyServerChanges(domainObservations, {
-          isCancelled,
-        });
+        if (locationsOnly) {
+          throwIfSyncCancelled(isCancelled);
+          restored += await repo.restoreMissingLocations(domainObservations);
+        } else {
+          await repo.applyServerChanges(domainObservations, { isCancelled });
+        }
         logger.info(
           'sync',
           `pull page=${pullPage} records=${domainObservations.length} wait=${waitMs}ms map=${mapMs}ms apply=${Date.now() - applyStarted}ms`,
@@ -1692,12 +1700,18 @@ class SynkronusApi {
           finalVersion = cursor;
         }
 
-        await AsyncStorage.setItem('@last_seen_version', String(cursor));
+        if (!locationsOnly) {
+          await AsyncStorage.setItem('@last_seen_version', String(cursor));
+        }
       } while (hasMorePages);
     } finally {
       // A failed apply/cancel must not release the profile while prefetch or
       // its retry/backoff and adaptive-state persistence are still running.
       await pendingPage?.catch(() => undefined);
+    }
+
+    if (locationsOnly) {
+      return { version: finalVersion, pendingAttachmentDownloads: 0, restored };
     }
 
     logRepositoryGenerationSync('syncPull all pages done', {
@@ -1742,7 +1756,15 @@ class SynkronusApi {
           : i18n.t('sync.progress.upToDate'),
     });
 
-    return { version: finalVersion, pendingAttachmentDownloads };
+    return { version: finalVersion, pendingAttachmentDownloads, restored };
+  }
+
+  /** Read-only server scan. Never advance the regular sync or attachment cursor. */
+  async restoreObservationLocations(options?: SynkronusSyncOptions) {
+    return profileActivity.run('Restore observation locations', async () => {
+      const result = await this.pullObservations(false, options, true);
+      return result.restored;
+    });
   }
 
   /**

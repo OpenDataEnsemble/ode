@@ -106,6 +106,9 @@ export interface LocalRepoInterface {
     },
   ): Promise<number>;
 
+  /** Fill missing GPS only on matching, already synced local rows. */
+  restoreMissingLocations(changes: Observation[]): Promise<number>;
+
   /**
    * Get pending changes from the local database
    * @returns Promise resolving to an array of pending changes

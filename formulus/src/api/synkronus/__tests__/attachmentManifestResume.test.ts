@@ -169,6 +169,81 @@ describe('attachment manifest resume behavior', () => {
     expect(storage.get('@last_seen_version')).toBeUndefined();
   });
 
+  test('location repair pages from zero without pushing or moving sync cursors', async () => {
+    storage.set('@last_seen_version', '32');
+    const record = {
+      observation_id: 'repair',
+      form_type: 'visit',
+      form_version: '1',
+      geolocation: { latitude: 1, longitude: 2 },
+      created_at: '2025-02-01T00:00:00Z',
+      updated_at: '2025-02-01T00:01:00Z',
+      data: {},
+    };
+    const api = {
+      syncPull: jest
+        .fn()
+        .mockResolvedValueOnce({
+          data: {
+            records: [record],
+            repository_generation: 7,
+            current_version: 45,
+            change_cutoff: 16,
+            has_more: true,
+          },
+        })
+        .mockResolvedValueOnce({
+          data: {
+            records: [],
+            repository_generation: 7,
+            current_version: 45,
+            has_more: false,
+          },
+        }),
+      syncPush: jest.fn(),
+    };
+    jest.spyOn(synkronusApi, 'getApi').mockResolvedValue(api as never);
+    jest.spyOn(networkProfileService, 'getSyncKnobs').mockResolvedValue({
+      pullPageSize: 8,
+      pushBatchSize: 4,
+      attachmentConcurrency: 1,
+    });
+    jest
+      .spyOn(networkProfileService, 'recordPullPageDuration')
+      .mockResolvedValue(8);
+    const repo = {
+      restoreMissingLocations: jest
+        .fn()
+        .mockResolvedValueOnce(1)
+        .mockResolvedValueOnce(0),
+      applyServerChanges: jest.fn(),
+    };
+    (databaseService.getLocalRepo as jest.Mock).mockReturnValue(repo);
+    expect(await synkronusApi.restoreObservationLocations()).toBe(1);
+    expect(api.syncPull).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        syncPullRequest: expect.objectContaining({ since: { version: 0 } }),
+      }),
+    );
+    expect(api.syncPull).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        syncPullRequest: expect.objectContaining({ since: { version: 16 } }),
+      }),
+    );
+    expect(repo.restoreMissingLocations).toHaveBeenCalledWith([
+      expect.objectContaining({
+        observationId: 'repair',
+        geolocation: record.geolocation,
+      }),
+    ]);
+    expect(api.syncPush).not.toHaveBeenCalled();
+    expect(repo.applyServerChanges).not.toHaveBeenCalled();
+    expect(storage.get('@last_seen_version')).toBe('32');
+    expect(storage.get('@last_attachment_version')).toBe('4');
+  });
+
   test('advances attachment cursor and defers failed downloads for future syncs', async () => {
     const api = {
       getAttachmentManifest: jest.fn().mockResolvedValue({

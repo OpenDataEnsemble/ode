@@ -51,6 +51,7 @@ describe('parseObservationCoordinates', () => {
     JSON.stringify({ latitude: 0, longitude: 0 }),
     JSON.stringify({ latitude: 95, longitude: 10 }),
     JSON.stringify({ latitude: 'x', longitude: 10 }),
+    JSON.stringify({ latitude: ' ', longitude: 10 }),
   ])('rejects %p', raw => {
     expect(parseObservationCoordinates(raw)).toBeNull();
   });

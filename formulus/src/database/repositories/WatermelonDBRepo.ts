@@ -29,6 +29,7 @@ import {
 import {
   buildObservationMapSql,
   mapObservationMapRow,
+  parseObservationCoordinates,
   type ObservationMapPoint,
   type ObservationMapQuery,
   type ObservationMapResult,
@@ -640,6 +641,48 @@ export class WatermelonDBRepo implements LocalRepoInterface {
     );
   }
 
+  /** Repair old pulls without creating rows or changing local edits or sync dates. */
+  async restoreMissingLocations(changes: Observation[]): Promise<number> {
+    const fixes = new Map(
+      changes
+        .filter(c => !c.deleted && parseObservationCoordinates(c.geolocation))
+        .map(c => [c.observationId, c] as const),
+    );
+    if (!fixes.size) return 0;
+    return profileActivity.run('Database: restore locations', () =>
+      this.database.write(async () => {
+        const rows = await this.observationsCollection
+          .query(Q.where('observation_id', Q.oneOf([...fixes.keys()])))
+          .fetch();
+        const updates = [];
+        for (const row of rows) {
+          const source = fixes.get(row.observationId);
+          if (
+            !source ||
+            row.formType !== source.formType ||
+            row.deleted ||
+            !row.syncedAt ||
+            row.updatedAt > row.syncedAt ||
+            parseObservationCoordinates(row.geolocation)
+          ) {
+            continue;
+          }
+          // WatermelonDB stamps updated_at on prepareUpdate. Keep this a
+          // local metadata repair so it cannot queue a push.
+          const updatedAt = row.updatedAt.getTime();
+          updates.push(
+            row.prepareUpdate(record => {
+              record.geolocation = JSON.stringify(source.geolocation);
+              record._setRaw('updated_at', updatedAt);
+            }),
+          );
+        }
+        if (updates.length) await this.database.batch(...updates);
+        return updates.length;
+      }),
+    );
+  }
+
   /**
    * Apply changes from the server to the local database
    * @param changes Array of changes to apply
@@ -697,6 +740,10 @@ export class WatermelonDBRepo implements LocalRepoInterface {
                   typeof change.data === 'string'
                     ? change.data
                     : JSON.stringify(change.data);
+                // Older servers can omit the original GPS fix on updates.
+                if (parseObservationCoordinates(change.geolocation)) {
+                  record.geolocation = JSON.stringify(change.geolocation);
+                }
                 record.deleted = change.deleted ?? record.deleted;
                 // Set optional metadata if provided
                 if (change.author !== undefined) {
@@ -721,6 +768,11 @@ export class WatermelonDBRepo implements LocalRepoInterface {
               record.observationId = change.observationId;
               record.formType = change.formType || '';
               record.formVersion = change.formVersion || '1.0';
+              record.geolocation = parseObservationCoordinates(
+                change.geolocation,
+              )
+                ? JSON.stringify(change.geolocation)
+                : '';
               record.data =
                 typeof change.data === 'string'
                   ? change.data

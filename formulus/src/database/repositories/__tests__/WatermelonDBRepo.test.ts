@@ -52,6 +52,7 @@ import { Database } from '@nozbe/watermelondb';
 import LokiJSAdapter from '@nozbe/watermelondb/adapters/lokijs';
 import logger from '@nozbe/watermelondb/utils/common/logger';
 import { schemas } from '../../schema';
+import { parseObservationCoordinates } from '../../observationMapQuery';
 import { ObservationModel } from '../../models/ObservationModel';
 import { WatermelonDBRepo } from '../WatermelonDBRepo';
 import { Observation } from '../LocalRepoInterface';
@@ -627,6 +628,81 @@ describe('WatermelonDBRepo', () => {
     expect(model.updatedAt.toISOString()).toBe('2025-01-02T11:00:00.000Z');
     expect(domain.createdAt.toISOString()).toBe('2025-01-02T10:00:00.000Z');
     expect(domain.updatedAt.toISOString()).toBe('2025-01-02T11:00:00.000Z');
+  });
+
+  const serverFix = {
+    latitude: 0.33,
+    longitude: 32.58,
+    accuracy: 9,
+    altitude: 1150,
+    altitude_accuracy: 20,
+  };
+
+  function pulledObservation(id: string): Observation {
+    return ObservationMapper.fromApi({
+      observation_id: id,
+      form_type: 'visit',
+      form_version: '1',
+      created_at: '2025-02-01T00:00:00Z',
+      updated_at: '2025-02-01T00:01:00Z',
+      synced_at: null,
+      data: { name: 'original' },
+      deleted: false,
+      geolocation: serverFix,
+    });
+  }
+
+  test('GPS survives a fresh pull, a correction and a later push', async () => {
+    const obs = pulledObservation('fresh-gps');
+    await repo.applyServerChanges([obs]);
+    const row = await database
+      .get<ObservationModel>('observations')
+      .find(obs.observationId);
+    expect(parseObservationCoordinates(row.geolocation)).toMatchObject({
+      latitude: serverFix.latitude,
+      longitude: serverFix.longitude,
+      accuracy: serverFix.accuracy,
+    });
+    const corrected = { ...serverFix, latitude: 0.34 };
+    await repo.applyServerChanges([{ ...obs, geolocation: corrected }]);
+    await repo.applyServerChanges([{ ...obs, geolocation: null }]);
+    const local = await repo.getObservation(obs.observationId);
+    expect(ObservationMapper.toApi(local!).geolocation).toEqual(corrected);
+  });
+
+  test('repair only fills missing coordinates, without queueing edits', async () => {
+    const original = pulledObservation('repair');
+    await repo.applyServerChanges([{ ...original, geolocation: null }]);
+    const before = await repo.getObservation(original.observationId);
+    const incoming = { ...original, data: { name: 'other' } };
+    expect(
+      await repo.restoreMissingLocations([
+        incoming,
+        pulledObservation('not-local'),
+      ]),
+    ).toBe(1);
+    expect(await repo.getObservation(original.observationId)).toEqual({
+      ...before,
+      geolocation: serverFix,
+    });
+    expect(await repo.getObservation('not-local')).toBeNull();
+    expect(await repo.restoreMissingLocations([incoming])).toBe(0);
+    expect(await repo.getPendingChanges()).toHaveLength(0);
+  });
+
+  test('repair skips dirty, deleted, mismatched and unlocated observations', async () => {
+    const id = await repo.saveObservation({ formType: 'visit', data: {} });
+    const obs = pulledObservation('existing');
+    await repo.applyServerChanges([{ ...obs, geolocation: null }]);
+    for (const change of [
+      pulledObservation(id),
+      { ...obs, formType: 'other' },
+      { ...obs, deleted: true },
+      { ...obs, geolocation: null },
+      { ...obs, geolocation: { latitude: 0, longitude: 0 } },
+    ]) {
+      expect(await repo.restoreMissingLocations([change])).toBe(0);
+    }
   });
 
   test('applyServerChanges writes envelope createdAt/updatedAt on update', async () => {
