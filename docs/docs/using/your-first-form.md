@@ -53,6 +53,44 @@ Save this companion file in `forms/basic-survey/ui.json`. Its controls point to 
 }
 ```
 
+### Package the Form
+
+In the same folder that contains `forms/`, create `app/index.html`:
+
+```html
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>First form</title>
+  </head>
+  <body>
+    <h1>First form</h1>
+    <p>Open the Forms tab to start basic-survey.</p>
+  </body>
+</html>
+```
+
+Organize the files like this:
+
+```text
+first-form/
+├── app/
+│   └── index.html
+└── forms/
+    └── basic-survey/
+        ├── schema.json
+        └── ui.json
+```
+
+From inside `first-form/`, run:
+
+```bash
+zip -r first-form.zip app forms
+```
+
+If you use a file manager, select the `app` and `forms` folders together and compress them into `first-form.zip`. When you open the ZIP, `app/` and `forms/` should be at its root.
+
 ### Uploading the Form
 
 Upload the form to your Synkronus server using one of these methods:
