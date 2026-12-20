@@ -169,12 +169,12 @@ If forms don't appear in the app:
 
 ### Synchronization Issues
 
-If data is not synchronizing:
+If the observation is still listed under **Pending items** on the **Sync** tab:
 
-- Check network connectivity
-- Verify authentication credentials
-- Review server logs for sync errors
-- Ensure the observation was saved locally before sync
+1. Check that the active Formulus profile is the one you used to collect the observation and that its server URL is correct.
+2. Check that the server is running and reachable from your device. For a local server, follow [Server Not Accessible](#server-not-accessible) for your device type.
+3. Check that the profile uses a read-write or admin account. A read-only account can pull updates, but it cannot upload the observation.
+4. Once the connection or account issue is resolved, tap **Sync observations (pull+push)** again. If sync fails again, note the error shown in Formulus and check the Synkronus server logs.
 
 ## Related Documentation
 
