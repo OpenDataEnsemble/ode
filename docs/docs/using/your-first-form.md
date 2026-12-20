@@ -11,8 +11,7 @@ This guide walks you through creating and submitting your first form using ODE.
 Before starting, ensure you have:
 
 - Formulus app installed and configured
-- Synkronus server running and accessible
-- App connected to the server
+- A disposable or isolated Synkronus test server and an admin account for it
 
 ## Creating a Form
 
@@ -91,51 +90,16 @@ zip -r first-form.zip app forms
 
 If you use a file manager, select the `app` and `forms` folders together and compress them into `first-form.zip`. When you open the ZIP, `app/` and `forms/` should be at its root.
 
-### Uploading the Form
+### Publish the Bundle
 
-Upload the form to your Synkronus server using one of these methods:
+Use a disposable or isolated test server. Activating this sample changes the bundle that devices connected to that server can download.
 
-<Tabs>
-  <TabItem value="curl" label="curl">
+1. Open the Synkronus Portal for your test server and sign in as an admin.
+2. Open **App Bundles** and make sure **Auto-activate** is checked.
+3. Select **Upload Bundle**, then choose `first-form.zip`.
+4. Wait for the uploaded version to show **Active**. Note its version number so you can check it on the device.
 
-```bash
-curl -X POST http://your-server:8080/api/formspecs \
-  -H "Content-Type: application/json" \
-  -H "Authorization: Bearer YOUR_TOKEN" \
-  -d '{
-    "formType": "basic-survey",
-    "version": "1.0.0",
-    "schema": {
-      "type": "object",
-      "properties": {
-        "name": {"type": "string", "title": "Full Name"},
-        "age": {"type": "integer", "title": "Age", "minimum": 0, "maximum": 120}
-      },
-      "required": ["name", "age"]
-    }
-  }'
-```
-
-  </TabItem>
-  <TabItem value="cli" label="CLI">
-
-```bash
-# Create a form specification file (form.json)
-synk formspec create form.json --form-type basic-survey --version 1.0.0
-```
-
-  </TabItem>
-  <TabItem value="portal" label="Portal">
-
-1. Navigate to the Portal
-2. Go to "Form Specifications"
-3. Click "Create New Form"
-4. Enter form type and version
-5. Paste or upload your JSON schema
-6. Click "Save"
-
-  </TabItem>
-</Tabs>
+See the [app bundle format](/docs/reference/app-bundle-format#form-specifications) for more about the form files and the [app bundle publishing reference](/docs/reference/rest-api/app-bundle) for how uploads and activation work.
 
 ## Filling Out the Form
 
