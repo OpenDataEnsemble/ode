@@ -136,8 +136,8 @@ export function findSwipePageIndexForInstancePath(
     .find(segment => segment && !/^\d+$/.test(segment));
 
   if (
+    !required &&
     topLevelField &&
-    (!required || normalized === `/${topLevelField}`) &&
     headerFields.includes(decodePointerSegment(topLevelField))
   ) {
     const firstContent = layouts.findIndex(

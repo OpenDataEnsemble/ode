@@ -124,13 +124,23 @@ describe('resolveErrorPageIndex', () => {
     expect(resolveErrorPageIndex(layout, '/other/id', true)).toBeNull();
   });
 
-  it('resolves a required header field with an escaped pointer segment', () => {
+  it('uses header-only routing only for unrelated error types', () => {
     const layout = {
       ...layoutWith('#/properties/name'),
       options: { headerFields: ['id/part'] },
     };
-    expect(resolveErrorPageIndex(layout, '/id~1part', true)).toBe(0);
+    expect(resolveErrorPageIndex(layout, '/id~1part')).toBe(0);
+    expect(resolveErrorPageIndex(layout, '/id~1part', true)).toBeNull();
     expect(resolveErrorPageIndex(layout, '/id~1part/code', true)).toBeNull();
+  });
+
+  it('routes a required header field to its exact control on a later page', () => {
+    const layout = {
+      ...layoutWith('#/properties/patient_id_notes', '#/properties/patient_id'),
+      options: { headerFields: ['patient_id'] },
+    };
+    expect(resolveErrorPageIndex(layout, '/patient_id', true)).toBe(1);
+    expect(resolveErrorPageIndex(layout, '/patient_id')).toBe(0);
   });
 
   it('resolves page index from SwipeLayout uischema', () => {

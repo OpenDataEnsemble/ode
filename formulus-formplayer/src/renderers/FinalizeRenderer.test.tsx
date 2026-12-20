@@ -19,7 +19,12 @@ const schema = {
 
 async function openForm(
   savedData: Record<string, unknown>,
-  { skipFinalize = false, includeNotes = true } = {},
+  {
+    skipFinalize = false,
+    includeNotes = true,
+    headerFields = [] as string[],
+    laterControl = false,
+  } = {},
 ) {
   const formInitData = {
     formType: 'synthetic-required-fields',
@@ -27,6 +32,7 @@ async function openForm(
     formSchema: schema,
     uiSchema: {
       type: 'SwipeLayout',
+      options: { headerFields },
       elements: [
         {
           type: 'Group',
@@ -38,6 +44,17 @@ async function openForm(
               : []),
           ],
         },
+        ...(laterControl
+          ? [
+              {
+                type: 'Group',
+                label: 'Patient details',
+                elements: [
+                  { type: 'Control', scope: '#/properties/patient_id' },
+                ],
+              },
+            ]
+          : []),
       ],
     },
     savedData,
@@ -65,10 +82,10 @@ function findNameInput() {
   });
 }
 
-async function showFinalize() {
+async function showFinalize(page = 1) {
   await act(async () => {
     window.dispatchEvent(
-      new CustomEvent('navigateToPage', { detail: { page: 1 } }),
+      new CustomEvent('navigateToPage', { detail: { page } }),
     );
   });
   return screen.findByRole('button', { name: 'Finalize' });
@@ -98,6 +115,39 @@ describe('required field finalization', () => {
       expect(submit).not.toHaveBeenCalled();
     },
   );
+
+  it('shows a non-interactive diagnostic for a header-only required field', async () => {
+    const submit = await openForm(
+      { name: 'Example' },
+      { headerFields: ['patient_id'] },
+    );
+    expect(await showFinalize()).toBeDisabled();
+    expect(screen.getByRole('note')).toHaveTextContent(
+      'Patient ID (/patient_id)',
+    );
+    expect(submit).not.toHaveBeenCalled();
+  });
+
+  it('navigates by keyboard to a required header field with a later control', async () => {
+    await openForm(
+      { name: 'Example' },
+      {
+        headerFields: ['patient_id'],
+        laterControl: true,
+      },
+    );
+    expect(await showFinalize(2)).toBeDisabled();
+    expect(screen.queryByRole('note')).not.toBeInTheDocument();
+    screen
+      .getByRole('button', { name: /Patient ID: This field is required/i })
+      .focus();
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() =>
+      expect(document.getElementById('#/properties/patient_id')).toBeInstanceOf(
+        HTMLInputElement,
+      ),
+    );
+  });
 
   it('keeps a reachable error keyboard-actionable alongside an unavailable field', async () => {
     const submit = await openForm({});
