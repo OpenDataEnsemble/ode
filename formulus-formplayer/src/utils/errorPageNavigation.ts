@@ -3,7 +3,11 @@
  */
 
 import {
+  findUISchema,
   isControl,
+  isObjectArrayWithNesting,
+  Resolve,
+  type ControlElement,
   type JsonSchema7,
   type UISchemaElement,
 } from '@jsonforms/core';
@@ -46,7 +50,7 @@ export function scopeToInstancePathRegex(scope: string): RegExp | null {
   }
 
   if (segments.length === 0) return null;
-  return new RegExp(`^/${segments.join('/')}(/|$)`);
+  return new RegExp(`^/${segments.join('/')}(?=/|$)`);
 }
 
 /** Convert `#/properties/foo` or AJV `/foo` to a comparable instance path. */
@@ -69,36 +73,116 @@ export function instancePathMatchesControlScope(
 ): boolean {
   if (!scope) return false;
   const normalized = normalizeErrorInstancePath(instancePath);
-  // JSON Forms drops a root empty name into the document path and cannot
-  // reliably resolve empty property segments in control schemas.
-  if (required && normalized.slice(1).split('/').includes('')) return false;
-  const regex = scopeToInstancePathRegex(scope);
-  if (regex?.test(normalized)) return true;
-  if (required) return false;
+  if (required) return requiredControlPrefix(normalized, scope) !== null;
+  if (scopeToInstancePathRegex(scope)?.test(normalized)) return true;
 
   const leaf = normalized.split('/').filter(Boolean).pop();
   if (!leaf || /^\d+$/.test(leaf)) return false;
   return scope.includes(leaf);
 }
 
-export function collectControlsInSubtree(
-  root: UISchemaElement,
-): Array<{ scope: string }> {
-  const controls: Array<{ scope: string }> = [];
+function requiredControlPrefix(path: string, scope: string): string | null {
+  // Empty property segments can resolve to the document instead of a field.
+  if (path.slice(1).split('/').includes('')) return null;
+  return scopeToInstancePathRegex(scope)?.exec(path)?.[0] ?? null;
+}
 
-  function walk(el: UISchemaElement) {
-    if (isControl(el)) {
-      const scope = (el as { scope?: string }).scope;
-      if (scope) controls.push({ scope });
-      return;
-    }
-    const children = (el as { elements?: UISchemaElement[] }).elements;
-    if (!Array.isArray(children)) return;
-    for (const child of children) walk(child);
+function requiredTargetInLayout(
+  layout: UISchemaElement,
+  path: string,
+  schema: JsonSchema7 | undefined,
+  rootSchema = schema,
+): boolean {
+  const children = (layout as { elements?: UISchemaElement[] }).elements;
+  if (!isControl(layout)) {
+    return (
+      Array.isArray(children) &&
+      children.some(child =>
+        requiredTargetInLayout(child, path, schema, rootSchema),
+      )
+    );
   }
 
-  walk(root);
-  return controls;
+  const prefix = requiredControlPrefix(path, layout.scope);
+  if (prefix === path) return true;
+  if (!prefix || !schema || !rootSchema) return false;
+
+  const controlSchema = Resolve.schema(schema, layout.scope, rootSchema) as
+    | JsonSchema7
+    | undefined;
+  if (!controlSchema) return false;
+  const remainingPath = path.slice(prefix.length);
+  if (controlSchema.type === 'object') {
+    return requiredTargetInDetail(
+      layout,
+      remainingPath,
+      controlSchema,
+      rootSchema,
+    );
+  }
+  if (controlSchema.type !== 'array' || Array.isArray(controlSchema.items))
+    return false;
+
+  const itemPath = /^\/(0|[1-9]\d*)(\/.*)$/.exec(remainingPath)?.[2];
+  const itemSchema = Resolve.schema(controlSchema, '#/items', rootSchema) as
+    | JsonSchema7
+    | undefined;
+  if (!itemPath || itemSchema?.type !== 'object') return false;
+
+  if (isObjectArrayWithNesting(layout, schema, { rootSchema, config: {} })) {
+    return requiredTargetInDetail(layout, itemPath, itemSchema, rootSchema);
+  }
+
+  // Material's default array table exposes direct scalar cells, not nested editors.
+  const key = decodePointerSegment(itemPath.slice(1));
+  if (itemPath.slice(1).includes('/')) return false;
+  const type = itemSchema.properties?.[key]?.type;
+  return (
+    type === 'string' ||
+    type === 'number' ||
+    type === 'integer' ||
+    type === 'boolean'
+  );
+}
+
+function requiredTargetInDetail(
+  control: ControlElement,
+  path: string,
+  schema: JsonSchema7,
+  rootSchema: JsonSchema7,
+): boolean {
+  const detail = control.options?.detail;
+  // Formplayer supplies no registered detail layouts. Unknown selectors may
+  // depend on host or renderer configuration and cannot establish a target.
+  if (
+    typeof detail === 'string' &&
+    !['DEFAULT', 'GENERATE', 'REGISTERED'].includes(detail.toUpperCase())
+  ) {
+    return false;
+  }
+  if (detail && typeof detail === 'object' && typeof detail.type !== 'string') {
+    return false;
+  }
+  const uiSchema = findUISchema(
+    [],
+    schema,
+    control.scope,
+    '',
+    undefined,
+    control,
+    rootSchema,
+  );
+  return requiredTargetInLayout(uiSchema, path, schema, rootSchema);
+}
+
+function legacyTargetInLayout(layout: UISchemaElement, path: string): boolean {
+  if (isControl(layout))
+    return instancePathMatchesControlScope(path, layout.scope);
+  const children = (layout as { elements?: UISchemaElement[] }).elements;
+  return (
+    Array.isArray(children) &&
+    children.some(child => legacyTargetInLayout(child, path))
+  );
 }
 
 export function getSwipeLayoutPages(
@@ -134,6 +218,7 @@ export function findSwipePageIndexForInstancePath(
   instancePath: string,
   headerFields: string[] = [],
   required = false,
+  schema?: JsonSchema7,
 ): number | null {
   const normalized = normalizeErrorInstancePath(instancePath);
   const topLevelField = normalized
@@ -156,12 +241,10 @@ export function findSwipePageIndexForInstancePath(
     const page = layouts[i];
     if ((page as { type?: string }).type === 'Finalize') continue;
 
-    const controls = collectControlsInSubtree(page);
-    if (
-      controls.some(({ scope }) =>
-        instancePathMatchesControlScope(normalized, scope, required),
-      )
-    ) {
+    const matches = required
+      ? requiredTargetInLayout(page, normalized, schema)
+      : legacyTargetInLayout(page, normalized);
+    if (matches) {
       return i;
     }
   }
@@ -173,6 +256,7 @@ export function resolveErrorPageIndex(
   uischema: UISchemaElement | null | undefined,
   errorPath: string,
   required = false,
+  schema?: JsonSchema7,
 ): number | null {
   const { layouts, headerFields } = getSwipeLayoutPages(uischema);
   if (layouts.length === 0) return null;
@@ -181,6 +265,7 @@ export function resolveErrorPageIndex(
     errorPath,
     headerFields,
     required,
+    schema,
   );
 }
 

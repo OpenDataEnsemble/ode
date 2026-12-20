@@ -110,7 +110,6 @@ describe('resolveErrorPageIndex', () => {
 
   it.each([
     ['#/properties/group/properties/id', '/group/id'],
-    ['#/properties/people', '/people/0/id'],
     ['#/properties/people/items/properties/id', '/people/0/id'],
     ['#/properties/items/properties/properties', '/items/properties'],
     ['#/properties/id~1part~0code', '/id~1part~0code'],
@@ -153,6 +152,75 @@ describe('resolveErrorPageIndex', () => {
     };
     expect(resolveErrorPageIndex(layout, '/patient_id', true)).toBe(1);
     expect(resolveErrorPageIndex(layout, '/patient_id')).toBe(0);
+  });
+
+  it('follows explicit nested array and object detail controls', () => {
+    const schema = {
+      type: 'object' as const,
+      properties: {
+        people: {
+          type: 'array' as const,
+          items: {
+            type: 'object' as const,
+            properties: {
+              visits: {
+                type: 'array' as const,
+                items: {
+                  type: 'object' as const,
+                  properties: {
+                    record: {
+                      type: 'object' as const,
+                      properties: {
+                        id: { type: 'string' as const },
+                        id_notes: { type: 'string' as const },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    };
+    const visits = {
+      type: 'Control',
+      scope: '#/properties/visits',
+      options: {
+        detail: {
+          type: 'VerticalLayout',
+          elements: [
+            { type: 'Control', scope: '#/properties/record/properties/id' },
+          ],
+        },
+      },
+    };
+    const layout = {
+      type: 'SwipeLayout',
+      elements: [
+        {
+          type: 'Control',
+          scope: '#/properties/people',
+          options: { detail: { type: 'VerticalLayout', elements: [visits] } },
+        },
+      ],
+    };
+    expect(
+      resolveErrorPageIndex(
+        layout,
+        '/people/0/visits/1/record/id',
+        true,
+        schema,
+      ),
+    ).toBe(0);
+    expect(
+      resolveErrorPageIndex(
+        layout,
+        '/people/0/visits/1/record/id_notes',
+        true,
+        schema,
+      ),
+    ).toBeNull();
   });
 
   it('resolves page index from SwipeLayout uischema', () => {

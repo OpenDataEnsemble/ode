@@ -388,6 +388,7 @@ const FinalizeRenderer = ({ data }: ControlProps) => {
                     fullUISchema as UISchemaElement | undefined,
                     path,
                     true,
+                    fullSchema as JsonSchema7 | undefined,
                   ) === null)
               ) {
                 const title =

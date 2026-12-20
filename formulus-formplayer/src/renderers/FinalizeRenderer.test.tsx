@@ -276,6 +276,117 @@ describe('required field finalization', () => {
     },
   );
 
+  it.each([
+    [
+      'explicit',
+      {
+        type: 'VerticalLayout',
+        elements: [{ type: 'Control', scope: '#/properties/id' }],
+      },
+      true,
+    ],
+    [
+      'similarly named',
+      {
+        type: 'VerticalLayout',
+        elements: [{ type: 'Control', scope: '#/properties/id_notes' }],
+      },
+      false,
+    ],
+    ['GENERATE', 'GENERATE', true],
+    ['DEFAULT', 'DEFAULT', true],
+    ['REGISTERED fallback', 'REGISTERED', true],
+    ['unknown selector', 'UNRECOGNIZED', false],
+  ] as const)(
+    'uses the actual array editor for %s detail',
+    async (_label, detail, actionable) => {
+      const submit = await initializeForm({
+        formType: 'synthetic-array-detail',
+        params: { profileId: 'synthetic-test-profile' },
+        formSchema: {
+          type: 'object',
+          properties: {
+            name: { type: 'string' },
+            people: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  id: { type: 'string', title: 'Record identifier' },
+                  id_notes: { type: 'string', title: 'ID notes' },
+                },
+                required: ['id'],
+              },
+            },
+          },
+        },
+        uiSchema: {
+          type: 'SwipeLayout',
+          elements: [
+            {
+              type: 'Group',
+              elements: [{ type: 'Control', scope: '#/properties/name' }],
+            },
+            {
+              type: 'Group',
+              elements: [
+                {
+                  type: 'Control',
+                  scope: '#/properties/people',
+                  options: { detail },
+                },
+              ],
+            },
+          ],
+        },
+        savedData: {
+          name: 'Preserved name',
+          people: [{ id_notes: 'Keep these notes' }],
+        },
+        skipDraftSelection: true,
+      } as FormInitData);
+
+      expect(await showFinalize(2)).toBeDisabled();
+      const errorButton = screen.queryByRole('button', {
+        name: /Record identifier: This field is required/i,
+      });
+      if (!actionable) {
+        expect(errorButton).not.toBeInTheDocument();
+        expect(screen.getByRole('note')).toHaveTextContent('/people/0/id');
+        expect(submit).not.toHaveBeenCalled();
+        return;
+      }
+
+      expect(screen.queryByRole('note')).not.toBeInTheDocument();
+      await userEvent.click(errorButton!);
+      if (detail !== 'DEFAULT') {
+        const expand = await waitFor(() => {
+          const button = document.querySelector<HTMLButtonElement>(
+            'button[aria-expanded="false"]',
+          );
+          expect(button).toBeInTheDocument();
+          return button!;
+        });
+        await userEvent.click(expand);
+      }
+      // The explicit detail and both generated layouts place the ID first.
+      const [input] = await screen.findAllByRole('textbox');
+      await userEvent.type(input, 'dummy-id');
+      const finalize = await showFinalize(2);
+      await waitFor(() => expect(finalize).toBeEnabled());
+      await userEvent.click(finalize);
+      await waitFor(() =>
+        expect(submit).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.objectContaining({
+            name: 'Preserved name',
+            people: [{ id: 'dummy-id', id_notes: 'Keep these notes' }],
+          }),
+        ),
+      );
+    },
+  );
+
   it('keeps a reachable error keyboard-actionable alongside an unavailable field', async () => {
     const submit = await openForm({});
     await showFinalize();

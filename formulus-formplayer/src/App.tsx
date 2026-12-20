@@ -1434,6 +1434,7 @@ function App() {
         uischema,
         path,
         event.detail?.required === true,
+        schema ?? undefined,
       );
       if (pageIndex !== null) {
         window.dispatchEvent(
