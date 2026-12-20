@@ -8,14 +8,14 @@ Start with the task you want to do. If your project already provides a Synkronus
 
 ## What to install
 
-| Your task | Start here | What else you need |
+| Task | Start here | Access and options |
 | --- | --- | --- |
-| Collect observations | [Install Formulus](/docs/getting-started/installation/installing-formulus) on your phone or tablet. | Use the server URL and credentials or onboarding QR code from your project. Desktop and the CLI are optional. |
-| Host a project | [Install Synkronus](/docs/getting-started/installation/installing-synkronus) if your team needs to run its own server. | Synkronus uses PostgreSQL to store data. The CLI is optional for automation. |
-| Manage data on a computer | [Install ODE Desktop](/docs/getting-started/installation/installing-ode-desktop) to import and work with local observations. | To sync, connect to your project's Synkronus server. Formulus and the CLI are optional. |
-| Work from a terminal or automate tasks | Get the Synkronus CLI from [Downloads](/downloads). Use the [CLI reference](/docs/reference/synkronus-cli) for setup. | For tasks that require sign-in, use your server URL and credentials. The CLI is optional for mobile, desktop, and browser workflows. |
+| Collect data | [Install Formulus](/docs/getting-started/installation/installing-formulus) on your phone or tablet. | Use your project's server URL and login or onboarding QR code. Desktop and the CLI are optional. |
+| Host a project | [Install Synkronus](/docs/getting-started/installation/installing-synkronus) to run your own server. | The CLI is optional for automation. |
+| Manage data | [Install ODE Desktop](/docs/getting-started/installation/installing-ode-desktop) to import and work with local data. | Connect to your project's server to sync. Formulus and the CLI are optional. |
+| Use a terminal | Get the Synkronus CLI from [Downloads](/downloads). See the [CLI reference](/docs/reference/synkronus-cli) for setup. | Sign in with your server URL and credentials. The CLI is optional for other workflows. |
 
-If your project already has a hosted server, administrators can sign in to its Portal with their project account. The standard Synkronus deployment includes the Portal, which you open in a browser.
+Synkronus uses PostgreSQL to store data. The standard deployment includes the browser-based Portal. If your project already has a hosted server, administrators can sign in to its Portal with their project account.
 
 ## Included components and developer tools
 
