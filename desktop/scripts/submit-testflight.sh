@@ -39,14 +39,8 @@ security import "$work/installer.p12" -k "$chain" -P "$STORE_INSTALLER_PASSWORD"
 security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$chain" >/dev/null
 unset password STORE_APP_P12 STORE_APP_PASSWORD STORE_INSTALLER_P12 STORE_INSTALLER_PASSWORD
 
-app_id=$(security find-identity -v -p codesigning "$chain" |
-  awk -v team="($STORE_TEAM_ID)" '/"(Apple Distribution|3rd Party Mac Developer Application): / && index($0, team) {print $2}')
-installer_id=$(security find-identity -v -p basic "$chain" |
-  awk -v team="($STORE_TEAM_ID)" '/"(3rd Party Mac Developer Installer|Mac Installer Distribution): / && index($0, team) {print $2}')
-[[ "$app_id" =~ ^[0-9A-Fa-f]{40}$ && "$installer_id" =~ ^[0-9A-Fa-f]{40}$ ]] || {
-  echo 'Expected one App Store app identity and one installer identity for this team' >&2
-  exit 1
-}
+identities=$(python3 scripts/apple_signing.py select "$chain" "$STORE_TEAM_ID")
+read -r app_id installer_id installer_sha256 <<< "$identities"
 
 profile="$app/Contents/embedded.provisionprofile"
 printf %s "$STORE_PROFILE" | base64 -D > "$profile"
@@ -64,8 +58,8 @@ with open(sys.argv[1], "rb") as expected, open(sys.argv[2], "rb") as actual:
 PY
 python3 scripts/apple_bundle.py check
 productbuild --component "$app" /Applications --sign "$installer_id" --keychain "$chain" "$pkg"
-pkgutil --check-signature "$pkg" > "$work/signature.txt"
-grep -F "($STORE_TEAM_ID)" "$work/signature.txt" >/dev/null
+LC_ALL=C pkgutil --check-signature "$pkg" |
+  python3 scripts/apple_signing.py verify-package "$installer_sha256"
 security delete-keychain "$chain"
 
 # altool looks in ./private_keys for team API credentials.
