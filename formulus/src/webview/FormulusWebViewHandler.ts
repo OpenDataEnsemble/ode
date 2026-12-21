@@ -503,36 +503,44 @@ export class FormulusWebViewMessageManager {
       error = String(e);
     }
 
-    // Covered parents can still receive replies to work admitted before
-    // opening the child. Only retirement or a changed target invalidates it.
-    if (
-      messageId &&
-      generation === this.generation &&
-      target === this.webViewRef.current &&
-      this.isSessionLive()
-    ) {
-      const responsePayload = {
-        type: `${type}_response`,
-        messageId: messageId,
-        result: result,
-        error: error,
-      };
+    try {
+      // Covered parents can still receive replies to work admitted before
+      // opening the child. Only retirement or a changed target invalidates it.
+      if (
+        messageId &&
+        generation === this.generation &&
+        target === this.webViewRef.current &&
+        this.isSessionLive()
+      ) {
+        const responsePayload = {
+          type: `${type}_response`,
+          messageId: messageId,
+          result: result,
+          error: error,
+        };
 
-      // Directly post a message to the webview, which will be caught by the event listeners
-      // in FormulusInjectionScript.js
-      target.injectJavaScript(
-        `window.postMessage(${JSON.stringify(responsePayload)}, '*');
-        true;`, // Return true to prevent iOS warning
+        // Directly post a message to the webview, which will be caught by the event listeners
+        // in FormulusInjectionScript.js
+        target.injectJavaScript(
+          `window.postMessage(${JSON.stringify(responsePayload)}, '*');
+          true;`, // Return true to prevent iOS warning
+        );
+      }
+    } catch (replyError) {
+      console.warn(
+        `${this.logPrefix} WebView reply delivery failed for ${type}:`,
+        replyError,
       );
-    }
-    // Settle the original child even when its reply target disappeared, as
-    // long as the modal still owns the operation.
-    if (
-      error === undefined &&
-      (type === 'submitObservation' || type === 'updateObservation') &&
-      this.isSessionLive()
-    ) {
-      this.formSession?.finishSubmission();
+    } finally {
+      // Settle the original child even when its reply target disappeared, as
+      // long as the modal still owns the operation.
+      if (
+        error === undefined &&
+        (type === 'submitObservation' || type === 'updateObservation') &&
+        this.isSessionLive()
+      ) {
+        this.formSession?.finishSubmission();
+      }
     }
   }
 

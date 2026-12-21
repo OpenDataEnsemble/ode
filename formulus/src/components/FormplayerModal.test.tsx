@@ -20,6 +20,7 @@ import {
   ObsoleteWebViewRequestError,
 } from '../webview/FormulusWebViewHandler';
 import { TouchableOpacity } from 'react-native';
+import { profileActivity } from '../profiles/ProfileActivity';
 
 jest.mock('@react-native-async-storage/async-storage', () => ({
   __esModule: true,
@@ -502,56 +503,100 @@ test('an edit cannot update a different observation', async () => {
   expect(mockSave).not.toHaveBeenCalled();
 });
 
-test('a nested child replies before close and returns embedded data to its caller', async () => {
-  let id = '';
-  const listener: Listener = payload => {
-    id = (payload as { operationId: string }).operationId;
-  };
-  appEvents.addListener('openFormplayerRequested', listener);
-  try {
-    const caller = openFormplayerFromNative('person');
-    const ref = React.createRef<FormplayerModalHandle>();
-    const injectJavaScript = jest.fn();
-    const onClose = jest.fn(() =>
-      expect(injectJavaScript).toHaveBeenCalledTimes(1),
-    );
-    render(
-      <FormplayerModal visible operationId={id} ref={ref} onClose={onClose} />,
-    );
-    await act(async () =>
-      ref.current!.initializeForm(openingSpec.id, null, null, null, true, true),
-    );
-    const manager = new FormulusWebViewMessageManager(
-      { current: { injectJavaScript } } as never,
-      'Formplayer',
-      id,
-      mockViews.get(id)!.formSession,
-    );
-    await act(async () => {
-      manager.handleWebViewMessage({
-        nativeEvent: {
-          data: JSON.stringify({
-            type: 'submitObservation',
-            messageId: 'child',
-            ...formData,
-          }),
-        },
-      } as never);
-      await expect(caller).resolves.toMatchObject({
-        status: 'form_submitted',
-        formData: formData.finalData,
+test.each(['delivered', 'throws', 'detached'] as const)(
+  'a nested child closes and releases its caller when the reply is %s',
+  async delivery => {
+    let id = '';
+    const listener: Listener = payload => {
+      id = (payload as { operationId: string }).operationId;
+    };
+    appEvents.addListener('openFormplayerRequested', listener);
+    try {
+      const caller = openFormplayerFromNative('person');
+      const receiveResult = jest.fn();
+      void caller.then(receiveResult);
+      const ref = React.createRef<FormplayerModalHandle>();
+      const events: string[] = [];
+      const injectJavaScript = jest.fn(() => {
+        events.push('reply');
+        if (delivery === 'throws') throw new Error('child WebView unavailable');
       });
-    });
-    expect(injectJavaScript).toHaveBeenCalledWith(
-      expect.stringContaining('"messageId":"child"'),
-    );
-    expect(onClose).toHaveBeenCalledTimes(1);
-    expect(mockSave).not.toHaveBeenCalled();
-    expect(mockUpdate).not.toHaveBeenCalled();
-  } finally {
-    appEvents.removeListener('openFormplayerRequested', listener);
-  }
-});
+      const target = {
+        current: { injectJavaScript } as {
+          injectJavaScript: typeof injectJavaScript;
+        } | null,
+      };
+      const onClose = jest.fn(() => events.push('close'));
+      render(
+        <FormplayerModal
+          visible
+          operationId={id}
+          ref={ref}
+          onClose={onClose}
+        />,
+      );
+      await act(async () =>
+        ref.current!.initializeForm(
+          openingSpec.id,
+          null,
+          null,
+          null,
+          true,
+          true,
+        ),
+      );
+      expect(profileActivity.isBusy()).toBe(true);
+      const child = mockViews.get(id)!.formSession;
+      const submit = jest.fn(async data => {
+        const result = await child.submit(data);
+        events.push('submitted');
+        if (delivery === 'detached') target.current = null;
+        return result;
+      });
+      const finishSubmission = jest.fn(child.finishSubmission);
+      const manager = new FormulusWebViewMessageManager(
+        target as never,
+        'Formplayer',
+        id,
+        { ...child, submit, finishSubmission },
+      );
+      await act(async () => {
+        manager.handleWebViewMessage({
+          nativeEvent: {
+            data: JSON.stringify({
+              type: 'submitObservation',
+              messageId: 'child',
+              ...formData,
+            }),
+          },
+        } as never);
+        await expect(caller).resolves.toMatchObject({
+          status: 'form_submitted',
+          formData: formData.finalData,
+        });
+      });
+      expect(events).toEqual(
+        delivery === 'detached'
+          ? ['submitted', 'close']
+          : ['submitted', 'reply', 'close'],
+      );
+      if (delivery !== 'detached') {
+        expect(injectJavaScript).toHaveBeenCalledWith(
+          expect.stringContaining('"messageId":"child"'),
+        );
+      }
+      expect(submit).toHaveBeenCalledTimes(1);
+      expect(finishSubmission).toHaveBeenCalledTimes(1);
+      expect(receiveResult).toHaveBeenCalledTimes(1);
+      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(profileActivity.isBusy()).toBe(false);
+      expect(mockSave).not.toHaveBeenCalled();
+      expect(mockUpdate).not.toHaveBeenCalled();
+    } finally {
+      appEvents.removeListener('openFormplayerRequested', listener);
+    }
+  },
+);
 
 test('late flush replies and close confirmations cannot close a different session', async () => {
   const ref = React.createRef<FormplayerModalHandle>();
