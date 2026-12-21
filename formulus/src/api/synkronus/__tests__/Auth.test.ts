@@ -12,55 +12,37 @@ jest.mock('../../../diagnostics/logger', () => ({
 }));
 
 // Mock all native modules BEFORE any imports
-jest.mock(
-  '../../../profiles/ProfileKeychain',
-  () => ({
-    getProfileCredentials: jest.fn(),
-    setProfileCredentials: jest.fn(),
-    resetProfileCredentials: jest.fn(),
-  }),
-  { virtual: true },
-);
-jest.mock(
-  '../../../profiles/ProfileActivity',
-  () => ({
-    profileActivity:
-      require('../../../services/testUtils/profileMocks').createProfileActivityMock(),
-  }),
-  { virtual: true },
-);
-jest.mock(
-  '../../../profiles/ProfileRuntime',
-  () => ({
-    getActiveProfile: jest.fn(() => ({
-      id: 'profile-a',
-      serverUrl: 'https://test.server',
-      urlLocked: true,
-    })),
-  }),
-  { virtual: true },
-);
-jest.mock(
-  '../../../profiles/ProfileRegistry',
-  () => ({ profileRegistry: { updateConnection: jest.fn() } }),
-  { virtual: true },
-);
+jest.mock('../../../profiles/ProfileKeychain', () => ({
+  getProfileCredentials: jest.fn(),
+  setProfileCredentials: jest.fn(),
+  resetProfileCredentials: jest.fn(),
+}));
+jest.mock('../../../profiles/ProfileActivity', () => ({
+  profileActivity:
+    require('../../../services/testUtils/profileMocks').createProfileActivityMock(),
+}));
+jest.mock('../../../profiles/ProfileRuntime', () => ({
+  getActiveProfile: jest.fn(() => ({
+    id: 'profile-a',
+    serverUrl: 'https://test.server',
+    urlLocked: true,
+  })),
+}));
+jest.mock('../../../profiles/ProfileRegistry', () => ({
+  profileRegistry: { updateConnection: jest.fn() },
+}));
 jest.mock('../../../services/ServerConfigService', () => ({
   serverConfigService: { getServerUrl: async () => 'https://test.server' },
 }));
-jest.mock(
-  '../../../profiles/ProfileStorage',
-  () => ({
-    __esModule: true,
-    default: {
-      getItem: jest.fn(),
-      setItem: jest.fn(),
-      removeItem: jest.fn(),
-      multiRemove: jest.fn(),
-    },
-  }),
-  { virtual: true },
-);
+jest.mock('../../../profiles/ProfileStorage', () => ({
+  __esModule: true,
+  default: {
+    getItem: jest.fn(),
+    setItem: jest.fn(),
+    removeItem: jest.fn(),
+    multiRemove: jest.fn(),
+  },
+}));
 jest.mock('react-native-fs', () => ({
   DocumentDirectoryPath: '/test/path',
   exists: jest.fn(),

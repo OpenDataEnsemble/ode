@@ -1,11 +1,7 @@
-jest.mock(
-  '../../../profiles/ProfileActivity',
-  () => ({
-    profileActivity:
-      require('../../../services/testUtils/profileMocks').createProfileActivityMock(),
-  }),
-  { virtual: true },
-);
+jest.mock('../../../profiles/ProfileActivity', () => ({
+  profileActivity:
+    require('../../../services/testUtils/profileMocks').createProfileActivityMock(),
+}));
 jest.mock('../../../services/GeolocationService', () => ({
   geolocationService: {
     getCachedLocation: () => null,
