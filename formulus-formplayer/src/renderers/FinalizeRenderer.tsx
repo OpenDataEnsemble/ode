@@ -1,5 +1,12 @@
 import React, { useContext, useMemo, useCallback } from 'react';
-import { Box, List, ListItem, Typography, IconButton } from '@mui/material';
+import {
+  Alert,
+  Box,
+  List,
+  ListItem,
+  Typography,
+  IconButton,
+} from '@mui/material';
 import { tokens } from '../theme/tokens-adapter';
 import { Button } from '@ode/components/react-web';
 import { JsonFormsRendererRegistryEntry } from '@jsonforms/core';
@@ -13,10 +20,13 @@ import { formatDurationHuman } from '../components/duration/durationFormat';
 import { useOdeT } from '../i18n/useOdeT';
 import { translateAjvError } from '../i18n/createOdeI18n';
 import { FormplayerLocaleContext } from '../i18n/FormplayerLocaleContext';
-import { titleForAjvError } from '../utils/errorPageNavigation';
-import { instancePathForAjvError } from '../utils/validationNavigation';
+import {
+  resolveErrorPageIndex,
+  titleForErrorPath,
+} from '../utils/errorPageNavigation';
+import { getValidationErrorTarget } from '../utils/validationNavigation';
 import { resolveFieldLabel } from '../utils/controlDisplayText';
-import type { JsonSchema7 } from '@jsonforms/core';
+import type { JsonSchema7, UISchemaElement } from '@jsonforms/core';
 
 interface SummaryItem {
   label: string;
@@ -287,30 +297,33 @@ const FinalizeRenderer = ({ data }: ControlProps) => {
     return items;
   }, [fullSchema, data, findFieldPageMemo, getFieldLabel]);
 
-  const formatErrorMessage = (error: ErrorObject) => {
-    const title = titleForAjvError(
-      error,
-      fullSchema as JsonSchema7 | undefined,
-      localizedUiSchema,
-    );
+  const formatErrorMessage = (
+    error: ErrorObject,
+    path: string | null,
+    required: boolean,
+  ) => {
+    if (required && error.keyword === 'errorMessage' && error.message)
+      return error.message;
+    const title =
+      path &&
+      titleForErrorPath(
+        path,
+        fullSchema as JsonSchema7 | undefined,
+        localizedUiSchema,
+      );
     const translated = translateAjvError(locale, error);
     return title ? `${title}: ${translated}` : translated;
   };
 
   const hasErrors = Array.isArray(errors) && errors.length > 0;
 
-  const navigateToPath = (path: string) => {
+  const navigateToPath = (path: string, required = false) => {
     if (!path) return;
     window.dispatchEvent(
       new CustomEvent('navigateToError', {
-        detail: { path },
+        detail: { path, required },
       }),
     );
-  };
-
-  const handleErrorClick = (error: ErrorObject) => {
-    const path = instancePathForAjvError(error);
-    if (path) navigateToPath(path);
   };
 
   const handleFieldEdit = (item: SummaryItem) => {
@@ -366,21 +379,76 @@ const FinalizeRenderer = ({ data }: ControlProps) => {
               gap: 1,
               alignItems: 'center',
             }}>
-            {errors.map((error: ErrorObject, index: number) => (
-              <Button
-                key={index}
-                variant="danger"
-                size="medium"
-                onPress={() => handleErrorClick(error)}
-                style={{
-                  width: '100%',
-                  whiteSpace: 'normal',
-                  wordBreak: 'break-word',
-                  textAlign: 'center',
-                }}>
-                {formatErrorMessage(error)}
-              </Button>
-            ))}
+            {errors.map((error: ErrorObject, index: number) => {
+              const { path, required } = getValidationErrorTarget(error);
+              if (
+                required &&
+                (!path ||
+                  resolveErrorPageIndex(
+                    fullUISchema as UISchemaElement | undefined,
+                    path,
+                    true,
+                    fullSchema as JsonSchema7 | undefined,
+                    core?.data,
+                  ) === null)
+              ) {
+                const title =
+                  path &&
+                  titleForErrorPath(
+                    path,
+                    fullSchema as JsonSchema7 | undefined,
+                    localizedUiSchema,
+                  );
+                return (
+                  <Alert
+                    key={index}
+                    severity="error"
+                    variant="outlined"
+                    role="note"
+                    sx={{
+                      width: '100%',
+                      boxSizing: 'border-box',
+                      overflowWrap: 'anywhere',
+                    }}>
+                    {error.keyword === 'errorMessage' && error.message && (
+                      <Typography>{error.message}</Typography>
+                    )}
+                    {path
+                      ? t(
+                          'finalize.requiredFieldUnavailable',
+                          'The required field {{field}} is not available in this form. Contact your project lead.',
+                          {
+                            field:
+                              title && title !== path
+                                ? `${title} (${path})`
+                                : path,
+                          },
+                        )
+                      : t(
+                          'finalize.requiredFieldsUnresolved',
+                          'Review the form for missing required values. If you cannot fix the errors, contact your project lead.',
+                        )}
+                  </Alert>
+                );
+              }
+              return (
+                <Button
+                  key={index}
+                  variant="danger"
+                  size="medium"
+                  onPress={() => {
+                    if (path) navigateToPath(path, required);
+                  }}
+                  style={{
+                    width: '100%',
+                    whiteSpace: 'normal',
+                    wordBreak: 'break-word',
+                    textAlign: 'center',
+                  }}>
+                  {formatErrorMessage(error, path, required)}
+                </Button>
+              );
+            })}
           </Box>
         </>
       ) : (

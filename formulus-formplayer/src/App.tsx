@@ -1430,7 +1430,13 @@ function App() {
       const path = event.detail?.path;
       if (!path || typeof path !== 'string') return;
 
-      const pageIndex = resolveErrorPageIndex(uischema, path);
+      const pageIndex = resolveErrorPageIndex(
+        uischema,
+        path,
+        event.detail?.required === true,
+        schema ?? undefined,
+        dataRef.current,
+      );
       if (pageIndex !== null) {
         window.dispatchEvent(
           new CustomEvent('navigateToPage', {

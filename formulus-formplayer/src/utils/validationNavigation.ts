@@ -10,6 +10,10 @@ export type BlockingValidationError = {
   params?: { missingProperty?: string; [key: string]: unknown };
 };
 
+function escapePointerSegment(segment: string): string {
+  return segment.replace(/~/g, '~0').replace(/\//g, '~1');
+}
+
 /**
  * AJV `required` errors use an empty `instancePath` and put the field name in
  * `params.missingProperty`. Resolve a navigable/display path for any AJV-like error.
@@ -17,11 +21,40 @@ export type BlockingValidationError = {
 export function instancePathForAjvError(
   error: BlockingValidationError,
 ): string | null {
-  const missing =
-    error.keyword === 'required' ? error.params?.missingProperty : undefined;
-  if (typeof missing === 'string' && missing.length > 0) {
-    const parent = error.instancePath ?? '';
-    return parent ? `${parent}/${missing}` : `/${missing}`;
+  return getValidationErrorTarget(error).path;
+}
+
+export function getValidationErrorTarget(error: BlockingValidationError): {
+  path: string | null;
+  required: boolean;
+} {
+  const wrapped = error.params?.errors;
+  if (error.keyword === 'errorMessage' && Array.isArray(wrapped)) {
+    const targets = wrapped.map(getValidationErrorTarget);
+    const firstRequired = targets.find(target => target.required);
+    if (firstRequired) {
+      // A message covering several different failures has no single field to open.
+      const sameRequiredField = targets.every(
+        target => target.required && target.path === firstRequired.path,
+      );
+      return {
+        required: true,
+        path: sameRequiredField ? firstRequired.path : null,
+      };
+    }
+  }
+
+  return {
+    path: ordinaryErrorPath(error),
+    required: error.keyword === 'required',
+  };
+}
+
+function ordinaryErrorPath(error: BlockingValidationError): string | null {
+  if (error.keyword === 'required') {
+    const missing = error.params?.missingProperty;
+    if (typeof missing !== 'string') return null;
+    return `${error.instancePath ?? ''}/${escapePointerSegment(missing)}`;
   }
 
   if (error.instancePath) return error.instancePath;
@@ -53,11 +86,16 @@ export function navigateToFirstBlockingError(
   errors: ReadonlyArray<BlockingValidationError>,
 ): void {
   window.dispatchEvent(new CustomEvent('formShowValidation'));
-  const instancePath = firstBlockingErrorInstancePath(errors);
-  if (instancePath) {
+  const first = errors[0];
+  if (!first) return;
+  const { path, required } = getValidationErrorTarget(first);
+  if (path) {
     window.dispatchEvent(
       new CustomEvent('navigateToError', {
-        detail: { path: instancePath },
+        detail: {
+          path,
+          required,
+        },
       }),
     );
   }
