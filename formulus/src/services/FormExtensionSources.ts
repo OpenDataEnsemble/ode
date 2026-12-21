@@ -24,6 +24,7 @@ async function scan(roots: string[], filenames: string[]): Promise<Sources> {
 let cached: { key: string; source: Promise<Manifest> } | undefined;
 let generation = 0;
 let installing: Promise<void> | undefined;
+let liveModuleReaders = 0;
 
 export function invalidateFormExtensionSources(): void {
   generation += 1;
@@ -34,6 +35,11 @@ export async function replaceFormExtensionBundle(
   install: () => Promise<void>,
 ): Promise<void> {
   while (installing) await installing;
+  if (liveModuleReaders > 0) {
+    throw new Error(
+      'Close forms using bundle modules before updating the app bundle.',
+    );
+  }
   invalidateFormExtensionSources();
   let release!: () => void;
   installing = new Promise(resolve => {
@@ -45,6 +51,40 @@ export async function replaceFormExtensionBundle(
     invalidateFormExtensionSources();
     installing = undefined;
     release();
+  }
+}
+
+export function isCurrentFormBundleGeneration(version: number): boolean {
+  return version === generation && !installing;
+}
+
+/** Legacy file URLs are resolved in the WebView, possibly after draft selection. */
+export function retainFormBundleModules(
+  version: number,
+): (() => void) | undefined {
+  if (!isCurrentFormBundleGeneration(version)) return;
+  liveModuleReaders += 1;
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    liveModuleReaders -= 1;
+  };
+}
+
+/** Retry the whole read if the live bundle changes, including on transient read errors. */
+export async function readStableFormBundle<T>(
+  read: (version: number) => Promise<T>,
+): Promise<T> {
+  for (;;) {
+    while (installing) await installing;
+    const version = generation;
+    try {
+      const result = await read(version);
+      if (isCurrentFormBundleGeneration(version)) return result;
+    } catch (error) {
+      if (isCurrentFormBundleGeneration(version)) throw error;
+    }
   }
 }
 

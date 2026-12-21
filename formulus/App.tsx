@@ -31,7 +31,6 @@ import QRScannerModal from './src/components/QRScannerModal';
 import SignatureCaptureModal from './src/components/SignatureCaptureModal';
 import MainAppNavigator from './src/navigation/MainAppNavigator';
 import { FormInitData } from './src/webview/FormulusInterfaceDefinition.ts';
-import { FormSpec } from './src/services';
 import { initFormulusI18n, i18n } from './src/i18n';
 import { DirtyExitGate } from './src/diagnostics/DirtyExitGate';
 
@@ -78,7 +77,7 @@ function AppInner(): React.JSX.Element {
 
   type FormplayerStackEntry = {
     id: string;
-    formSpec: FormSpec;
+    formType: string;
     params: Record<string, unknown> | null;
     observationId: string | null;
     savedData: Record<string, unknown> | null;
@@ -190,11 +189,11 @@ function AppInner(): React.JSX.Element {
       let entry: FormplayerStackEntry | undefined;
       void formplayerOpenings.open(operationId, formType, {
         loadSpecs: async () => (await FormService.getInstance()).getFormSpecs(),
-        mount: formSpec => {
+        mount: () => {
           formOpeningTraces.mark(operationId, 'spec');
           const mountedEntry: FormplayerStackEntry = {
             id: operationId,
-            formSpec,
+            formType,
             params: config.params || null,
             observationId: config.observationId || null,
             savedData: config.savedData || null,
@@ -213,7 +212,7 @@ function AppInner(): React.JSX.Element {
           if (!modal || !currentEntry) return undefined;
           return () =>
             modal.initializeForm(
-              currentEntry.formSpec,
+              currentEntry.formType,
               currentEntry.params,
               currentEntry.observationId,
               currentEntry.savedData,

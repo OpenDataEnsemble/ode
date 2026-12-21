@@ -3,6 +3,8 @@ import {
   invalidateFormExtensionSources,
   loadFormExtensionSources,
   replaceFormExtensionBundle,
+  readStableFormBundle,
+  retainFormBundleModules,
   selectFormExtensionSources,
 } from '../FormExtensionSources';
 
@@ -29,6 +31,25 @@ beforeEach(() => {
           { name: 'example', path: `${path}/example`, isDirectory: () => true },
         ] as Awaited<ReturnType<typeof RNFS.readDir>>,
     );
+});
+
+it('protects delayed legacy module imports until the owning form closes', async () => {
+  const release = await readStableFormBundle(async version =>
+    retainFormBundleModules(version),
+  );
+  const install = jest.fn(async () => {});
+  try {
+    expect(release).toBeDefined();
+    await expect(replaceFormExtensionBundle(install)).rejects.toThrow(
+      'Close forms',
+    );
+    expect(install).not.toHaveBeenCalled();
+  } finally {
+    release?.();
+  }
+  release?.();
+  await replaceFormExtensionBundle(install);
+  expect(install).toHaveBeenCalledTimes(1);
 });
 
 it('shares reads and invalidates them after an installed bundle changes', async () => {

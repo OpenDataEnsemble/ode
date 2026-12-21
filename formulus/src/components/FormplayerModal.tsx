@@ -42,11 +42,13 @@ import {
   odeBorderWidth,
   odeFormplayerHeaderHeight,
 } from '../theme/odeDesign';
-import { FormSpec, FormService } from '../services';
+import { FormService } from '../services';
 import { formOpeningTraces } from '../diagnostics/FormOpeningTrace';
 import { collectLinkedFormIds } from '../utils/collectLinkedFormIds';
 import {
   loadFormExtensionSources,
+  readStableFormBundle,
+  retainFormBundleModules,
   selectFormExtensionSources,
 } from '../services/FormExtensionSources';
 import { ExtensionService } from '../services/ExtensionService';
@@ -63,14 +65,14 @@ import { profileActivity } from '../profiles/ProfileActivity';
 import { profilePaths } from '../profiles/ProfilePaths';
 import { commonAncestor } from '../utils/commonAncestor';
 
-async function buildLinkedFormSpecs(
+function buildLinkedFormSpecs(
+  formService: FormService,
   schema: unknown,
-): Promise<FormInitData['linkedFormSpecs']> {
+): FormInitData['linkedFormSpecs'] {
   const linkedIds = collectLinkedFormIds(schema);
   if (linkedIds.size === 0) return undefined;
 
   try {
-    const formService = await FormService.getInstance();
     const specs: NonNullable<FormInitData['linkedFormSpecs']> = {};
     for (const id of linkedIds) {
       const spec = formService.getFormSpecById(id);
@@ -96,7 +98,7 @@ interface FormplayerModalProps {
 
 export interface FormplayerModalHandle {
   initializeForm: (
-    formType: FormSpec,
+    formTypeId: string,
     params: Record<string, unknown> | null,
     observationId: string | null,
     existingObservationData: Record<string, unknown> | null,
@@ -124,6 +126,7 @@ const FormplayerModal = forwardRef<FormplayerModalHandle, FormplayerModalProps>(
     const observationLocationCleanup = useRef<(() => void) | undefined>(
       undefined,
     );
+    const releaseBundleModules = useRef<(() => void) | undefined>(undefined);
     const mounted = useRef(false);
     const retired = useRef(false);
     const active = useRef(false);
@@ -139,6 +142,8 @@ const FormplayerModal = forwardRef<FormplayerModalHandle, FormplayerModalProps>(
       mounted.current = true;
       return () => {
         mounted.current = false;
+        releaseBundleModules.current?.();
+        releaseBundleModules.current = undefined;
       };
     }, []);
     useLayoutEffect(() => {
@@ -399,7 +404,7 @@ const FormplayerModal = forwardRef<FormplayerModalHandle, FormplayerModalProps>(
 
     // Initialize a form with the given form type and optional existing data
     const initializeForm = async (
-      formType: FormSpec,
+      formTypeId: string,
       params: Record<string, unknown> | null,
       observationId: string | null,
       existingObservationData: Record<string, unknown> | null,
@@ -412,11 +417,6 @@ const FormplayerModal = forwardRef<FormplayerModalHandle, FormplayerModalProps>(
         openingIsLive.current = isLive;
         if (!sessionIsLive()) return;
         formOpeningTraces.mark(operationId, 'native');
-        const openingContext = {
-          formType: formType.id,
-          observationId,
-          formVersion: formType.schemaVersion,
-        };
         // Check if WebView is ready, if not log a warning (retry logic will handle it)
         if (!webViewReady) {
           console.warn(
@@ -432,28 +432,6 @@ const FormplayerModal = forwardRef<FormplayerModalHandle, FormplayerModalProps>(
           observationLocationCleanup.current =
             geolocationService.beginObservationSession();
         }
-
-        setCurrentFormType(formType.id);
-        setCurrentObservationId(observationId);
-
-        // Resolve display name: ui schema headerTitle > schema title > form spec name
-        const uiSchemaObj = formType.uiSchema as
-          | Record<string, unknown>
-          | undefined;
-        const schemaObj = formType.schema as
-          | Record<string, unknown>
-          | undefined;
-        const uiOptions = uiSchemaObj?.options as
-          | Record<string, unknown>
-          | undefined;
-        const displayName =
-          (uiOptions?.headerTitle as string) ||
-          (schemaObj?.title as string) ||
-          formType.name;
-        setCurrentFormDisplayName(displayName);
-        setCurrentObservationData(existingObservationData);
-        setCurrentParams(params);
-        setFormSubmitted(false); // Reset submission flag for new form
 
         // Forward the custom app's theme colors to the Formplayer WebView so
         // that form UI elements (buttons, inputs, headers) match the branding.
@@ -489,75 +467,131 @@ const FormplayerModal = forwardRef<FormplayerModalHandle, FormplayerModalProps>(
           profileId,
         };
 
-        // Load extensions for this form
         formOpeningTraces.mark(operationId, 'extensionStart');
-        const customAppPath = profilePaths.app();
-        let extensions = undefined;
-        try {
-          const extensionService = ExtensionService.getInstance();
-          const mergedExtensions =
-            await extensionService.getCustomAppExtensions(
+        const prepared = await readStableFormBundle(async version => {
+          if (!sessionIsLive()) return;
+          const formService = await FormService.getInstance();
+          const formType = formService.getFormSpecById(formTypeId);
+          if (!formType) {
+            throw new Error(`Form "${formTypeId}" is no longer available`);
+          }
+          // Load extensions for this form
+          const customAppPath = profilePaths.app();
+          let extensions = undefined;
+          try {
+            const extensionService = ExtensionService.getInstance();
+            const mergedExtensions =
+              await extensionService.getCustomAppExtensions(
+                customAppPath,
+                formType.id,
+              );
+
+            // Note: getDynamicChoiceList is provided by formplayer's builtinExtensions.
+            // Do NOT add a fallback pointing to queryHelpers.js - that file may not exist
+            // in the app bundle, and dynamic import of file:// in WebView often fails.
+            if (!mergedExtensions.functions) {
+              mergedExtensions.functions = {};
+            }
+
+            // Convert to formplayer format
+            if (
+              mergedExtensions.definitions ||
+              mergedExtensions.functions ||
+              mergedExtensions.renderers
+            ) {
+              extensions = {
+                definitions: mergedExtensions.definitions,
+                functions: Object.entries(mergedExtensions.functions).reduce(
+                  (acc, [key, func]) => {
+                    // Remove leading slash from module path to avoid double-slash in URL
+                    const modulePath = (func.module || '').replace(/^\/+/, '');
+                    acc[key] = {
+                      name: func.name,
+                      module: modulePath,
+                      export: func.export,
+                    };
+                    return acc;
+                  },
+                  {} as Record<string, unknown>,
+                ),
+                renderers: Object.entries(mergedExtensions.renderers).reduce(
+                  (acc, [key, renderer]) => {
+                    // Remove leading slash from module path to avoid double-slash in URL
+                    const modulePath = (renderer.module || '').replace(
+                      /^\/+/,
+                      '',
+                    );
+                    acc[key] = {
+                      name: renderer.name,
+                      format: renderer.format,
+                      module: modulePath,
+                      tester: renderer.tester,
+                      renderer: renderer.renderer,
+                    };
+                    return acc;
+                  },
+                  {} as Record<string, unknown>,
+                ),
+                // Base path for loading modules (file:// URL for WebView)
+                // Match ExtensionService's profile-local app/forms lookup.
+                basePath: `file://${customAppPath}/forms`,
+              };
+            }
+          } catch (error) {
+            console.warn('Failed to load extensions:', error);
+            // Continue without extensions - not a fatal error
+          }
+
+          let customQuestionTypes: FormInitData['customQuestionTypes'];
+          const linkedFormSpecs = buildLinkedFormSpecs(
+            formService,
+            formType.schema,
+          );
+          try {
+            const sources = await loadFormExtensionSources(
               customAppPath,
-              formType.id,
+              profilePaths.forms(),
             );
-
-          // Note: getDynamicChoiceList is provided by formplayer's builtinExtensions.
-          // Do NOT add a fallback pointing to queryHelpers.js - that file may not exist
-          // in the app bundle, and dynamic import of file:// in WebView often fails.
-          if (!mergedExtensions.functions) {
-            mergedExtensions.functions = {};
+            customQuestionTypes = selectFormExtensionSources(
+              sources,
+              formType.schema,
+              formType.uiSchema,
+              linkedFormSpecs,
+              extensions as FormInitData['extensions'],
+            );
+          } catch (error) {
+            console.warn(
+              'Failed to load custom question types and validators:',
+              error,
+            );
           }
 
-          // Convert to formplayer format
-          if (
-            mergedExtensions.definitions ||
-            mergedExtensions.functions ||
-            mergedExtensions.renderers
-          ) {
-            extensions = {
-              definitions: mergedExtensions.definitions,
-              functions: Object.entries(mergedExtensions.functions).reduce(
-                (acc, [key, func]) => {
-                  // Remove leading slash from module path to avoid double-slash in URL
-                  const modulePath = (func.module || '').replace(/^\/+/, '');
-                  acc[key] = {
-                    name: func.name,
-                    module: modulePath,
-                    export: func.export,
-                  };
-                  return acc;
-                },
-                {} as Record<string, unknown>,
-              ),
-              renderers: Object.entries(mergedExtensions.renderers).reduce(
-                (acc, [key, renderer]) => {
-                  // Remove leading slash from module path to avoid double-slash in URL
-                  const modulePath = (renderer.module || '').replace(
-                    /^\/+/,
-                    '',
-                  );
-                  acc[key] = {
-                    name: renderer.name,
-                    format: renderer.format,
-                    module: modulePath,
-                    tester: renderer.tester,
-                    renderer: renderer.renderer,
-                  };
-                  return acc;
-                },
-                {} as Record<string, unknown>,
-              ),
-              // Base path for loading modules (file:// URL for WebView)
-              // Match ExtensionService's profile-local app/forms lookup.
-              basePath: `file://${customAppPath}/forms`,
-            };
-          }
-        } catch (error) {
-          console.warn('Failed to load extensions:', error);
-          // Continue without extensions - not a fatal error
+          if (!sessionIsLive()) return;
+          const usesLiveModules = Boolean(
+            formType.schema &&
+            (Object.keys(extensions?.functions ?? {}).length ||
+              Object.keys(extensions?.renderers ?? {}).length),
+          );
+          const release = usesLiveModules
+            ? retainFormBundleModules(version)
+            : undefined;
+          if (usesLiveModules && !release) return;
+          return {
+            formType,
+            extensions,
+            customQuestionTypes,
+            linkedFormSpecs,
+            release,
+          };
+        });
+        if (!prepared || !sessionIsLive()) {
+          prepared?.release?.();
+          return;
         }
-
-        if (!sessionIsLive()) return;
+        releaseBundleModules.current?.();
+        releaseBundleModules.current = prepared.release;
+        const { formType, extensions, customQuestionTypes, linkedFormSpecs } =
+          prepared;
         if (!formType.schema) {
           formOpeningTraces.finish(operationId, 'failed');
           console.error(
@@ -574,26 +608,32 @@ const FormplayerModal = forwardRef<FormplayerModalHandle, FormplayerModalProps>(
           return;
         }
 
-        let customQuestionTypes: FormInitData['customQuestionTypes'];
-        const linkedFormSpecs = await buildLinkedFormSpecs(formType.schema);
-        try {
-          const sources = await loadFormExtensionSources(
-            customAppPath,
-            profilePaths.forms(),
-          );
-          customQuestionTypes = selectFormExtensionSources(
-            sources,
-            formType.schema,
-            formType.uiSchema,
-            linkedFormSpecs,
-            extensions as FormInitData['extensions'],
-          );
-        } catch (error) {
-          console.warn(
-            'Failed to load custom question types and validators:',
-            error,
-          );
-        }
+        const openingContext = {
+          formType: formType.id,
+          observationId,
+          formVersion: formType.schemaVersion,
+        };
+        setCurrentFormType(formType.id);
+        setCurrentObservationId(observationId);
+
+        // Resolve display name: ui schema headerTitle > schema title > form spec name
+        const uiSchemaObj = formType.uiSchema as
+          | Record<string, unknown>
+          | undefined;
+        const schemaObj = formType.schema as
+          | Record<string, unknown>
+          | undefined;
+        const uiOptions = uiSchemaObj?.options as
+          | Record<string, unknown>
+          | undefined;
+        const displayName =
+          (uiOptions?.headerTitle as string) ||
+          (schemaObj?.title as string) ||
+          formType.name;
+        setCurrentFormDisplayName(displayName);
+        setCurrentObservationData(existingObservationData);
+        setCurrentParams(params);
+        setFormSubmitted(false); // Reset submission flag for new form
 
         formOpeningTraces.mark(operationId, 'extensions');
         formOpeningTraces.measure(operationId, {

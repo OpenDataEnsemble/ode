@@ -4,6 +4,10 @@ import FormplayerModal, { FormplayerModalHandle } from './FormplayerModal';
 import { localeSettingsService } from '../services/LocaleSettingsService';
 import { deferred } from '../services/testUtils/profileMocks';
 import { FormSpec } from '../services/FormService';
+import { FormService } from '../services';
+import { ExtensionService } from '../services/ExtensionService';
+import { replaceFormExtensionBundle } from '../services/FormExtensionSources';
+import RNFS from 'react-native-fs';
 import {
   appEvents,
   createFormulusMessageHandlers,
@@ -133,6 +137,8 @@ jest.mock('@react-native-documents/picker', () => ({}));
 jest.mock('react-native-webview', () => ({}));
 jest.mock('react-native-fs', () => ({
   exists: jest.fn(async () => false),
+  readDir: jest.fn(async () => []),
+  readFile: jest.fn(async () => ''),
   mkdir: jest.fn(),
   MainBundlePath: '/app',
   DocumentDirectoryPath: '/docs',
@@ -192,7 +198,12 @@ function handlersFor(id: string) {
   return createFormulusMessageHandlers(mockViews.get(id)!.formSession);
 }
 
-beforeEach(() => jest.clearAllMocks());
+beforeEach(() => {
+  jest.clearAllMocks();
+  jest.mocked(FormService.getInstance).mockResolvedValue({
+    getFormSpecById: () => openingSpec,
+  } as never);
+});
 
 test.each([false, true])(
   'real modal -> bridge -> attachment persistence captures opening version (edit=%s)',
@@ -214,9 +225,12 @@ test.each([false, true])(
       schema: { type: 'object' },
       uiSchema: {},
     };
+    jest.mocked(FormService.getInstance).mockResolvedValue({
+      getFormSpecById: () => spec,
+    } as never);
     await act(async () => {
       await ref.current!.initializeForm(
-        spec,
+        spec.id,
         null,
         edit ? 'existing' : null,
         null,
@@ -260,6 +274,105 @@ test.each([false, true])(
   },
 );
 
+test('retries the complete modal payload when the installed bundle changes', async () => {
+  const firstRead = deferred<void>();
+  const resume = deferred<{
+    definitions: Record<string, never>;
+    functions: Record<string, never>;
+    renderers: Record<string, never>;
+  }>();
+  const latestSpec = {
+    ...openingSpec,
+    schemaVersion: '3',
+    schema: {
+      type: 'object',
+      title: 'New schema',
+      properties: { value: { type: 'string', format: 'sample' } },
+    },
+    uiSchema: { options: { customValidators: [{ name: 'sample' }] } },
+  };
+  let spec = openingSpec;
+  jest.mocked(FormService.getInstance).mockResolvedValue({
+    getFormSpecById: () => spec,
+  } as never);
+  const extensionService = {
+    getCustomAppExtensions: jest
+      .fn(async () => ({ definitions: {}, functions: {}, renderers: {} }))
+      .mockImplementationOnce(() => {
+        firstRead.resolve();
+        return resume.promise;
+      }),
+  };
+  const service = jest
+    .spyOn(ExtensionService, 'getInstance')
+    .mockReturnValue(extensionService as never);
+  jest
+    .mocked(RNFS.exists)
+    .mockImplementation(
+      async path =>
+        String(path).includes('/question_types') ||
+        String(path).includes('/validators'),
+    );
+  jest.mocked(RNFS.readDir).mockImplementation(
+    async path =>
+      [
+        {
+          name: 'sample',
+          path: `${path}/sample`,
+          isDirectory: () => true,
+        },
+      ] as never,
+  );
+  jest
+    .mocked(RNFS.readFile)
+    .mockImplementation(async path =>
+      String(path).includes('/validators/') ? 'new validator' : 'new renderer',
+    );
+  try {
+    const ref = React.createRef<FormplayerModalHandle>();
+    render(
+      <FormplayerModal
+        visible
+        operationId="bundle-race"
+        ref={ref}
+        onClose={jest.fn()}
+      />,
+    );
+    await act(async () => {
+      const opening = ref.current!.initializeForm(
+        openingSpec.id,
+        null,
+        null,
+        null,
+        true,
+      );
+      await firstRead.promise;
+      await replaceFormExtensionBundle(async () => {
+        spec = latestSpec;
+      });
+      resume.resolve({ definitions: {}, functions: {}, renderers: {} });
+      await opening;
+    });
+    expect(mockInit).toHaveBeenCalledTimes(1);
+    expect(mockInit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        formSchema: latestSpec.schema,
+        uiSchema: latestSpec.uiSchema,
+        customQuestionTypes: {
+          custom_types: { sample: { source: 'new renderer' } },
+          validators: { sample: { source: 'new validator' } },
+        },
+      }),
+    );
+    expect(extensionService.getCustomAppExtensions).toHaveBeenCalledTimes(2);
+  } finally {
+    service.mockRestore();
+    jest.mocked(RNFS.exists).mockImplementation(async () => false);
+    jest.mocked(RNFS.readDir).mockImplementation(async () => []);
+    jest.mocked(RNFS.readFile).mockImplementation(async () => '');
+  }
+});
+
 test('a retired modal cannot dispatch form init after asynchronous preparation', async () => {
   const locale = deferred<'en'>();
   const resolveLocale = jest
@@ -286,7 +399,7 @@ test('a retired modal cannot dispatch form init after asynchronous preparation',
   try {
     await act(async () => {
       const result = ref.current!.initializeForm(
-        spec,
+        spec.id,
         null,
         null,
         null,
@@ -320,7 +433,7 @@ test('same-form parent cannot submit while covered, and a retired child cannot r
   );
   const screen = render(parent(true));
   await act(async () =>
-    parentRef.current!.initializeForm(openingSpec, null, null, null),
+    parentRef.current!.initializeForm(openingSpec.id, null, null, null),
   );
   const parentHandlers = handlersFor('parent');
   screen.rerender(parent(false));
@@ -334,7 +447,7 @@ test('same-form parent cannot submit while covered, and a retired child cannot r
     />,
   );
   await act(async () =>
-    childRef.current!.initializeForm(openingSpec, null, null, null, true),
+    childRef.current!.initializeForm(openingSpec.id, null, null, null, true),
   );
   const childHandlers = handlersFor('child');
   await expect(parentHandlers.onSubmitObservation(formData)).rejects.toThrow(
@@ -377,7 +490,7 @@ test('an edit cannot update a different observation', async () => {
     />,
   );
   await act(async () =>
-    ref.current!.initializeForm(openingSpec, null, 'own-row', null),
+    ref.current!.initializeForm(openingSpec.id, null, 'own-row', null),
   );
   await expect(
     handlersFor('edit').onUpdateObservation({
@@ -406,7 +519,7 @@ test('a nested child replies before close and returns embedded data to its calle
       <FormplayerModal visible operationId={id} ref={ref} onClose={onClose} />,
     );
     await act(async () =>
-      ref.current!.initializeForm(openingSpec, null, null, null, true, true),
+      ref.current!.initializeForm(openingSpec.id, null, null, null, true, true),
     );
     const manager = new FormulusWebViewMessageManager(
       { current: { injectJavaScript } } as never,
@@ -447,7 +560,7 @@ test('late flush replies and close confirmations cannot close a different sessio
     <FormplayerModal visible operationId="old" ref={ref} onClose={onClose} />,
   );
   await act(async () =>
-    ref.current!.initializeForm(openingSpec, null, null, null),
+    ref.current!.initializeForm(openingSpec.id, null, null, null),
   );
   fireEvent.press(screen.UNSAFE_getByType(TouchableOpacity));
   const confirm = mockConfirm.mock.calls.at(-1)![0].buttons[1].onPress;
@@ -479,7 +592,7 @@ test('late flush replies and close confirmations cannot close a different sessio
     />,
   );
   await act(async () =>
-    nextRef.current!.initializeForm(openingSpec, null, null, null),
+    nextRef.current!.initializeForm(openingSpec.id, null, null, null),
   );
   fireEvent.press(next.UNSAFE_getByType(TouchableOpacity));
   await act(async () => {
@@ -528,7 +641,7 @@ test.each([
     let live = true;
     await act(async () => {
       const work = ref.current!.initializeForm(
-        openingSpec,
+        openingSpec.id,
         null,
         null,
         null,
@@ -565,7 +678,7 @@ test('unmounting a nested form preserves the root observation location session',
     />,
   );
   await act(async () =>
-    parentRef.current!.initializeForm(openingSpec, null, null, null),
+    parentRef.current!.initializeForm(openingSpec.id, null, null, null),
   );
 
   const childRef = React.createRef<FormplayerModalHandle>();
@@ -578,7 +691,7 @@ test('unmounting a nested form preserves the root observation location session',
     />,
   );
   await act(async () =>
-    childRef.current!.initializeForm(openingSpec, null, null, null, true),
+    childRef.current!.initializeForm(openingSpec.id, null, null, null, true),
   );
   child.unmount();
   expect(geolocationService.beginObservationSession).toHaveBeenCalledTimes(1);

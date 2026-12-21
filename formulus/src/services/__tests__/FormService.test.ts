@@ -159,6 +159,28 @@ describe('FormService', () => {
       const instance2 = await ActualFormServiceClass.getInstance();
       expect(instance1).toBe(instance2);
     });
+
+    test('reuses same-bundle specs and reloads them after installation without a refresh notification', async () => {
+      const initial = formServiceInstance.getFormSpecs();
+      expect((await ActualFormServiceClass.getInstance()).getFormSpecs()).toBe(
+        initial,
+      );
+
+      // Load the coordinator after the same resetModules as the FormService.
+      const { replaceFormExtensionBundle } = require('../FormExtensionSources');
+      await replaceFormExtensionBundle(async () => {
+        setupFormSpecsFromFsMocks({ type: 'object', schemaVersion: '2' });
+      });
+
+      const refreshed = (
+        await ActualFormServiceClass.getInstance()
+      ).getFormSpecs();
+      expect(refreshed).not.toBe(initial);
+      expect(refreshed[0]?.schemaVersion).toBe('2');
+      expect((await ActualFormServiceClass.getInstance()).getFormSpecs()).toBe(
+        refreshed,
+      );
+    });
   });
 
   describe('constructor and getFormTypes (initial state)', () => {

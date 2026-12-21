@@ -360,8 +360,10 @@ class SynkronusApi {
         console.error(`Failed to remove files from ${path}: ${error}`);
       }
     };
-    await removeIfExists(profilePaths.app());
-    await removeIfExists(profilePaths.forms());
+    await replaceFormExtensionBundle(async () => {
+      await removeIfExists(profilePaths.app());
+      await removeIfExists(profilePaths.forms());
+    });
   }
 
   /**
