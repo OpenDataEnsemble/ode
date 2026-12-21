@@ -271,7 +271,7 @@ test.each([false, true])(
       });
       expect(mockUpdate).not.toHaveBeenCalled();
     }
-    screen.unmount();
+    await screen.unmount();
   },
 );
 

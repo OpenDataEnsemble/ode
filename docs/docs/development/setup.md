@@ -11,7 +11,7 @@ Complete guide to setting up a development environment for ODE.
 Before setting up the development environment, ensure you have:
 
 - **Node.js** 22.13 or higher for the pinned pnpm version
-- **pnpm** 11.22.0, as pinned in the `packageManager` field of the JavaScript package manifests. Install [Corepack](https://github.com/nodejs/corepack) if it is not already available, then run `corepack enable`.
+- **pnpm** 11.29.1, as pinned in the `packageManager` field of the JavaScript package manifests. Install [Corepack](https://github.com/nodejs/corepack) if it is not already available, then run `corepack enable`.
 - **Go** 1.24 or higher (for server and CLI development)
 - **PostgreSQL** 13.0 or higher (for server development)
 - **Git** for version control
@@ -41,8 +41,8 @@ From the repository root, verify which version Corepack selected for the documen
 
 ```bash
 cd docs
-node -p "require('./package.json').packageManager" # pnpm@11.22.0
-pnpm --version                                  # 11.22.0
+node -p "require('./package.json').packageManager" # pnpm@11.29.1
+pnpm --version                                  # 11.29.1
 ```
 
 The version reported by pnpm should match the version after `pnpm@` in the package's `packageManager` field. Check that field in the package you are working on when the pin changes.
