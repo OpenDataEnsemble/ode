@@ -35,15 +35,15 @@ test('an unsuccessful filter change hides old points and offers a fresh query', 
     .mockResolvedValueOnce(resultA)
     .mockRejectedValueOnce(new Error('failed'))
     .mockResolvedValueOnce({ ...resultA, points: [], total: 0 });
-  const { result, rerender } = renderHook(render, { initialProps: 'A' });
+  const { result, rerender } = await renderHook(render, { initialProps: 'A' });
   await tick();
   expect(result.current.points).toEqual(resultA.points);
-  rerender('B');
+  await rerender('B');
   expect(result.current.points).toEqual([]);
   await tick();
   expect(result.current.error).toBe(true);
   expect(result.current.points).toEqual([]);
-  act(() => result.current.refresh());
+  await act(() => result.current.refresh());
   await tick();
   expect(result.current.error).toBe(false);
   expect(result.current.total).toBe(0);
@@ -57,9 +57,9 @@ test('a slow response cannot replace the active selection', async () => {
       }),
     )
     .mockResolvedValueOnce({ ...resultA, points: [], total: 0 });
-  const { result, rerender } = renderHook(render, { initialProps: 'A' });
+  const { result, rerender } = await renderHook(render, { initialProps: 'A' });
   await tick();
-  rerender('B');
+  await rerender('B');
   await tick();
   await act(async () => finish(resultA));
   expect(result.current.points).toEqual([]);

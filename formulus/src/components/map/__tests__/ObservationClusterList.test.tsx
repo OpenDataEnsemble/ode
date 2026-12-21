@@ -87,7 +87,7 @@ test('a 500-observation site reports its full count and searches unrendered page
   const load = jest.fn(async (_id: number, limit: number, offset: number) =>
     rows.slice(offset, offset + limit).map(row => row.observationId),
   );
-  const screen = render(
+  const screen = await render(
     <ObservationClusterList
       {...props}
       selection={{ id: 14, count: 500 }}
@@ -97,7 +97,7 @@ test('a 500-observation site reports its full count and searches unrendered page
   expect(screen.getByText('observations.map.samePlace 500')).toBeTruthy();
   await screen.findByText('observations.map.more');
   expect(load).toHaveBeenCalledTimes(1);
-  fireEvent.changeText(
+  await fireEvent.changeText(
     screen.getByLabelText('observations.map.find'),
     'visit-500',
   );
@@ -107,7 +107,7 @@ test('a 500-observation site reports its full count and searches unrendered page
     [200, 200],
     [200, 400],
   ]);
-  fireEvent.press(await screen.findByText('Clinic'));
+  await fireEvent.press(await screen.findByText('Clinic'));
   expect(onOpen).toHaveBeenCalledWith('visit-500');
   expect(screen.queryByText('observations.map.more')).toBeNull();
 });
@@ -116,25 +116,27 @@ test('a failed page retries from the same offset', async () => {
     .fn()
     .mockRejectedValueOnce(new Error('retry'))
     .mockResolvedValueOnce(['visit-1']);
-  const screen = render(
+  const screen = await render(
     <ObservationClusterList
       {...props}
       selection={{ id: 10, count: 1 }}
       loadPage={load}
     />,
   );
-  fireEvent.press(await screen.findByText('common.retry'));
+  await fireEvent.press(await screen.findByText('common.retry'));
   await screen.findByText('Clinic');
   expect(load.mock.calls).toEqual([
     [10, 200, 0],
     [10, 200, 0],
   ]);
 });
-test('the last form in a long legend remains available', () => {
+test('the last form in a long legend remains available', async () => {
   const entries = Array.from({ length: 42 }, (_, i): [string, string] => [
     'form-' + i,
     'green',
   ]);
-  const screen = render(<MapLegend formNames={{}} legendEntries={entries} />);
+  const screen = await render(
+    <MapLegend formNames={{}} legendEntries={entries} />,
+  );
   expect(screen.getByText('form-41')).toBeTruthy();
 });

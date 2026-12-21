@@ -146,7 +146,7 @@ test.each([false, true])(
   'real modal -> bridge -> attachment persistence captures opening version (edit=%s)',
   async edit => {
     const ref = React.createRef<FormplayerModalHandle>();
-    const screen = render(
+    const screen = await render(
       <FormplayerModal visible ref={ref} onClose={jest.fn()} />,
     );
     const spec: FormSpec = {
@@ -200,6 +200,6 @@ test.each([false, true])(
       });
       expect(mockUpdate).not.toHaveBeenCalled();
     }
-    screen.unmount();
+    await screen.unmount();
   },
 );
