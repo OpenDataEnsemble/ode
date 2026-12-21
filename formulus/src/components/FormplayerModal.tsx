@@ -920,6 +920,7 @@ const FormplayerModal = forwardRef<FormplayerModalHandle, FormplayerModalProps>(
                 },
               ]}>
               <TouchableOpacity
+                testID="formplayer-close-button"
                 onPress={handleClose}
                 style={[
                   styles.closeButton,

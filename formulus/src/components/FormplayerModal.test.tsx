@@ -19,7 +19,6 @@ import {
   FormulusWebViewMessageManager,
   ObsoleteWebViewRequestError,
 } from '../webview/FormulusWebViewHandler';
-import { TouchableOpacity } from 'react-native';
 import { profileActivity } from '../profiles/ProfileActivity';
 
 jest.mock('@react-native-async-storage/async-storage', () => ({
@@ -210,7 +209,7 @@ test.each([false, true])(
   'real modal -> bridge -> attachment persistence captures opening version (edit=%s)',
   async edit => {
     const ref = React.createRef<FormplayerModalHandle>();
-    const screen = render(
+    const screen = await render(
       <FormplayerModal
         visible
         operationId="opening"
@@ -331,7 +330,7 @@ test('retries the complete modal payload when the installed bundle changes', asy
     );
   try {
     const ref = React.createRef<FormplayerModalHandle>();
-    render(
+    await render(
       <FormplayerModal
         visible
         operationId="bundle-race"
@@ -380,7 +379,7 @@ test('a retired modal cannot dispatch form init after asynchronous preparation',
     .spyOn(localeSettingsService, 'resolveActiveLocale')
     .mockImplementationOnce(() => locale.promise);
   const ref = React.createRef<FormplayerModalHandle>();
-  render(
+  await render(
     <FormplayerModal
       visible
       operationId="retired"
@@ -432,14 +431,14 @@ test('same-form parent cannot submit while covered, and a retired child cannot r
       onClose={jest.fn()}
     />
   );
-  const screen = render(parent(true));
+  const screen = await render(parent(true));
   await act(async () =>
     parentRef.current!.initializeForm(openingSpec.id, null, null, null),
   );
   const parentHandlers = handlersFor('parent');
-  screen.rerender(parent(false));
+  await screen.rerender(parent(false));
   const childRef = React.createRef<FormplayerModalHandle>();
-  const child = render(
+  const child = await render(
     <FormplayerModal
       visible
       operationId="child"
@@ -459,8 +458,8 @@ test('same-form parent cannot submit while covered, and a retired child cannot r
   ).rejects.toThrow('no active form session');
   expect(mockSave).not.toHaveBeenCalled();
   expect(mockUpdate).not.toHaveBeenCalled();
-  child.unmount();
-  screen.rerender(parent(true));
+  await child.unmount();
+  await screen.rerender(parent(true));
   await expect(childHandlers.onSubmitObservation(formData)).rejects.toThrow(
     'no active form session',
   );
@@ -482,7 +481,7 @@ test('same-form parent cannot submit while covered, and a retired child cannot r
 
 test('an edit cannot update a different observation', async () => {
   const ref = React.createRef<FormplayerModalHandle>();
-  render(
+  await render(
     <FormplayerModal
       visible
       operationId="edit"
@@ -527,7 +526,7 @@ test.each(['delivered', 'throws', 'detached'] as const)(
         } | null,
       };
       const onClose = jest.fn(() => events.push('close'));
-      render(
+      await render(
         <FormplayerModal
           visible
           operationId={id}
@@ -601,13 +600,13 @@ test.each(['delivered', 'throws', 'detached'] as const)(
 test('late flush replies and close confirmations cannot close a different session', async () => {
   const ref = React.createRef<FormplayerModalHandle>();
   const onClose = jest.fn();
-  const screen = render(
+  const screen = await render(
     <FormplayerModal visible operationId="old" ref={ref} onClose={onClose} />,
   );
   await act(async () =>
     ref.current!.initializeForm(openingSpec.id, null, null, null),
   );
-  fireEvent.press(screen.UNSAFE_getByType(TouchableOpacity));
+  await fireEvent.press(screen.getByTestId('formplayer-close-button'));
   const confirm = mockConfirm.mock.calls.at(-1)![0].buttons[1].onPress;
   const oldView = mockViews.get('old')!;
   await act(async () => {
@@ -625,10 +624,10 @@ test('late flush replies and close confirmations cannot close a different sessio
     warn.mockRestore();
   }
   const closeAnyway = mockConfirm.mock.calls.at(-1)![0].buttons[1].onPress;
-  screen.unmount();
+  await screen.unmount();
   const nextRef = React.createRef<FormplayerModalHandle>();
   const nextClose = jest.fn();
-  const next = render(
+  const next = await render(
     <FormplayerModal
       visible
       operationId="next"
@@ -639,7 +638,7 @@ test('late flush replies and close confirmations cannot close a different sessio
   await act(async () =>
     nextRef.current!.initializeForm(openingSpec.id, null, null, null),
   );
-  fireEvent.press(next.UNSAFE_getByType(TouchableOpacity));
+  await fireEvent.press(next.getByTestId('formplayer-close-button'));
   await act(async () => {
     void mockConfirm.mock.calls.at(-1)![0].buttons[1].onPress();
   });
@@ -675,7 +674,7 @@ test.each([
       return send.promise;
     });
     const ref = React.createRef<FormplayerModalHandle>();
-    render(
+    await render(
       <FormplayerModal
         visible
         operationId="old-init"
@@ -714,7 +713,7 @@ test('unmounting a nested form preserves the root observation location session',
     .mocked(geolocationService.beginObservationSession)
     .mockReturnValueOnce(stopRootLocation);
   const parentRef = React.createRef<FormplayerModalHandle>();
-  const parent = render(
+  const parent = await render(
     <FormplayerModal
       visible
       operationId="location-parent"
@@ -727,7 +726,7 @@ test('unmounting a nested form preserves the root observation location session',
   );
 
   const childRef = React.createRef<FormplayerModalHandle>();
-  const child = render(
+  const child = await render(
     <FormplayerModal
       visible
       operationId="location-child"
@@ -738,10 +737,10 @@ test('unmounting a nested form preserves the root observation location session',
   await act(async () =>
     childRef.current!.initializeForm(openingSpec.id, null, null, null, true),
   );
-  child.unmount();
+  await child.unmount();
   expect(geolocationService.beginObservationSession).toHaveBeenCalledTimes(1);
   expect(geolocationService.endObservationSession).not.toHaveBeenCalled();
   expect(stopRootLocation).not.toHaveBeenCalled();
-  parent.unmount();
+  await parent.unmount();
   expect(stopRootLocation).toHaveBeenCalledTimes(1);
 });
