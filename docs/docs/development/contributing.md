@@ -28,6 +28,148 @@ You can contribute to ODE in many ways:
 - **Design**: UI/UX improvements, design system contributions
 - **Translation**: Help translate documentation and interfaces
 
+## Your first documentation contribution {#documentation}
+
+You do not need to build Formulus, Formplayer, ODE Desktop, or
+Synkronus to fix a typo or improve an existing documentation page.
+For documentation-only changes, you only need Git and the
+documentation site's Node.js and pnpm toolchain.
+
+This walkthrough uses a small wording improvement on the
+Contributing page as an example.
+
+### 1. Find the Markdown source
+
+Open the published page and select **Edit this page** at the
+bottom. This takes you to the corresponding source file on
+GitHub's `dev` branch.
+
+For example:
+
+- Published page: [Contributing](/docs/development/contributing)
+- Repository source: [`docs/docs/development/contributing.md`](https://github.com/OpenDataEnsemble/ode/blob/dev/docs/docs/development/contributing.md)
+
+The first `docs/` directory contains the documentation site.
+The second `docs/` directory contains its Markdown and MDX
+content. For this page, `development/contributing.md`
+corresponds to the published URL `/docs/development/contributing`.
+
+### 2. Fork the repository and create a branch
+
+[Fork the ODE repository](https://github.com/OpenDataEnsemble/ode/fork)
+on GitHub. Replace `YOUR_USERNAME` with your GitHub username
+in the commands below.
+
+From the directory where you keep your projects, run:
+
+```bash
+git clone https://github.com/YOUR_USERNAME/ode.git
+cd ode
+git remote add upstream https://github.com/OpenDataEnsemble/ode.git
+git fetch upstream
+git switch -c docs/contributing-wording upstream/dev
+```
+
+If you already have a local clone with the `upstream` remote
+configured, start from its repository root and run only the
+last two commands. Make sure your working tree is clean first.
+
+### 3. Make a small documentation edit
+
+From the repository root, open
+`docs/docs/development/contributing.md` in your text editor.
+
+For this practice example, find the heading
+`### 1. Find Something to Work On` in the general contribution
+process and change it to `### 1. Find an Issue to Work On`.
+
+Save the file and inspect the change from the repository root:
+
+```bash
+git diff -- docs/docs/development/contributing.md
+```
+
+The diff should contain only the intended wording change.
+For a real contribution, choose an improvement that is still
+needed and keep unrelated changes out of the same pull request.
+
+### 4. Preview the documentation locally
+
+Follow the [documentation setup instructions](https://github.com/OpenDataEnsemble/ode/blob/dev/docs/README.md)
+for installation details.
+
+From the repository root, enter the documentation directory,
+install its dependencies, and start the development server:
+
+```bash
+cd docs
+pnpm install
+pnpm start
+```
+
+Open the local address printed in the terminal and navigate to
+`/docs/development/contributing`. Confirm that the updated
+heading appears and the page renders correctly.
+
+The development server reloads when you save documentation
+changes. Stop it with `Ctrl+C` when you finish reviewing.
+
+### 5. Validate the change
+
+From the `docs/` directory, run:
+
+```bash
+pnpm run validate
+```
+
+This runs the documentation tests and builds the site, checking
+internal links and configuration as well as page compilation.
+Resolve any errors before submitting your contribution.
+
+Return to the repository root and review your changes:
+
+```bash
+cd ..
+git diff --check
+git status --short
+git diff -- docs/docs/development/contributing.md
+```
+
+No mobile, desktop, or backend build is required for this
+documentation-only example.
+
+If you are following this walkthrough only for practice, stop
+here without committing or pushing the sample edit.
+
+### 6. Commit and open a pull request
+
+For a real documentation contribution, stage only the file
+you intended to change. From the repository root, run:
+
+```bash
+git add docs/docs/development/contributing.md
+git commit -m "docs(contributing): clarify issue selection heading"
+git push -u origin docs/contributing-wording
+```
+
+Open a pull request on GitHub using:
+
+- Base repository: `OpenDataEnsemble/ode`
+- Base branch: `dev`
+- Head repository: your fork
+- Compare branch: `docs/contributing-wording`
+
+Use a descriptive Conventional Commit title and complete the
+[pull request template](https://github.com/OpenDataEnsemble/ode/blob/dev/.github/pull_request_template.md).
+Explain what changed, why it helps, and which validation checks
+passed. Link the relevant issue when applicable.
+
+Read the [repository contribution guidelines](https://github.com/OpenDataEnsemble/ode/blob/dev/CONTRIBUTING.md)
+for the full contribution and review process.
+
+After submitting the pull request, monitor its CI checks and
+respond to maintainer feedback.
+
 ## Contribution Process
 
 ### 1. Find Something to Work On
