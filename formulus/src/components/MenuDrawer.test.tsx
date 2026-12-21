@@ -93,10 +93,10 @@ beforeEach(() => {
 test.each([
   ['light', 'dark-text'],
   ['dark', 'light-text'],
-])('renders the signed-in drawer section in %s mode', (mode, color) => {
+])('renders the signed-in drawer section in %s mode', async (mode, color) => {
   mockMode = mode;
   const username = 'a-very-long-username-that-must-not-overlap-the-badge';
-  const screen = render(
+  const screen = await render(
     <MenuDrawerSignedIn userInfo={{ username, role: 'read-write' }} />,
   );
 
@@ -114,7 +114,7 @@ test.each([
 
 test('does not show a username when signed out', async () => {
   mockedGetUserInfo.mockResolvedValue(null);
-  const screen = render(
+  const screen = await render(
     <MenuDrawer
       visible
       onClose={jest.fn()}
