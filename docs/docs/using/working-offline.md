@@ -21,3 +21,7 @@ Formulus can collect and save observations on your phone while you are offline. 
 ### With the phone offline
 
 - [ ] Turn off Wi-Fi and mobile data. Open the form you will use in the field and confirm it loads from the phone.
+
+- [ ] **If your project provides a test profile or an isolated test server**, fill out the intended form offline with fictional values and a unique test label. Submit it and check for the save confirmation. If the form needs a photo or a location, verify the required control works offline using a safe test subject or a project-approved test location.
+
+Submitting saves the observation on the phone. A saved observation can still be waiting to upload. Arrange a test with your project lead if you need to confirm offline saving and have no approved test setup.
