@@ -22,7 +22,7 @@ Formulus can collect and save observations on your phone while you are offline. 
 
 - [ ] Turn off Wi-Fi and mobile data. Open the form you will use in the field and confirm it loads from the phone.
 
-- [ ] **If your project provides a test profile or an isolated test server**, fill out the intended form offline with fictional values and a unique test label. Submit it and check for the save confirmation. If the form needs a photo or a location, verify the required control works offline using a safe test subject or a project-approved test location.
+- [ ] **If you have a profile connected to a project-approved, isolated test server**, fill out the intended form offline with fictional values and a unique test label. Submit it and check for the save confirmation. If the form needs a photo or a location, verify the required control works offline using a safe test subject or a project-approved test location.
 
 Submitting saves the observation on the phone. A saved observation can still be waiting to upload. Arrange a test with your project lead if you need to confirm offline saving and have no approved test setup.
 
@@ -30,7 +30,7 @@ Submitting saves the observation on the phone. A saved observation can still be 
 
 1. Return to a reliable connection and confirm the same project profile is active. In **Sync**, look under **Pending items** for the **Observations** count. This is the total waiting to upload. The section may also show pending **Attachments**.
 2. If items are pending, tap **Sync observations (pull+push)** and wait for it to finish. Check the result and look again for **Pending items**. Check attachments separately if your project collects them.
-3. To confirm receipt of a specific test observation, ask a Synkronus Portal admin to export observations from the same test server after syncing and look for your unique test label. The app’s sync result and pending count describe the sync and its queue. The matching exported record confirms receipt of that observation. Follow [Quick Start’s Portal verification steps](../development/quick-start.md#step-6-verify-data-collection) for the raw JSON export, using your own fictional label and form type.
+3. To confirm receipt of a specific test observation, ask a Synkronus Portal admin to export observations from the same test server after syncing and look for your unique test label. The app’s sync result and pending count describe the sync and its queue. The matching exported record confirms receipt of that observation. Follow [Quick Start’s Portal verification steps](../development/quick-start.md#step-6-verify-data-collection) for the raw JSON export, using your own fictional label and form type. Keep the downloaded ZIP private because it may contain other observations.
 
 ## If a check fails
 
