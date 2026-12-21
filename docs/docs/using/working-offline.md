@@ -31,3 +31,8 @@ Submitting saves the observation on the phone. A saved observation can still be 
 1. Return to a reliable connection and confirm the same project profile is active. In **Sync**, look under **Pending items** for the **Observations** count. This is the total waiting to upload. The section may also show pending **Attachments**.
 2. If items are pending, tap **Sync observations (pull+push)** and wait for it to finish. Check the result and look again for **Pending items**. Check attachments separately if your project collects them.
 3. To confirm receipt of a specific test observation, ask a Synkronus Portal admin to export observations from the same test server after syncing and look for your unique test label. The app’s sync result and pending count describe the sync and its queue. The matching exported record confirms receipt of that observation.
+
+## If a check fails
+
+- **A form is missing or unavailable offline.** Reconnect and recheck the active profile, bundle versions, and form list. If the form still fails, tell your project lead the form name, bundle version, and error before leaving coverage.
+- **Work stays pending after reconnecting.** Keep the observations on the phone. Confirm the connection, project server, and upload access, then retry from **Sync** on a stable connection. If items are still pending, tell your project lead the pending counts and the error message. Keep credentials and observation contents private.
