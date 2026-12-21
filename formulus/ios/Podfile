@@ -50,6 +50,9 @@ target 'Formulus' do
       # :ccache_enabled => true
     )
 
+    # Link the native MapLibre Swift package into the pod and app targets.
+    $MLRN.post_install(installer)
+
     # Xcode 26+ rejects deployment targets below 15.0, but several pods
     # (RNSVG, RNImagePicker, RNCAsyncStorage, ...) still declare 9.0-13.4.
     # Clamp every pod target up to the RN minimum.
