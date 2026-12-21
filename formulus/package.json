@@ -1,7 +1,7 @@
 {
   "name": "formulus-app",
   "version": "1.4.0",
-  "packageManager": "pnpm@11.22.0",
+  "packageManager": "pnpm@11.29.1",
   "type": "module",
   "private": true,
   "license": "MIT",

@@ -2,7 +2,7 @@
   "name": "ode-desktop",
   "private": true,
   "version": "1.4.0",
-  "packageManager": "pnpm@11.22.0",
+  "packageManager": "pnpm@11.29.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
