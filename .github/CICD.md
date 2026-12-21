@@ -427,6 +427,10 @@ The Mac job installs both Apple Rust targets, builds one Tauri app on `macos-15`
 
 Only a published release triggers this job. Once the Desktop checks and all installer builds pass, the job downloads their artifacts, verifies the Mac checksum again and attaches the same files to the existing GitHub release. Only this job gets `contents: write`. A failed run leaves the release itself in place. Check the failed job and rerun it before announcing the installers.
 
+### Windows Store updates
+
+[`desktop-windows-store.yml`](workflows/desktop-windows-store.yml) builds the x64 and ARM64 executables and the combined MSIX bundle independently of the GitHub Release installers. Pull requests and manual runs have no Partner Center access. Stable releases can submit verified bundles through the `microsoft-store` environment after the first publication. See [setup, release modes and recovery](../desktop/docs/WINDOWS_STORE.md#stable-github-releases).
+
 ### Formplayer embed
 
 Production bundles must include embedded formplayer: locally, `pnpm tauri build` uses `pnpm build:tauri` (`beforeBuildCommand` in `tauri.conf.json`). In CI/Rust release jobs, formplayer is built once on Ubuntu and copied into `desktop/public/formplayer_dist/` before each OS build. Copied assets are gitignored locally (see `desktop/README.md`).
