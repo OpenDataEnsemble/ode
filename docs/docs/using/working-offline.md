@@ -37,4 +37,4 @@ Submitting saves the observation on the phone. A saved observation can still be 
 - **A form is missing or unavailable offline.** Reconnect and recheck the active profile, bundle versions, and form list. If the form still fails, tell your project lead the form name, bundle version, and error before leaving coverage.
 - **Work stays pending after reconnecting.** Keep the observations on the phone. Confirm the connection, project server, and upload access, then retry from **Sync** on a stable connection. If items are still pending, tell your project lead the pending counts and the error message. Keep credentials and observation contents private.
 
-See [Sync your data](./synchronization.md) for synchronization background and [Troubleshooting](./troubleshooting.md#quick-fixes-for-data-collectors) for help with connection and form errors.
+See [connection checks for a failed sync](./synchronization.md#sync-failed-error) and [Troubleshooting](./troubleshooting.md#quick-fixes-for-data-collectors) for help with connection and form errors.
