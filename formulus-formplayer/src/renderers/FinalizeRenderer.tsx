@@ -389,6 +389,7 @@ const FinalizeRenderer = ({ data }: ControlProps) => {
                     path,
                     true,
                     fullSchema as JsonSchema7 | undefined,
+                    core?.data,
                   ) === null)
               ) {
                 const title =

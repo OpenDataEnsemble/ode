@@ -1435,6 +1435,7 @@ function App() {
         path,
         event.detail?.required === true,
         schema ?? undefined,
+        dataRef.current,
       );
       if (pageIndex !== null) {
         window.dispatchEvent(

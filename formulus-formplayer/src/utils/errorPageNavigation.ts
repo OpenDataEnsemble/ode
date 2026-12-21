@@ -68,7 +68,12 @@ export function instancePathMatchesControlScope(
 ): boolean {
   if (!scope) return false;
   const normalized = normalizeErrorInstancePath(instancePath);
-  if (required) return requiredControlPrefix(normalized, scope) !== null;
+  if (required) {
+    return (
+      isRequiredDataPathSafe(normalized) &&
+      requiredControlPrefix(normalized, scope) !== null
+    );
+  }
   if (scopeToInstancePathRegex(scope)?.test(normalized)) return true;
 
   const leaf = normalized.split('/').filter(Boolean).pop();
@@ -76,9 +81,30 @@ export function instancePathMatchesControlScope(
   return scope.includes(leaf);
 }
 
+function isRequiredDataPathSafe(path: string, data?: unknown): boolean {
+  const segments = path.slice(1).split('/').map(decodePointerSegment);
+  // JSON Forms joins segments with dots and writes with Lodash. Empty segments,
+  // path syntax, and keys rejected by the writer cannot address a literal field.
+  if (
+    segments.some(
+      segment =>
+        !segment ||
+        /[.[\]]/.test(segment) ||
+        ['__proto__', 'constructor', 'prototype'].includes(segment),
+    )
+  ) {
+    return false;
+  }
+
+  // Lodash prefers an existing literal root key over a parsed nested path.
+  return !(
+    segments.length > 1 &&
+    data != null &&
+    Object.prototype.hasOwnProperty.call(data, segments.join('.'))
+  );
+}
+
 function requiredControlPrefix(path: string, scope: string): string | null {
-  // Empty property segments can resolve to the document instead of a field.
-  if (path.slice(1).split('/').includes('')) return null;
   const prefix = scopeToInstancePathRegex(scope)?.exec(path)?.[0];
   if (!prefix) return null;
   const intended = prefix.slice(1).split('/').map(decodePointerSegment);
@@ -221,8 +247,10 @@ export function findSwipePageIndexForInstancePath(
   headerFields: string[] = [],
   required = false,
   schema?: JsonSchema7,
+  data?: unknown,
 ): number | null {
   const normalized = normalizeErrorInstancePath(instancePath);
+  if (required && !isRequiredDataPathSafe(normalized, data)) return null;
   const topLevelField = normalized
     .replace(/^\//, '')
     .split('/')
@@ -259,6 +287,7 @@ export function resolveErrorPageIndex(
   errorPath: string,
   required = false,
   schema?: JsonSchema7,
+  data?: unknown,
 ): number | null {
   const { layouts, headerFields } = getSwipeLayoutPages(uischema);
   if (layouts.length === 0) return null;
@@ -268,6 +297,7 @@ export function resolveErrorPageIndex(
     headerFields,
     required,
     schema,
+    data,
   );
 }
 

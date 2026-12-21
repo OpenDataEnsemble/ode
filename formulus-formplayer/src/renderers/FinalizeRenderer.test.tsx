@@ -473,55 +473,101 @@ describe('required field finalization', () => {
     },
   );
 
-  it('reproduces navigation from a literal dotted error to a control bound to the nested value', async () => {
-    const submit = await initializeForm({
-      formType: 'synthetic-dotted-path',
-      params: { profileId: 'synthetic-test-profile' },
-      formSchema: {
-        type: 'object',
-        properties: {
-          name: { type: 'string' },
-          'a.b': { type: 'string', title: 'Literal dotted value' },
-          a: { type: 'object', properties: { b: { type: 'string' } } },
+  it.each([
+    ['literal dotted key', true, false],
+    ['existing literal alias for a nested key', false, true],
+    ['ordinary nested key', false, false],
+  ] as const)(
+    'only offers a safe required action for %s',
+    async (_case, literalRequired, hasAlias) => {
+      const submit = await initializeForm({
+        formType: 'synthetic-dotted-path',
+        params: { profileId: 'synthetic-test-profile' },
+        formSchema: {
+          type: 'object',
+          properties: {
+            name: { type: 'string' },
+            'a.b': { type: 'string', title: 'Literal dotted value' },
+            a: {
+              type: 'object',
+              properties: { b: { type: 'string', title: 'Nested value' } },
+              required: literalRequired ? [] : ['b'],
+            },
+          },
+          required: literalRequired ? ['a.b'] : [],
         },
-        required: ['a.b'],
-      },
-      uiSchema: {
-        type: 'SwipeLayout',
-        elements: [
-          {
-            type: 'Group',
-            elements: [{ type: 'Control', scope: '#/properties/name' }],
-          },
-          {
-            type: 'Group',
-            elements: [{ type: 'Control', scope: '#/properties/a.b' }],
-          },
-          {
-            type: 'Group',
-            elements: [
-              { type: 'Control', scope: '#/properties/a/properties/b' },
-            ],
-          },
-        ],
-      },
-      savedData: { name: 'Preserved name', a: { b: 'Preserved nested value' } },
-      skipDraftSelection: true,
-    } as FormInitData);
-    expect(await showFinalize(3)).toBeDisabled();
-    await userEvent.click(
-      screen.getByRole('button', {
-        name: /Literal dotted value: This field is required/i,
-      }),
-    );
-    const literalControl = await waitFor(() => {
-      const input = document.getElementById('#/properties/a.b');
-      expect(input).toBeInstanceOf(HTMLInputElement);
-      return input as HTMLInputElement;
-    });
-    expect(literalControl).toHaveValue('Preserved nested value');
-    expect(submit).not.toHaveBeenCalled();
-  });
+        uiSchema: {
+          type: 'SwipeLayout',
+          elements: [
+            {
+              type: 'Group',
+              elements: [{ type: 'Control', scope: '#/properties/name' }],
+            },
+            {
+              type: 'Group',
+              elements: [{ type: 'Control', scope: '#/properties/a.b' }],
+            },
+            {
+              type: 'Group',
+              elements: [
+                { type: 'Control', scope: '#/properties/a/properties/b' },
+              ],
+            },
+          ],
+        },
+        savedData: {
+          name: 'Preserved name',
+          a: literalRequired ? { b: 'Preserved nested value' } : {},
+          ...(hasAlias ? { 'a.b': 'Preserved literal value' } : {}),
+        },
+        skipDraftSelection: true,
+      } as FormInitData);
+      const finalize = await showFinalize(3);
+      expect(finalize).toBeDisabled();
+      const action = screen.queryByRole('button', {
+        name: /(?:Literal dotted|Nested) value: This field is required/i,
+      });
+      if (literalRequired || hasAlias) {
+        expect(action).not.toBeInTheDocument();
+        expect(screen.getByRole('note')).toHaveTextContent(
+          literalRequired ? '/a.b' : '/a/b',
+        );
+        if (hasAlias)
+          expect(
+            screen.getByText('Preserved literal value'),
+          ).toBeInTheDocument();
+        await userEvent.click(finalize);
+        expect(submit).not.toHaveBeenCalled();
+        await userEvent.click(screen.getByRole('button', { name: 'Previous' }));
+        expect(
+          document.getElementById('#/properties/a/properties/b'),
+        ).toHaveValue(literalRequired ? 'Preserved nested value' : '');
+        return;
+      }
+
+      expect(action).toBeInTheDocument();
+      await userEvent.click(action!);
+      const input = await waitFor(() => {
+        const field = document.getElementById('#/properties/a/properties/b');
+        expect(field).toBeInstanceOf(HTMLInputElement);
+        return field as HTMLInputElement;
+      });
+      await userEvent.type(input, 'Valid nested value');
+      const ready = await showFinalize(3);
+      await waitFor(() => expect(ready).toBeEnabled());
+      await userEvent.click(ready);
+      await waitFor(() =>
+        expect(submit).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.objectContaining({
+            name: 'Preserved name',
+            a: { b: 'Valid nested value' },
+          }),
+        ),
+      );
+      expect(submit.mock.calls[0]?.[1]).not.toHaveProperty(['a.b']);
+    },
+  );
 
   it('keeps a reachable error keyboard-actionable alongside an unavailable field', async () => {
     const submit = await openForm({});

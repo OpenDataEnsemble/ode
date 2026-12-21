@@ -146,6 +146,34 @@ describe('resolveErrorPageIndex', () => {
     expect(resolveErrorPageIndex(layoutWith(scope), path, true)).toBe(0);
   });
 
+  it.each(['a.b', 'a[0]', '__proto__', 'constructor', 'prototype'])(
+    'rejects a required target the writer cannot address literally: %s',
+    key => {
+      const layout = layoutWith(`#/properties/${key}`);
+      expect(resolveErrorPageIndex(layout, `/${key}`, true)).toBeNull();
+      expect(resolveErrorPageIndex(layout, `/${key}`)).toBe(0);
+    },
+  );
+
+  it('rejects ambiguous property segments in default array cells', () => {
+    const layout = layoutWith('#/properties/people');
+    const schema = {
+      type: 'object' as const,
+      properties: {
+        people: {
+          type: 'array' as const,
+          items: {
+            type: 'object' as const,
+            properties: { 'a.b': { type: 'string' as const } },
+          },
+        },
+      },
+    };
+    expect(
+      resolveErrorPageIndex(layout, '/people/0/a.b', true, schema),
+    ).toBeNull();
+  });
+
   it('does not decode a percent-encoded property name for navigation', () => {
     expect(
       resolveErrorPageIndex(
