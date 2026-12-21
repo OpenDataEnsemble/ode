@@ -60,6 +60,29 @@ When reporting issues on GitHub, please include:
 - **Error messages**: Any error messages or logs
 - **Screenshots**: If applicable, screenshots showing the issue
 
+### Before you share screenshots or logs
+
+Screenshots and logs can contain more than the error. Before attaching anything to a public issue, check it for and redact:
+
+- Passwords and tokens (including `Authorization` headers)
+- QR codes
+- Names, email addresses and other identifying details of people in the data
+- Household or observation locations and other identifying observation data
+
+For example (fictional), this log line contains details that should not be posted:
+
+```
+2026-01-01T09:00:00Z ODE 1.0.0 ERROR sync pull failed: POST /api/sync/pull 401 for user "jane.doe@example.com" household at (-1.2345, 36.7890) Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJqYW5lLTk5OTkifQ
+```
+
+Redacted, it keeps everything needed to diagnose the problem:
+
+```
+2026-01-01T09:00:00Z ODE 1.0.0 ERROR sync pull failed: POST /api/sync/pull 401 for user [redacted] household at [redacted] Authorization: Bearer [redacted]
+```
+
+If what you found involves credentials, tokens, identifiable observation data, or a security vulnerability, do not post it in a public issue. Use the private channel on the [Contact page](https://opendataensemble.org/contact/) instead.
+
 See [Reporting Issues on GitHub](https://github.com/OpenDataEnsemble/ode/issues/new) to create a new issue.
 
 ## Contributing

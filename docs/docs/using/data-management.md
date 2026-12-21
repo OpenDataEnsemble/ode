@@ -108,5 +108,5 @@ Observations are synchronized between devices and the server automatically. See 
 ## Next Steps
 
 - Learn about [synchronization](/using/synchronization) in detail
-- Review the [API Reference](/reference/api/endpoints) for programmatic access
+- Review the [API Reference](/docs/reference/rest-api/overview) for programmatic access
 - Use ODE Desktop **Export** for local Parquet; use Portal/CLI for server ZIP dumps

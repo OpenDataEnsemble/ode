@@ -3191,6 +3191,7 @@ name = "odedesktop"
 version = "1.4.0"
 dependencies = [
  "arrow",
+ "cc",
  "chrono",
  "clap",
  "dirs",

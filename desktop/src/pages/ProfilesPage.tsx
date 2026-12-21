@@ -77,7 +77,9 @@ function emptyProfile(dataDirectory: string): ServerProfile {
   };
 }
 
-export function ProfilesPage() {
+export function ProfilesPage({
+  sandboxed = false,
+}: { sandboxed?: boolean } = {}) {
   const {
     profiles,
     activeProfileId,
@@ -615,15 +617,17 @@ export function ProfilesPage() {
             </p>
           ) : null}
           <div className="button-row">
-            <button
-              type="button"
-              className="secondary btn-icon"
-              onClick={() => void moveWorkspaceToFolder()}>
-              <span className="material-symbols-outlined" aria-hidden>
-                drive_file_move
-              </span>
-              Move workspace…
-            </button>
+            {!sandboxed && (
+              <button
+                type="button"
+                className="secondary btn-icon"
+                onClick={() => void moveWorkspaceToFolder()}>
+                <span className="material-symbols-outlined" aria-hidden>
+                  drive_file_move
+                </span>
+                Move workspace…
+              </button>
+            )}
             <button
               type="button"
               className="secondary btn-icon"
@@ -646,7 +650,7 @@ export function ProfilesPage() {
         </div>
       ) : null}
 
-      {active ? <LocalToolsPanel /> : null}
+      {active && !sandboxed ? <LocalToolsPanel /> : null}
     </section>
   );
 }

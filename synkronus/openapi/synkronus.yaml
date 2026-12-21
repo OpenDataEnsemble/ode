@@ -565,7 +565,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
 
-  /api/users/{username}:
+  /api/users/delete/{username}:
     delete:
       operationId: deleteUser
       summary: Delete a user (admin only)

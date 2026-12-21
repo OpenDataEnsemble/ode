@@ -34,7 +34,7 @@ Use `pnpm run build:copy` to build the project and copy the bundle into the Form
 ## Internationalization
 
 - **ODE chrome** — `src/locales/{en,pt,fr,sw}.json`, wired via `createOdeI18n()` and JsonForms `i18n`. Host sets `params.locale`.
-- **Form copy** — optional `translations` objects on `ui.json`; merged once at init by `applyFormUiTranslations()`. See [form translations](https://opendataensemble.org/docs/guides/form-translations).
+- **Form copy** — optional `translations` objects on `ui.json`; merged once at init by `applyFormUiTranslations()`. See [form translations](https://docs.opendataensemble.org/docs/guides/form-translations).
 
 ## Javascript interface
 
@@ -84,17 +84,17 @@ The React Native host passes `FormInitData` into the WebView (including `params`
 - **Reserved top-level `params` keys** (not treated as observation fields): `defaultData`, `theme`, `darkMode`, `themeColors`. If the host adds more non-data parameters later, the formplayer’s `FORMPARAMS_NON_DATA_KEYS` in `src/utils/formObservationData.ts` should be extended in lockstep.
 - **Legacy prefills**: If `defaultData` is missing, the formplayer copies other top-level `params` keys except the reserved keys above.
 - **Sanitization**: When the schema defines non-empty root `properties`, loaded and submitted data are filtered to those keys plus `locale` (so older polluted rows are cleaned on edit/save). Schemas with missing or empty root `properties` pass data through unchanged.
-- **Clear-on-hide**: A Control with a `SHOW`/`HIDE` rule that starts (or becomes) hidden has its value **deleted**. Injected stamps must stay schema + `defaultData` only—never a hidden Control on the real field. Prefer `headerFields` or a computed/`lbl_*` display proxy. See [form-design](https://opendataensemble.org/docs/guides/form-design#conditional-logic-in-ode-forms).
+- **Clear-on-hide**: A Control with a `SHOW`/`HIDE` rule that starts (or becomes) hidden has its value **deleted**. Injected stamps must stay schema + `defaultData` only—never a hidden Control on the real field. Prefer `headerFields` or a computed/`lbl_*` display proxy. See [form-design](https://docs.opendataensemble.org/docs/guides/form-design#conditional-logic-in-ode-forms).
 
 ## Custom validators that mutate data
 
 Custom validators (`ui.json` → `options.customValidators`) may **mutate** `data` in place (e.g. auto-numbering embedded sub-observation rows). After each change and before finalize, Formplayer re-dispatches form state when mutations are detected so sub-observation tables and computed displays update immediately.
 
-**Per-session scope:** Validators run only in the **active** Formplayer session. A validator on the root form does not run when the enumerator adds a row inside an open **child** sub-observation form. For multi-level embedded trees, attach validators on **each** form where rows are added. Author docs: [Custom Extensions — nested sessions](https://opendataensemble.org/docs/guides/custom-extensions#nested-sessions-and-custom-validators).
+**Per-session scope:** Validators run only in the **active** Formplayer session. A validator on the root form does not run when the enumerator adds a row inside an open **child** sub-observation form. For multi-level embedded trees, attach validators on **each** form where rows are added. Author docs: [Custom Extensions — nested sessions](https://docs.opendataensemble.org/docs/guides/custom-extensions#nested-sessions-and-custom-validators).
 
 ## Sub-observation `skipFinalize`
 
-`skipFinalize` **omits the Finalize page** only. **Done** on the last content page still runs AJV + that form’s custom validators, then returns `formData` to the parent via `SubObservationQuestionRenderer`. Parent-level validators (denormalized indexes, global numbering) do not run in the child session. See [Custom Extensions — validation and skipFinalize](https://opendataensemble.org/docs/guides/custom-extensions#validation-and-skipfinalize).
+`skipFinalize` **omits the Finalize page** only. **Done** on the last content page still runs AJV + that form’s custom validators, then returns `formData` to the parent via `SubObservationQuestionRenderer`. Parent-level validators (denormalized indexes, global numbering) do not run in the child session. See [Custom Extensions — validation and skipFinalize](https://docs.opendataensemble.org/docs/guides/custom-extensions#validation-and-skipfinalize).
 
 ## Sub-observation `parentKey`
 

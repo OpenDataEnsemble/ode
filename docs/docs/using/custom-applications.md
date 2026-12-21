@@ -117,7 +117,7 @@ See also [Custom app (Workbench)](/docs/using/ode-desktop/workbench-custom-app) 
 
 ## Next Steps
 
-- Read the [Custom Applications guide](/guides/custom-apps/overview) for detailed information
-- Learn about [app bundle structure](/guides/custom-apps/app-bundle-structure)
-- Explore [custom renderers](/guides/custom-apps/custom-renderers)
+- Read the [Custom Applications guide](/docs/guides/building-custom-apps) for detailed information
+- Learn about [app bundle structure](/docs/reference/app-bundle-format)
+- Explore [custom renderers](/docs/guides/custom-question-types)
 

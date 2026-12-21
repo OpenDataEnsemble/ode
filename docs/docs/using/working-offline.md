@@ -4,68 +4,37 @@ sidebar_position: 6
 
 # Working Offline
 
-ODE is designed to work seamlessly in offline conditions, allowing data collection to continue regardless of network connectivity.
+Formulus can collect and save observations on your phone while you are offline. Use this checklist on the phone you will take into the field, before you leave reliable coverage.
 
-## Offline Capabilities
+## Before departure
 
-When offline, you can:
+### While you are online
 
-- Create new observations
-- Edit existing observations
-- Delete observations
-- View all locally stored observations
-- Fill out forms completely
+- [ ] Open **Menu** and check the **Active profile** name. Tap it to open **Profiles** if you need to select the project profile. Confirm the **Server URL** in that profile’s connection settings with your project lead, then sign in while you have coverage. Check that **Menu** shows the expected account. If you will upload observations, the account needs **Read-write** or **Admin** access.
 
-All changes are stored locally and synchronized when connectivity is restored.
+- [ ] Open **Sync** and find **App bundle**. If **Update** is available, tap it and wait for it to finish. Check that **Local** and **Server** show the same version and that it is the version your project expects. If the app asks you to sync pending work first, check that the sync succeeds before relying on the update.
+- [ ] In **Forms** or your project’s custom app, open each form you will need. Check that it is the expected form and that you can start a new observation.
 
-## Local Storage
+- [ ] Check free space in the phone’s storage settings. Leave room for the planned observations and any photos or recordings. Check the battery level, charge the phone, and pack a compatible cable and power bank or arrange charging in the field.
+- [ ] **If your forms use attachments or location**, try the relevant controls on this phone. For example, take a fictional test photo or try a location capture while you can still resolve permission prompts. Grant only the permissions your project needs.
 
-Observations are stored locally on the device using WatermelonDB, a reactive database optimized for React Native. This ensures:
+### With the phone offline
 
-- Fast access to data
-- Reliable storage
-- Efficient querying
-- Automatic conflict resolution
+- [ ] Turn off Wi-Fi and mobile data. Open the form you will use in the field and confirm it loads from the phone.
 
-## Synchronization When Online
+- [ ] **If you have a profile connected to a project-approved, isolated test server**, fill out the intended form offline with fictional values and a unique test label. Submit it and check for the save confirmation. If the form needs a photo or a location, verify the required control works offline using a safe test subject or a project-approved test location.
 
-When network connectivity is restored:
+Submitting saves the observation on the phone. A saved observation can still be waiting to upload. Arrange a test with your project lead if you need to confirm offline saving and have no approved test setup.
 
-1. The app automatically detects connectivity
-2. Synchronization begins automatically
-3. Local changes are pushed to the server
-4. New data is pulled from the server
-5. Conflicts are resolved automatically
+## When you reconnect
 
-## Offline Indicators
+1. Return to a reliable connection and confirm the same project profile is active. In **Sync**, look under **Pending items** for the **Observations** count. This is the total waiting to upload. The section may also show pending **Attachments**.
+2. If items are pending, tap **Sync observations (pull+push)** and wait for it to finish. Check the result and look again for **Pending items**. Check attachments separately if your project collects them.
+3. To confirm receipt of a specific test observation, ask a Synkronus Portal admin to export observations from the same test server after syncing and look for your unique test label. The app’s sync result and pending count describe the sync and its queue. The matching exported record confirms receipt of that observation. Follow [Quick Start’s Portal verification steps](../development/quick-start.md#step-6-verify-data-collection) for the raw JSON export, using your own fictional label and form type. Keep the downloaded ZIP private because it may contain other observations.
 
-The app provides visual indicators for offline status:
+## If a check fails
 
-- Connection status in the app header
-- Sync status for individual observations
-- Notification when sync completes
+- **A form is missing or unavailable offline.** Reconnect and recheck the active profile, bundle versions, and form list. If the form still fails, tell your project lead the form name, bundle version, and error before leaving coverage.
+- **Work stays pending after reconnecting.** Keep the observations on the phone. Confirm the connection, project server, and upload access, then retry from **Sync** on a stable connection. If items are still pending, tell your project lead the pending counts and the error message. Keep credentials and observation contents private.
 
-## Best Practices
-
-When working offline:
-
-- Ensure sufficient device storage for observations
-- Regularly sync when connectivity is available
-- Monitor sync status to identify any issues
-- Keep the app updated to ensure optimal offline performance
-
-## Limitations
-
-While offline, you cannot:
-
-- Access server-side features
-- Download new forms (unless previously cached)
-- Access real-time collaboration features
-- View server-side analytics
-
-## Next Steps
-
-- Learn about [synchronization](/using/synchronization) in detail
-- Review [troubleshooting](/using/troubleshooting) for offline issues
-- Explore [data management](/using/data-management) features
-
+See [connection checks for a failed sync](./synchronization.md#sync-failed-error) and [Troubleshooting](./troubleshooting.md#quick-fixes-for-data-collectors) for help with connection and form errors.

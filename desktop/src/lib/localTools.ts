@@ -91,6 +91,6 @@ export function buildAgentPrompt(
     '',
     dataLine,
     '',
-    'Parquet exports (one file per form type) and load snippets for R, Python, Stata, and Julia are created in ODE Desktop → Export. Documentation: https://opendataensemble.org/docs/',
+    'Parquet exports (one file per form type) and load snippets for R, Python, Stata, and Julia are created in ODE Desktop → Export. Documentation: https://docs.opendataensemble.org/docs/',
   ].join('\n');
 }

@@ -189,6 +189,10 @@ Triggered by the `release: published` event:
   - Builds a signed **universal release APK** and **AAB**
   - Attaches them to the `v1.2.0` GitHub Release
 
+- **ODE Desktop for Windows** ([Store workflow](.github/workflows/desktop-windows-store.yml))
+  - Use a stable tag from `main` matching the Desktop version. The Store job verifies the x64 and ARM64 bundle and keeps it out of public release downloads.
+  - Check [Windows Store release settings](desktop/docs/WINDOWS_STORE.md#stable-github-releases) before publishing. With submission enabled, publishing a GitHub release starts a Store update after package verification. Microsoft handles certification and the selected publication mode.
+
 ### 5. Usage of a full release
 
 - This GitHub Release is the **single source of truth** for:

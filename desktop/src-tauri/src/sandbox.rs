@@ -1,0 +1,395 @@
+//! The Mac sandbox must restore a grant before any migrations, mkdirs or SQLite opens.
+use super::{
+    AppConfigFile, AppCtxHandle, CustodianError, ServerProfile, active_profile_ref,
+    default_app_config, ensure_workspace_layout, init_db, initialize_desktop,
+    sqlite_path_for_workspace, workspace_access,
+};
+use rusqlite::{Connection, OpenFlags};
+use serde::Serialize;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use tauri::{AppHandle, Manager};
+use tauri_plugin_dialog::DialogExt;
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct Startup {
+    sandboxed: bool,
+    reconnect_path: Option<String>,
+}
+
+// Only a missing file means first launch. A broken file must never be
+// replaced with an empty profile, even if a previous launch was interrupted.
+fn saved_config(path: &Path) -> Result<Option<AppConfigFile>, String> {
+    let raw = match fs::read(path) {
+        Ok(raw) => raw,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(format!("Cannot read {}: {e}", path.display())),
+    };
+    let config: AppConfigFile = serde_json::from_slice(&raw)
+        .map_err(|e| format!("Cannot read profiles in {}: {e}", path.display()))?;
+    if config.schema_version != super::schema_version_default() {
+        return Err(
+            "Unsupported profile format. Open it with a compatible version of ODE Desktop.".into(),
+        );
+    }
+    active_profile_ref(&config)?;
+    Ok(Some(config))
+}
+
+fn folder(profile: &ServerProfile) -> Result<&Path, String> {
+    let path = Path::new(profile.workspace_path.as_deref().unwrap_or_default());
+    if !path.is_absolute() || Path::new(&profile.database_path) != sqlite_path_for_workspace(path) {
+        return Err("The saved profile and workspace paths disagree. Check the profile backup before continuing.".into());
+    }
+    Ok(path)
+}
+
+fn verify_database(path: &Path) -> Result<(), String> {
+    let database = sqlite_path_for_workspace(path);
+    let conn =
+        Connection::open_with_flags(&database, OpenFlags::SQLITE_OPEN_READ_WRITE).map_err(|e| {
+            format!(
+                "Cannot open the existing database at {}: {e}",
+                database.display()
+            )
+        })?;
+    conn.prepare("SELECT id, payload, dirty FROM observations LIMIT 0")
+        .map_err(|e| {
+            format!(
+                "Cannot read the saved observations at {}: {e}",
+                database.display()
+            )
+        })?;
+    Ok(())
+}
+
+// Re-authorizing an existing profile is never a request to move or initialize it.
+fn reconnect(
+    path: &Path,
+    selected: &Path,
+    authorize: impl FnOnce(&Path) -> bool,
+) -> Result<(), String> {
+    if selected != path {
+        return Err(format!("Choose the original folder at {}.", path.display()));
+    }
+    verify_database(path)?;
+    if !authorize(path) {
+        return Err(
+            "macOS could not save permission for this workspace. Select the folder again.".into(),
+        );
+    }
+    Ok(())
+}
+
+fn restore(path: &Path, data_dir: &Path, app: &AppHandle, prompt: bool) -> Result<bool, String> {
+    if workspace_access::access(path, data_dir, false) && verify_database(path).is_ok() {
+        return Ok(true);
+    }
+    if !prompt {
+        return Ok(false);
+    }
+    let Some(selected) = app
+        .dialog()
+        .file()
+        .set_title(format!(
+            "Reconnect the original workspace at {}",
+            path.display()
+        ))
+        .blocking_pick_folder()
+    else {
+        return Ok(false);
+    };
+    let selected = selected.into_path().map_err(|e| e.to_string())?;
+    reconnect(path, &selected, |p| {
+        workspace_access::access(p, data_dir, true)
+    })?;
+    Ok(true)
+}
+
+// Invoked only for brand-new profiles or an explicit change in Profiles.
+// An existing workspace must already have a valid database. Refuse to
+// initialize an old layout, a partial backup or an unrelated nonempty folder.
+pub(super) fn provision(path: &Path, data_dir: &Path) -> Result<(), String> {
+    if !path.is_absolute() {
+        return Err("Choose an absolute workspace path using Browse.".into());
+    }
+    if sqlite_path_for_workspace(path)
+        .try_exists()
+        .map_err(|e| e.to_string())?
+    {
+        verify_database(path)?;
+        return remember(path, data_dir);
+    }
+    if path.try_exists().map_err(|e| e.to_string())? {
+        for entry in fs::read_dir(path).map_err(|e| e.to_string())? {
+            if entry.map_err(|e| e.to_string())?.file_name() != ".DS_Store" {
+                return Err(
+                    "Select an empty folder or an existing ODE workspace with its database.".into(),
+                );
+            }
+        }
+    }
+    remember(path, data_dir)?;
+    ensure_workspace_layout(path)?;
+    let db = Connection::open(sqlite_path_for_workspace(path)).map_err(|e| e.to_string())?;
+    init_db(&db)?;
+    Ok(())
+}
+
+fn remember(path: &Path, data_dir: &Path) -> Result<(), String> {
+    if !workspace_access::access(path, data_dir, true) {
+        return Err("Choose the workspace using Browse to grant macOS folder access.".into());
+    }
+    Ok(())
+}
+
+pub(super) fn prepare_profile(
+    ctx: &AppCtxHandle,
+    profile: &mut ServerProfile,
+    path: &Path,
+) -> Result<(), String> {
+    let unchanged = {
+        let cfg = ctx.config.lock().map_err(|_| "failed to lock config")?;
+        cfg.profiles
+            .iter()
+            .any(|p| p.id == profile.id && p.workspace_path == profile.workspace_path)
+    };
+    if unchanged {
+        verify_database(path)?;
+    } else {
+        provision(path, &ctx.data_dir)?;
+    }
+    profile.database_path = sqlite_path_for_workspace(path)
+        .to_string_lossy()
+        .into_owned();
+    profile.attachments_path = None;
+    profile.default_app_mode = super::DefaultAppMode::DataManagement;
+    profile.custom_app_developer_mode = false;
+    profile.local_tools_enabled = false;
+    Ok(())
+}
+
+pub(super) fn check_switch(ctx: &AppCtxHandle, id: &str, app: &AppHandle) -> Result<(), String> {
+    if workspace_access::enabled() {
+        let path = {
+            let cfg = ctx.config.lock().map_err(|_| "failed to lock config")?;
+            let profile = cfg
+                .profiles
+                .iter()
+                .find(|p| p.id == id)
+                .ok_or("profile not found")?;
+            folder(profile)?.to_path_buf()
+        };
+        if !restore(&path, &ctx.data_dir, app, true)? {
+            return Err(
+                "Workspace access was cancelled. Your active profile has not changed.".into(),
+            );
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn open_database(path: &Path) -> Result<Connection, CustodianError> {
+    if workspace_access::enabled() {
+        return Ok(Connection::open_with_flags(
+            path,
+            OpenFlags::SQLITE_OPEN_READ_WRITE,
+        )?);
+    }
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    Ok(Connection::open(path)?)
+}
+
+pub(super) fn save_config(
+    path: &Path,
+    cfg: &AppConfigFile,
+    previous: &AppConfigFile,
+    data_dir: &Path,
+) -> Result<(), CustodianError> {
+    let bytes = serde_json::to_vec_pretty(cfg)?;
+    if !workspace_access::enabled() {
+        fs::write(path, bytes)?;
+        return Ok(());
+    }
+    let tmp = path.with_extension("json.new");
+    fs::write(&tmp, bytes)?;
+    fs::rename(tmp, path)?;
+    for profile in &previous.profiles {
+        if let Some(ws) = profile.workspace_path.as_deref()
+            && !cfg
+                .profiles
+                .iter()
+                .any(|p| p.workspace_path.as_deref() == Some(ws))
+        {
+            workspace_access::forget(Path::new(ws), data_dir);
+        }
+    }
+    Ok(())
+}
+
+// Delay publishing AppCtx until recovery succeeds. No other command can
+// accidentally open a new database from a disconnected profile meanwhile.
+#[tauri::command]
+pub(super) async fn prepare_desktop(app: AppHandle, reconnect: bool) -> Result<Startup, String> {
+    static STARTUP: Mutex<()> = Mutex::new(());
+    let _guard = STARTUP.lock().map_err(|_| "failed to lock startup")?;
+    if workspace_access::missing_entitlement() {
+        return Err(
+            "The Mac app is missing its sandbox entitlement. Reinstall a correctly signed build."
+                .into(),
+        );
+    }
+    let sandboxed = workspace_access::enabled();
+    let ready = Startup {
+        sandboxed,
+        reconnect_path: None,
+    };
+    if app.try_state::<AppCtxHandle>().is_some() {
+        return Ok(ready);
+    }
+    if !sandboxed {
+        return Err("Desktop initialization did not complete.".into());
+    }
+    let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let config_path: PathBuf = app
+        .path()
+        .app_config_dir()
+        .map_err(|e| e.to_string())?
+        .join("config.json");
+    let cfg = if let Some(cfg) = saved_config(&config_path)? {
+        let path = folder(active_profile_ref(&cfg)?)?;
+        if !restore(path, &data_dir, &app, reconnect)? {
+            return Ok(Startup {
+                sandboxed,
+                reconnect_path: Some(path.display().to_string()),
+            });
+        }
+        cfg
+    } else {
+        let mut cfg = default_app_config(&data_dir);
+        cfg.profiles[0].local_tools_enabled = false;
+        provision(folder(active_profile_ref(&cfg)?)?, &data_dir)?;
+        cfg
+    };
+    initialize_desktop(&app, config_path, data_dir, cfg)?;
+    Ok(ready)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Fixture(PathBuf);
+
+    impl Fixture {
+        fn new() -> Self {
+            let root = std::env::temp_dir().join(format!("ode-sandbox-{}", uuid::Uuid::new_v4()));
+            fs::create_dir(&root).unwrap();
+            Self(root)
+        }
+    }
+
+    impl Drop for Fixture {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn backup_preserves_pending_data_and_cannot_overwrite_the_source_or_an_earlier_copy() {
+        let dir = Fixture::new();
+        let path = dir.0.join("workspace");
+        provision(&path, &dir.0).unwrap();
+        let archive = dir.0.join("backup.zip");
+        let pending = "attachments/pending/note.txt";
+        fs::write(path.join(pending), "unsent").unwrap();
+        assert!(crate::write_workspace_backup(&path, &path.join("backup.zip")).is_err());
+        crate::write_workspace_backup(&path, &archive).unwrap();
+        assert!(crate::write_workspace_backup(&path, &archive).is_err());
+        let mut zip = zip::ZipArchive::new(fs::File::open(&archive).unwrap()).unwrap();
+        assert!(zip.by_name("sqlite/custodian.sqlite3").unwrap().size() > 0);
+        assert_eq!(
+            std::io::read_to_string(zip.by_name(pending).unwrap()).unwrap(),
+            "unsent"
+        );
+        fs::remove_file(sqlite_path_for_workspace(&path)).unwrap();
+        let partial = dir.0.join("partial.zip");
+        assert!(crate::write_workspace_backup(&path, &partial).is_err());
+        assert!(!partial.exists());
+    }
+
+    #[test]
+    fn only_a_missing_config_is_a_first_launch() {
+        let dir = Fixture::new();
+        let file = dir.0.join("config.json");
+        assert!(saved_config(&file).unwrap().is_none());
+        assert!(saved_config(&dir.0).is_err());
+        for raw in ["", "{", r#"{"profiles":[],"activeProfileId":"missing"}"#] {
+            fs::write(&file, raw).unwrap();
+            assert!(saved_config(&file).is_err());
+            assert_eq!(fs::read_to_string(&file).unwrap(), raw);
+        }
+        let mut config = default_app_config(&dir.0);
+        config.schema_version += 1;
+        fs::write(&file, serde_json::to_vec(&config).unwrap()).unwrap();
+        assert!(saved_config(&file).is_err());
+    }
+
+    #[test]
+    fn reconnect_never_creates_a_missing_database_or_adopts_a_partial_backup() {
+        let dir = Fixture::new();
+        let ws = dir.0.join("external");
+        assert!(reconnect(&ws, &ws, |_| true).is_err());
+        assert!(!ws.exists());
+        fs::create_dir_all(ws.join("attachments/pending")).unwrap();
+        assert!(provision(&ws, &dir.0).is_err());
+        assert!(!sqlite_path_for_workspace(&ws).exists());
+        fs::create_dir_all(ws.join("sqlite")).unwrap();
+        fs::write(sqlite_path_for_workspace(&ws), b"unreadable").unwrap();
+        assert!(reconnect(&ws, &ws, |_| true).is_err());
+        assert_eq!(
+            fs::read(sqlite_path_for_workspace(&ws)).unwrap(),
+            b"unreadable"
+        );
+    }
+
+    #[test]
+    fn denied_then_restored_access_keeps_the_profile_offline_edit_and_pending_attachment() {
+        let dir = Fixture::new();
+        let config = default_app_config(&dir.0);
+        let file = dir.0.join("config.json");
+        let bytes = serde_json::to_vec(&config).unwrap();
+        fs::write(&file, &bytes).unwrap();
+        let saved = saved_config(&file).unwrap().unwrap();
+        let profile = active_profile_ref(&saved).unwrap();
+        let path = folder(profile).unwrap();
+        provision(path, &dir.0).unwrap();
+        let db = sqlite_path_for_workspace(path);
+        let attachment = path.join("attachments/pending/photo.jpg");
+        fs::write(&attachment, b"pending").unwrap();
+        Connection::open(&db).unwrap().execute(
+            "INSERT INTO observations (id, payload, dirty, last_saved_at) VALUES ('offline', ?1, 1, '2026-01-01')",
+            [r#"{"answer":42}"#],
+        ).unwrap();
+
+        assert!(reconnect(path, &dir.0, |_| panic!("wrong folder was authorized")).is_err());
+        assert!(reconnect(path, path, |_| false).is_err());
+        assert_eq!(fs::read(&file).unwrap(), bytes);
+        reconnect(path, path, |p| p == path).unwrap();
+        assert_eq!(saved.active_profile_id, config.active_profile_id);
+        let answer: String = Connection::open(&db)
+            .unwrap()
+            .query_row(
+                "SELECT payload FROM observations WHERE id='offline' AND dirty=1",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(answer, r#"{"answer":42}"#);
+        assert_eq!(fs::read(attachment).unwrap(), b"pending");
+    }
+}

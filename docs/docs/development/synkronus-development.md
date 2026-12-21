@@ -179,5 +179,5 @@ Mount source code for live updates.
 
 - [Synkronus Server Reference](/reference/synkronus-server) - Component reference
 - [Deployment Guide](/guides/deployment) - Production deployment
-- [Configuration Guide](/guides/configuration) - Configuration options
+- [Configuration Guide](/docs/reference/configuration/server) - Configuration options
 
