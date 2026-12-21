@@ -99,6 +99,37 @@ export interface NavigationConfig {
 }
 
 /**
+ * Basemap for the Observations map (`maps` in app.config.json).
+ *
+ * Offline map files shipped in the app bundle under `maps/` are picked up
+ * without configuration: raster `*.mbtiles` / `*.pmtiles` are layered over the
+ * online basemap, and `maps/style.json` (vector) replaces it.
+ */
+export interface MapsConfig {
+  /**
+   * MapLibre style URL for the online basemap (e.g. a vector style from a
+   * hosted tile provider). Overrides `tiles`.
+   */
+  styleUrl?: string;
+  /** Raster XYZ tile URL templates for the online basemap. */
+  tiles?: string[];
+  /** Attribution text required by the tile provider. */
+  attribution?: string;
+  /** Raster tile size in pixels (default 256). */
+  tileSize?: number;
+  /** Highest zoom the online tile source serves (default 19). */
+  maxZoom?: number;
+  /**
+   * Allow packs for an HTTPS styleUrl with explicit HTTPS tile templates.
+   * Enable only when the provider permits bulk downloads. Public OSM tiles,
+   * unresolved TileJSON sources and inline-only styles remain ineligible.
+   */
+  allowOfflineDownload?: boolean;
+  /** Highest zoom an area download fetches (default 14, range 8–20). */
+  offlineMaxZoom?: number;
+}
+
+/**
  * Root shape of app.config.json.
  */
 export interface AppConfig {
@@ -122,6 +153,8 @@ export interface AppConfig {
    * Used when Formulus Settings language is Auto.
    */
   defaultLocale?: string;
+  /** Basemap and offline map settings for the Observations map. */
+  maps?: MapsConfig;
 }
 
 // Keep this alias exported so app-config consumers can strongly type

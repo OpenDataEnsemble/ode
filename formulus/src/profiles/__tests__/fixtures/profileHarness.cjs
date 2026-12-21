@@ -339,6 +339,9 @@ function createHarness() {
       __esModule: true,
       default: storage,
     }));
+    jest.doMock('../../../maps/profileMapCleanup', () => ({
+      removeDeletedProfileMaps: jest.fn(async () => {}),
+    }));
     jest.doMock('react-native-fs', () => ({ __esModule: true, default: fs }));
     jest.doMock('react-native-keychain', () => keychain);
     jest.doMock('react-native', () => ({
