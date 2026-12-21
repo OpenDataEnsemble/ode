@@ -10,7 +10,7 @@ Formulus can collect and save observations on your phone while you are offline. 
 
 ### While you are online
 
-- [ ] Keep the phone connected while you prepare the project and download anything you will need in the field.
+- [ ] Open **Menu** and check the **Active profile** name. Tap it to open **Profiles** if you need to select the project profile. Confirm the **Server URL** in that profile’s connection settings with your project lead, then sign in while you have coverage. Check that **Menu** shows the expected account. If you will upload observations, the account needs **Read-write** or **Admin** access.
 
 ### With the phone offline
 
