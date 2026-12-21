@@ -473,6 +473,56 @@ describe('required field finalization', () => {
     },
   );
 
+  it('reproduces navigation from a literal dotted error to a control bound to the nested value', async () => {
+    const submit = await initializeForm({
+      formType: 'synthetic-dotted-path',
+      params: { profileId: 'synthetic-test-profile' },
+      formSchema: {
+        type: 'object',
+        properties: {
+          name: { type: 'string' },
+          'a.b': { type: 'string', title: 'Literal dotted value' },
+          a: { type: 'object', properties: { b: { type: 'string' } } },
+        },
+        required: ['a.b'],
+      },
+      uiSchema: {
+        type: 'SwipeLayout',
+        elements: [
+          {
+            type: 'Group',
+            elements: [{ type: 'Control', scope: '#/properties/name' }],
+          },
+          {
+            type: 'Group',
+            elements: [{ type: 'Control', scope: '#/properties/a.b' }],
+          },
+          {
+            type: 'Group',
+            elements: [
+              { type: 'Control', scope: '#/properties/a/properties/b' },
+            ],
+          },
+        ],
+      },
+      savedData: { name: 'Preserved name', a: { b: 'Preserved nested value' } },
+      skipDraftSelection: true,
+    } as FormInitData);
+    expect(await showFinalize(3)).toBeDisabled();
+    await userEvent.click(
+      screen.getByRole('button', {
+        name: /Literal dotted value: This field is required/i,
+      }),
+    );
+    const literalControl = await waitFor(() => {
+      const input = document.getElementById('#/properties/a.b');
+      expect(input).toBeInstanceOf(HTMLInputElement);
+      return input as HTMLInputElement;
+    });
+    expect(literalControl).toHaveValue('Preserved nested value');
+    expect(submit).not.toHaveBeenCalled();
+  });
+
   it('keeps a reachable error keyboard-actionable alongside an unavailable field', async () => {
     const submit = await openForm({});
     await showFinalize();

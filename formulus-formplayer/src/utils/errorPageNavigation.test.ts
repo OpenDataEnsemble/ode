@@ -1,3 +1,4 @@
+import { Actions, coreReducer, toDataPath } from '@jsonforms/core';
 import { describe, expect, it } from 'vitest';
 import {
   findSwipePageIndexForInstancePath,
@@ -37,6 +38,32 @@ const nestedGroupLayout = {
     { type: 'Finalize' },
   ],
 };
+
+describe('JSON Forms update-path behavior', () => {
+  it.each([
+    ['#/properties/a.b', { a: { b: 'preserved' } }, { a: { b: 'edited' } }],
+    ['#/properties/a[0]', { a: ['preserved'] }, { a: ['edited'] }],
+    [
+      '#/properties/a/properties/b',
+      { 'a.b': 'literal', a: {} },
+      { 'a.b': 'edited', a: {} },
+    ],
+  ])(
+    'can interpret %s as a different property during an update',
+    (scope, data, updated) => {
+      const uiSchema = { type: 'Control', scope };
+      const state = coreReducer(
+        undefined,
+        Actions.init(data, { type: 'object' }, uiSchema),
+      );
+      const result = coreReducer(
+        state,
+        Actions.update(toDataPath(scope), () => 'edited'),
+      );
+      expect(result.data).toEqual(updated);
+    },
+  );
+});
 
 describe('normalizeErrorInstancePath', () => {
   it('converts custom validator JSON pointer paths', () => {
