@@ -64,6 +64,48 @@ class MockLocalRepo implements LocalRepoInterface {
     };
   }
 
+  async restoreMissingLocations(changes: Observation[]) {
+    let count = 0;
+    for (const change of changes) {
+      const row = this.observations.get(change.observationId);
+      if (
+        row?.syncedAt &&
+        row.updatedAt <= row.syncedAt &&
+        !row.deleted &&
+        !change.deleted &&
+        row.formType === change.formType &&
+        !row.geolocation &&
+        change.geolocation
+      ) {
+        row.geolocation = change.geolocation;
+        count++;
+      }
+    }
+    return count;
+  }
+
+  async listObservationMapPoints() {
+    const rows = await this.getActiveObservations();
+    const points = rows
+      .filter(obs => obs.geolocation?.latitude != null)
+      .map(obs => ({
+        observationId: obs.observationId,
+        formType: obs.formType,
+        createdAt: obs.createdAt,
+        synced: false,
+        latitude: obs.geolocation?.latitude ?? 0,
+        longitude: obs.geolocation?.longitude ?? 0,
+        accuracy: obs.geolocation?.accuracy ?? null,
+      }));
+    return {
+      points,
+      total: rows.length,
+      withoutLocation: rows.length - points.length,
+      missingSynced: 0,
+      truncated: false,
+    };
+  }
+
   async updateObservation(
     id: string,
     observation: Partial<Observation>,

@@ -37,6 +37,18 @@ export class GeolocationService {
   private static readonly CACHE_MAX_AGE_MS = 300_000; // 5 minutes
 
   private activeSessionCleanup: (() => void) | null = null;
+  private permissionRequest: Promise<string> | null = null;
+  private sessionStartedAt = 0;
+
+  // The initial fix, the watch and a quick save can all start together.
+  private locationPermission(): Promise<string> {
+    if (!this.permissionRequest) {
+      this.permissionRequest = ensureLocationPermission().finally(() => {
+        this.permissionRequest = null;
+      });
+    }
+    return this.permissionRequest;
+  }
 
   /** Custom-app watch (map tab) — separate from formplayer observation session. */
   private appWatchFieldId: string | null = null;
@@ -70,16 +82,22 @@ export class GeolocationService {
         Geolocation.clearWatch(watchId);
         watchId = null;
       }
-      this.clearCache();
       if (this.activeSessionCleanup === cleanup) {
+        this.clearCache();
         this.activeSessionCleanup = null;
       }
     };
 
     this.activeSessionCleanup = cleanup;
+    const startedAt = Date.now();
+    this.sessionStartedAt = startedAt;
 
     const merge = (loc: ObservationGeolocation | null) => {
-      if (!loc || cancelled) {
+      if (
+        !loc ||
+        cancelled ||
+        (loc.timestamp && this.fixTimeMs(loc) < startedAt)
+      ) {
         return;
       }
       this.mergeBestCandidate(loc);
@@ -88,8 +106,8 @@ export class GeolocationService {
     void this.getPositionOnce(this.freshConfig).then(merge);
 
     void (async () => {
-      const ok = await hasLocationPermission();
-      if (cancelled || !ok) {
+      const status = await this.locationPermission();
+      if (cancelled || status !== RESULTS.GRANTED) {
         return;
       }
       watchId = Geolocation.watchPosition(
@@ -101,10 +119,14 @@ export class GeolocationService {
         },
         {
           enableHighAccuracy: true,
-          distanceFilter: 20,
+          // Refine the initial fix even while the enumerator is stationary.
+          distanceFilter: 0,
+          interval: 5000,
+          fastestInterval: 3000,
+          maximumAge: 0,
         },
       );
-    })();
+    })().catch(() => console.warn('Observation location watch unavailable'));
 
     return cleanup;
   }
@@ -113,9 +135,7 @@ export class GeolocationService {
     if (!this.activeSessionCleanup) {
       return;
     }
-    const run = this.activeSessionCleanup;
-    this.activeSessionCleanup = null;
-    run();
+    this.activeSessionCleanup();
   }
 
   /**
@@ -127,6 +147,32 @@ export class GeolocationService {
 
   public async getCurrentPosition(): Promise<ObservationGeolocation | null> {
     return this.getCurrentLocationForObservation();
+  }
+
+  /** Give a coarse fix one short chance to improve and keep the better reading.
+   * A watch update may also arrive while a cold-start one-shot is waiting.
+   */
+  public async locationForSave(): Promise<ObservationGeolocation | null> {
+    const session = this.activeSessionCleanup;
+    const cached = this.getCachedLocation();
+    if (cached && this.accuracyMeters(cached) <= 15) return cached;
+    const fresh = cached
+      ? await this.getPositionOnce({ ...this.freshConfig, timeout: 3000 })
+      : await this.getCurrentLocationForObservation();
+    if (session !== this.activeSessionCleanup) return null;
+    if (!session) {
+      if (!cached || !fresh) return fresh ?? this.getCachedLocation();
+      return this.accuracyMeters(fresh) <= this.accuracyMeters(cached)
+        ? fresh
+        : this.getCachedLocation();
+    }
+    if (
+      fresh &&
+      (!fresh.timestamp || this.fixTimeMs(fresh) >= this.sessionStartedAt)
+    ) {
+      this.mergeBestCandidate(fresh);
+    }
+    return this.getCachedLocation();
   }
 
   /** Return cached best fix if within TTL, otherwise null. */
@@ -175,7 +221,7 @@ export class GeolocationService {
 
     const push = (loc: ObservationGeolocation | null) => {
       if (!loc || cancelled || this.appWatchFieldId !== fieldId) return;
-      this.mergeBestCandidate(loc);
+      if (!this.activeSessionCleanup) this.mergeBestCandidate(loc);
       this.emitAppWatchUpdate(fieldId, loc, owner);
     };
 
@@ -223,17 +269,17 @@ export class GeolocationService {
     config: GeolocationConfig,
   ): Promise<ObservationGeolocation | null> {
     try {
-      const permissionStatus = await ensureLocationPermission();
+      const permissionStatus = await this.locationPermission();
       if (permissionStatus !== RESULTS.GRANTED) {
         console.warn('Location permission not granted:', permissionStatus);
         return null;
       }
 
-      return new Promise<ObservationGeolocation | null>(resolve => {
+      return await new Promise<ObservationGeolocation | null>(resolve => {
         Geolocation.getCurrentPosition(
           position => {
             const location = this.convertToObservationGeolocation(position);
-            resolve(location);
+            resolve(this.isUsableFix(location) ? location : null);
           },
           error => {
             console.warn('Failed to get location for observation:', error);
@@ -249,7 +295,8 @@ export class GeolocationService {
   }
 
   private mergeBestCandidate(incoming: ObservationGeolocation): void {
-    const prev = this.cachedLocation;
+    if (!this.isUsableFix(incoming)) return;
+    const prev = this.getCachedLocation();
     if (!prev) {
       this.cachedLocation = incoming;
       this.cachedAt = Date.now();
@@ -275,12 +322,23 @@ export class GeolocationService {
     }
   }
 
+  private isUsableFix(loc: ObservationGeolocation): boolean {
+    const { latitude, longitude } = loc;
+    return (
+      latitude != null &&
+      longitude != null &&
+      Math.abs(latitude) <= 90 &&
+      Math.abs(longitude) <= 180 &&
+      (latitude !== 0 || longitude !== 0)
+    );
+  }
+
   private accuracyMeters(loc: ObservationGeolocation): number {
     const a = loc.accuracy;
-    if (a == null || !Number.isFinite(a)) {
+    if (a == null || !Number.isFinite(a) || a <= 0) {
       return Number.POSITIVE_INFINITY;
     }
-    return Math.max(0, a);
+    return a;
   }
 
   private fixTimeMs(loc: ObservationGeolocation): number {

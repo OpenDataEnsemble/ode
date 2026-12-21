@@ -27,6 +27,7 @@
     "prebuild": "pnpm run sync:version && pnpm run generate"
   },
   "dependencies": {
+    "@maplibre/maplibre-react-native": "11.5.1",
     "@notifee/react-native": "^9.1.8",
     "@nozbe/simdjson": "3.9.4",
     "@nozbe/sqlite": "3.46.0",
@@ -90,6 +91,7 @@
     "@react-native/typescript-config": "0.86.0",
     "@testing-library/react-native": "^13.3.3",
     "@types/fs-extra": "^11.0.4",
+    "@types/geojson": "7946.0.16",
     "@types/jest": "~30.0.0",
     "@types/node": "^24.13.3",
     "@types/react": "^19.2.18",

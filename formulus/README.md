@@ -254,6 +254,56 @@ This approach can evolve to support:
 
 This strategy ensures the MVP implementation is **simple yet robust** while leaving the door open for sophisticated future features.
 
+## Observations map
+
+Switch between List and Map in Observations to use the same form, sync status and search filters in both views. The map draws up to 5,000 of the newest matching observations with valid coordinates. The missing-location count covers the entire selection. Narrow the filters to reach older observations.
+
+Tap a group to zoom in. When zooming would leave the markers too close together, a sheet shows the exact count and lets you open individual observations. Larger groups load 200 records at a time. Search checks every page by ID, form, date or sync status. Grouping leaves the original GPS fixes unchanged.
+
+After a sync, **Restore locations** can fill missing GPS data from the server. It checks synced records across the active profile, including records outside the current filters. This may use mobile data. Cancelling keeps completed repairs. A record with no saved coordinates on the server stays in the list.
+
+### Offline maps
+
+The default OpenStreetMap layer is for online viewing. Previously viewed tiles can drop out of the cache. A downloaded area saves the background map for use offline. Observation data is stored separately.
+
+For a provider that permits bulk downloads, add a `maps` entry to `app.config.json`. Replace the example address with your hosted MapLibre v8 style.
+
+```json
+{
+  "maps": {
+    "styleUrl": "https://maps.example.org/study.json",
+    "allowOfflineDownload": true,
+    "offlineMaxZoom": 14
+  }
+}
+```
+
+The hosted style must list its HTTPS tile templates explicitly for each raster, raster-dem or vector source. For example, a raster style can use the following structure.
+
+```json
+{
+  "version": 8,
+  "sources": {
+    "study": {
+      "type": "raster",
+      "tiles": ["https://maps.example.org/{z}/{x}/{y}.png"],
+      "tileSize": 256,
+      "attribution": "Replace with your provider’s required credit"
+    }
+  },
+  "layers": [{ "id": "study", "type": "raster", "source": "study" }]
+}
+```
+
+Formulus disables area downloads for public OpenStreetMap tiles, indirect TileJSON sources and inline-only styles. A study can also ship raster archives in `maps/` or include a complete `maps/style.json` with local file references. Use `{mapsDir}` in the style for the installed directory. A bundled style takes precedence over a remote style.
+
+### Testing on iOS and Android
+
+1. With a test profile, collect several records at one site. Test both precise and approximate location access. Deny permission once and confirm a record without GPS stays accessible in the list.
+2. Tap the group, search for an observation beyond the first 200 and open it with the keyboard visible. Dismiss the legend by tapping or moving the map.
+3. Sync, then pull the same study into a fresh test profile. Compare the coordinates and missing count. Cancel and resume a location recovery only if the server has coordinates that are missing locally.
+4. With an eligible provider, save a small area. Relaunch in airplane mode and check the saved background and observation markers. Switch profiles and confirm saved areas are listed only for their owner.
+
 # Troubleshooting
 
 If you're having issues getting the above steps to work, see the [Troubleshooting](https://reactnative.dev/docs/troubleshooting) page.

@@ -117,7 +117,6 @@ export const CustomAppEmbed = forwardRef<
 ) {
   const innerRef = useRef<HTMLIFrameElement | null>(null);
   const profileId = useCustodianStore(s => s.activeProfileId);
-  const mountGeneration = useRef(0);
   const onContentWindowReadyRef = useRef(onContentWindowReady);
   onContentWindowReadyRef.current = onContentWindowReady;
   const setRefs = useCallback(
@@ -137,67 +136,70 @@ export const CustomAppEmbed = forwardRef<
 
   const indexRel = indexRelativePath ?? defaultIndexRelativePath(mode);
 
-  const mountBlob = useCallback(async () => {
+  useEffect(() => {
     const el = innerRef.current;
     if (!el) {
       return;
     }
-    const generation = ++mountGeneration.current;
-    const isCurrent = () => generation === mountGeneration.current;
-    setLoading(true);
-    setError(null);
-    try {
-      const settings = await tauriClient.getSettings();
-      if (!isCurrent()) return;
-      if (settings.activeProfileId !== profileId)
-        throw new Error('Active profile changed while loading custom app');
-      const profileStub = buildProfileStorageInjection(settings);
-      const workspace = await tauriClient.getWorkspace();
-      if (!workspace) {
-        throw new Error('No workspace configured for the active profile.');
-      }
-      const indexPath = await join(workspace, ...indexRel.split('/'));
-      const appDirPath = await dirname(indexPath);
-      if (mode === 'bundle') {
-        await patchWorkspaceAppBundleAbsolutePaths();
-      }
-      let html = await tauriClient.readWorkspaceTextFile(indexRel);
-      html = stripOdeDesktopInjection(html);
-      html = rewriteEmbeddedBundleHtml(html);
-      const indexAssetUrl = convertFileSrc(indexPath);
-      // `new URL('./', convertFileSrc(…/index.html))` resolves to `asset://localhost/`
-      // (WHATWG URL + encoded path); relative script URLs then hit the wrong origin path.
-      const appDirAssetUrl = convertFileSrc(appDirPath);
-      const baseHref = appDirAssetUrl.endsWith('/')
-        ? appDirAssetUrl
-        : `${appDirAssetUrl}/`;
-      if (!isCurrent()) return;
-      const stub = profileStub + buildHostStub(devicePixelRatio);
-      const doc = injectIntoHead(html, stub, baseHref);
-      const enc = new TextEncoder();
-      await tauriClient.writeWorkspaceFile(indexRel, enc.encode(doc));
-      if (!isCurrent()) return;
-      // Query busts document cache. Do not use a `#fragment` here: many SPAs use the
-      // hash for routing (HashRouter or path), so `#ode-…` would break the initial route.
-      const url = `${indexAssetUrl}?ode=${Date.now()}`;
-      el.onload = () => {
-        onContentWindowReadyRef.current?.(el.contentWindow);
+    let cancelled = false;
+    const loadApp = async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const settings = await tauriClient.getSettings();
+        if (cancelled) return;
+        if (settings.activeProfileId !== profileId)
+          throw new Error('Active profile changed while loading custom app');
+        const profileStub = buildProfileStorageInjection(settings);
+        const workspace = await tauriClient.getWorkspace();
+        if (cancelled) return;
+        if (!workspace) {
+          throw new Error('No workspace configured for the active profile.');
+        }
+        const indexPath = await join(workspace, ...indexRel.split('/'));
+        const appDirPath = await dirname(indexPath);
+        if (cancelled) return;
+        if (mode === 'bundle') {
+          await patchWorkspaceAppBundleAbsolutePaths();
+          if (cancelled) return;
+        }
+        let html = await tauriClient.readWorkspaceTextFile(indexRel);
+        html = stripOdeDesktopInjection(html);
+        html = rewriteEmbeddedBundleHtml(html);
+        const indexAssetUrl = convertFileSrc(indexPath);
+        // `new URL('./', convertFileSrc(…/index.html))` resolves to `asset://localhost/`
+        // (WHATWG URL + encoded path); relative script URLs then hit the wrong origin path.
+        const appDirAssetUrl = convertFileSrc(appDirPath);
+        const baseHref = appDirAssetUrl.endsWith('/')
+          ? appDirAssetUrl
+          : `${appDirAssetUrl}/`;
+        if (cancelled) return;
+        const stub = profileStub + buildHostStub(devicePixelRatio);
+        const doc = injectIntoHead(html, stub, baseHref);
+        const enc = new TextEncoder();
+        await tauriClient.writeWorkspaceFile(indexRel, enc.encode(doc));
+        if (cancelled) return;
+        // Query busts document cache. Do not use a `#fragment` here: many SPAs use the
+        // hash for routing (HashRouter or path), so `#ode-…` would break the initial route.
+        const url = `${indexAssetUrl}?ode=${Date.now()}`;
+        el.onload = () => {
+          if (cancelled) return;
+          onContentWindowReadyRef.current?.(el.contentWindow);
+          setLoading(false);
+        };
+        el.src = url;
+      } catch (e) {
+        if (cancelled) return;
+        setError(e instanceof Error ? e.message : String(e));
         setLoading(false);
-      };
-      el.src = url;
-    } catch (e) {
-      if (!isCurrent()) return;
-      setError(e instanceof Error ? e.message : String(e));
-      setLoading(false);
-    }
-  }, [indexRel, mode, devicePixelRatio, profileId]);
-
-  useEffect(() => {
-    void mountBlob();
-    return () => {
-      mountGeneration.current++;
+      }
     };
-  }, [mountKey, mountBlob]);
+    void loadApp();
+    return () => {
+      cancelled = true;
+      el.onload = null;
+    };
+  }, [mountKey, indexRel, mode, devicePixelRatio, profileId]);
 
   const defaultLoadingLabel =
     mode === 'developer'

@@ -263,3 +263,97 @@ jobs:
       target_branch: ${{ github.event.release.target_commitish }}
       dry_run: false
     secrets: inherit
+
+  build-ios:
+    name: Build and launch Formulus on iOS
+    if: github.event_name == 'pull_request'
+    runs-on: macos-15
+    env:
+      # Camera Kit uses AVFoundation deferred start APIs from the iOS 26 SDK.
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    needs: build-formplayer-assets
+    permissions:
+      contents: read
+    timeout-minutes: 55
+    steps:
+      - name: Show Xcode and simulator SDK versions
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphonesimulator --show-sdk-version
+
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Download formplayer assets artifact
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+        with:
+          name: formplayer-assets
+          path: formulus/ios/formplayer_dist
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          version: 11.22.0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+          cache-dependency-path: formulus/pnpm-lock.yaml
+
+      - name: Install and build @ode/tokens
+        working-directory: packages/tokens
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm run build
+
+      - name: Install @ode/components dependencies
+        working-directory: packages/components
+        run: pnpm install --frozen-lockfile
+
+      - name: Install dependencies (formulus)
+        working-directory: formulus
+        run: pnpm install --frozen-lockfile
+
+      - name: Set up Ruby for CocoaPods
+        uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1
+        with:
+          working-directory: formulus
+          ruby-version: '3.3'
+          bundler: '4.0.16'
+          bundler-cache: true
+
+      - name: Install iOS dependencies
+        working-directory: formulus
+        run: |
+          cd ios
+          bundle exec pod install
+          grep -q 'MapLibreReactNative (' Podfile.lock
+          grep -q 'maplibre-gl-native-distribution' Formulus.xcodeproj/project.pbxproj
+
+      - name: Save resolved iOS lockfile
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: formulus-ios-podfile-lock
+          path: formulus/ios/Podfile.lock
+          retention-days: 7
+
+      - name: Build release app and smoke test on an iPhone simulator
+        working-directory: formulus/ios
+        run: |
+          set -euo pipefail
+          device=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith("iPhone"))][0].udid')
+          test "$device" != null
+          xcodebuild -workspace Formulus.xcworkspace -scheme Formulus -configuration Release \
+            -destination "platform=iOS Simulator,id=$device" -derivedDataPath "$RUNNER_TEMP/formulus-ios" \
+            CODE_SIGNING_ALLOWED=NO -quiet build
+          app="$RUNNER_TEMP/formulus-ios/Build/Products/Release-iphonesimulator/Formulus.app"
+          test -s "$app/main.jsbundle"
+          test -s "$app/formplayer_dist/index.html"
+          xcrun simctl bootstatus "$device" -b
+          xcrun simctl install "$device" "$app"
+          bundle_id=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")
+          pid=$(xcrun simctl launch "$device" "$bundle_id" | awk '{print $NF}')
+          sleep 10
+          kill -0 "$pid"

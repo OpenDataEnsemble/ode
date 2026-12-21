@@ -1,3 +1,4 @@
+import { removeDeletedProfileMaps } from '../maps/profileMapCleanup';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import RNFS from 'react-native-fs';
 import * as Keychain from 'react-native-keychain';
@@ -406,6 +407,7 @@ class ProfileRegistry {
         ]) {
           if (await RNFS.exists(path)) await RNFS.unlink(path);
         }
+        await removeDeletedProfileMaps(deleted.id);
         const state = this.current();
         await this.persist({
           ...state,

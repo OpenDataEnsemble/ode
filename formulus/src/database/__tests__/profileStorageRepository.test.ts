@@ -8,8 +8,7 @@ jest.mock('../../profiles/ProfileStorage', () => ({
 }));
 jest.mock('../../services/GeolocationService', () => ({
   geolocationService: {
-    getCachedLocation: () => null,
-    getCurrentLocationForObservation: async () => null,
+    locationForSave: async () => null,
   },
 }));
 jest.mock('../../services/ToastService', () => ({
