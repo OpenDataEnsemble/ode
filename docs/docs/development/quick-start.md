@@ -10,6 +10,12 @@ In this tutorial you start a local Synkronus server, connect Formulus to it, pub
 
 This guide walks you through setting up a complete ODE environment and creating your first form.
 
+## Before you start
+
+- Install Git and make sure Docker is running with Docker Compose available. These are needed for the local Synkronus server in Step 1.
+- Choose a test device or simulator and have credentials for a test account on your Synkronus server ready before connecting Formulus.
+- Choose how to install Formulus. On Android, you can install the prebuilt APK without setting up a source build. To build from source, follow [Development Setup](./setup.md) for your platform. The iOS source build and iOS Simulator require macOS and Xcode.
+
 ## Step 1: Start Synkronus Server
 
 Using Docker Compose is the fastest method:
@@ -61,7 +67,13 @@ pnpm run ios
 
 1. Open the Formulus app
 2. Navigate to Settings
-3. Enter server URL: `http://your-server-ip:8080` (or `http://localhost:8080` for emulator)
+3. Enter the server URL. If Synkronus is running on your development computer, use the address for your device:
+
+   | Device | Server URL |
+   | --- | --- |
+   | Android Emulator | `http://10.0.2.2:8080` |
+   | iOS Simulator | `http://localhost:8080` |
+   | Physical phone | `http://192.168.1.100:8080` (replace the IP with your development computer's local network address and connect the phone to the same network) |
 4. Enter your credentials (create a user account first if needed)
 5. Save the configuration
 
@@ -134,7 +146,7 @@ Verify the server is running: `curl http://localhost:8080/health`
 
 Check firewall settings
 
-Use your machine's IP address: `http://192.168.1.100:8080`
+Use your development computer's local network address, for example `http://192.168.1.100:8080`.
 
 Ensure device and server are on the same network
 
@@ -150,7 +162,7 @@ Check that port 8080 is accessible
   </TabItem>
   <TabItem value="simulator" label="iOS Simulator">
 
-Use `localhost` or your machine's IP address: `http://localhost:8080`
+Use `http://localhost:8080` when Synkronus is running on the Mac that hosts the simulator.
 
 Verify the server is running
 

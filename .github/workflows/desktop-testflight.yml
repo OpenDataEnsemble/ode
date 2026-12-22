@@ -8,19 +8,25 @@ on:
       - 'desktop/scripts/*testflight*.sh'
       - 'desktop/testflight-version.txt'
       - 'desktop/src-tauri/Entitlements.sandbox.plist'
+  release:
+    types: [published]
   workflow_dispatch:
     inputs:
       mode:
-        description: Build locally on the runner, validate with Apple, or upload to TestFlight
+        description: Check signing credentials, build, validate with Apple, or upload to TestFlight
         type: choice
         required: true
         default: build
-        options: [build, validate, upload]
+        options: [build, diagnose, validate, upload]
+      use_intel:
+        description: Use a hosted Intel Mac for this run (the app still supports both architectures)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
-# Keep all manual submissions in one queue, including stable tag builds.
+# Keep releases and manual submissions in the same build number sequence.
 concurrency:
   group: desktop-store-${{ github.event.pull_request.number || 'manual' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -35,20 +41,54 @@ defaults:
 
 jobs:
   safeguards:
+    if: >-
+      github.event_name != 'release' ||
+      (github.repository == 'OpenDataEnsemble/ode' && github.run_attempt == '1' &&
+       !github.event.release.draft && !github.event.release.prerelease &&
+       startsWith(github.ref, 'refs/tags/v') && github.ref_name == github.event.release.tag_name)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          fetch-depth: ${{ github.ref_type == 'tag' && '0' || '1' }}
       - name: Test the version, profile and submission rules
         run: |
           bash -n scripts/submit-testflight.sh
           python3 -m unittest discover -s scripts -p 'test_apple*.py' -v
           python3 scripts/apple_version.py
 
-  build:
+  diagnose:
+    name: Check signing identities and profile
     needs: safeguards
-    runs-on: macos-15
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.run_attempt == '1' &&
+      github.repository == 'OpenDataEnsemble/ode' &&
+      github.ref == 'refs/heads/dev' && github.ref_protected &&
+      inputs.mode == 'diagnose'
+    runs-on: ${{ inputs.use_intel && 'macos-15-intel' || 'macos-15' }}
+    timeout-minutes: 10
+    environment: desktop-testflight
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Sign and verify a disposable app and installer
+        env:
+          ACTION_MODE: diagnose
+          STORE_TEAM_ID: ${{ vars.STORE_TEAM_ID }}
+          STORE_TEAM_ID_SECRET: ${{ secrets.STORE_TEAM_ID }}
+          STORE_APP_P12: ${{ secrets.STORE_APP_P12 }}
+          STORE_APP_PASSWORD: ${{ secrets.STORE_APP_PASSWORD }}
+          STORE_INSTALLER_P12: ${{ secrets.STORE_INSTALLER_P12 }}
+          STORE_INSTALLER_PASSWORD: ${{ secrets.STORE_INSTALLER_PASSWORD }}
+          STORE_PROFILE: ${{ secrets.STORE_PROFILE }}
+        run: bash scripts/submit-testflight.sh
+
+  build:
+    if: inputs.mode != 'diagnose'
+    needs: safeguards
+    runs-on: ${{ (github.event_name == 'release' || inputs.use_intel) && 'macos-15-intel' || 'macos-15' }}
     timeout-minutes: 60
     outputs:
       digest: ${{ steps.stage.outputs.digest }}
@@ -56,6 +96,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          fetch-depth: ${{ github.ref_type == 'tag' && '0' || '1' }}
+      - name: Test the submission rules and signing with macOS Bash and codesign
+        run: python3 -m unittest discover -s scripts -p 'test_apple*.py' -v
       - name: Stage the Desktop version
         run: python3 scripts/apple_version.py
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
@@ -103,6 +146,7 @@ jobs:
           codesign --force --sign - --entitlements src-tauri/Entitlements.sandbox.plist "$app"
           codesign --verify --deep --strict --all-architectures "$app"
           python3 scripts/apple_bundle.py check
+          python3 scripts/apple_bundle.py check-permissions "$app"
           productbuild --component "$app" /Applications "$RUNNER_TEMP/check.pkg"
           ditto -c -k --keepParent "$app" desktop.zip
           digest=$(shasum -a 256 desktop.zip | awk '{print $1}')
@@ -118,20 +162,24 @@ jobs:
           if-no-files-found: error
 
   submit:
-    name: App Store Connect / ${{ inputs.mode }}
+    name: App Store Connect / ${{ github.event_name == 'release' && 'upload' || inputs.mode }}
     needs: build
     if: >-
-      github.event_name == 'workflow_dispatch' && github.run_attempt == '1' &&
-      github.repository == 'OpenDataEnsemble/ode' &&
-      (github.ref == 'refs/heads/dev' || startsWith(github.ref, 'refs/tags/v')) &&
-      (inputs.mode == 'validate' || inputs.mode == 'upload')
-    runs-on: macos-15
+      github.repository == 'OpenDataEnsemble/ode' && github.run_attempt == '1' &&
+      ((github.event_name == 'release' && github.event.action == 'published' &&
+        !github.event.release.draft && !github.event.release.prerelease &&
+        startsWith(github.ref, 'refs/tags/v') && github.ref_name == github.event.release.tag_name) ||
+       (github.event_name == 'workflow_dispatch' &&
+        ((github.ref == 'refs/heads/dev' && github.ref_protected) || startsWith(github.ref, 'refs/tags/v')) &&
+        (inputs.mode == 'validate' || inputs.mode == 'upload')))
+    runs-on: ${{ (github.event_name == 'release' || inputs.use_intel) && 'macos-15-intel' || 'macos-15' }}
     timeout-minutes: 40
     environment: desktop-testflight
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          fetch-depth: ${{ github.ref_type == 'tag' && '0' || '1' }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: desktop-store-${{ github.run_id }}-${{ github.run_attempt }}
@@ -142,15 +190,16 @@ jobs:
         run: |
           python3 scripts/apple_version.py
           cmp build-record.json input/build-record.json
-          [[ "$EXPECTED" =~ ^[a-f0-9]{64}$ ]]
+          [[ "$EXPECTED" =~ ^[a-f0-9]{64}$ ]] || exit 1
           echo "$EXPECTED  input/desktop.zip" | shasum -a 256 -c -
           ditto -x -k input/desktop.zip .
           python3 scripts/apple_bundle.py check
           codesign --verify --deep --strict --all-architectures "ODE Desktop.app"
-      - name: Sign and validate, then upload only on request
+      - name: Sign and validate before any upload
         env:
-          ACTION_MODE: ${{ inputs.mode }}
+          ACTION_MODE: ${{ github.event_name == 'release' && 'upload' || inputs.mode }}
           STORE_TEAM_ID: ${{ vars.STORE_TEAM_ID }}
+          STORE_TEAM_ID_SECRET: ${{ secrets.STORE_TEAM_ID }}
           STORE_APP_P12: ${{ secrets.STORE_APP_P12 }}
           STORE_APP_PASSWORD: ${{ secrets.STORE_APP_PASSWORD }}
           STORE_INSTALLER_P12: ${{ secrets.STORE_INSTALLER_P12 }}

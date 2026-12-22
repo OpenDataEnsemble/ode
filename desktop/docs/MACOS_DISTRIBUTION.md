@@ -4,9 +4,12 @@
 
 Ship one disk image for Intel and Apple silicon from the same source revision.
 Use the Tauri target `universal-apple-darwin` with both Rust targets installed.
-The release asset prefix is `ode-desktop-darwin-universal-`. Keep the separate
-`darwin-amd64` and `darwin-arm64` download links available for older releases
-that lack a universal image.
+The release asset prefix is `ode-desktop-darwin-universal-`. Only after Apple
+accepts notarization, the ticket is stapled, and Gatekeeper checks succeed is
+the image renamed `ode-desktop-darwin-universal-VERSION-notarized.dmg` and
+hashed. The public Downloads page uses that exact stable-tag filename for its
+primary Mac button. Ad-hoc and older architecture-specific installers remain
+alternative downloads, not the recommended trusted installer.
 
 The Desktop release workflow owns packaging. Pull requests should exercise the
 same Mac build and verification steps as releases without writing release assets.

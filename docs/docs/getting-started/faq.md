@@ -6,7 +6,7 @@ sidebar_position: 5
 
 Common questions about ODE installation, usage, and development.
 
-> **Current ODE release:** [v1.3.2](https://github.com/OpenDataEnsemble/ode/releases/tag/v1.3.2) (Synkronus container, Formulus, Desktop, CLI, Portal) · [Downloads](/downloads)
+> **ODE releases:** Find the latest stable release on [GitHub Releases](https://github.com/OpenDataEnsemble/ode/releases/latest) or visit [Downloads](/downloads) for available components.
 
 ## General Questions
 
@@ -83,7 +83,7 @@ ODE uses React Native for mobile apps, React for web components, and Go for the 
 - Verify the server is running and accessible
 - Check the server URL in app settings
 - Verify firewall and network settings
-- For Android emulator, use `10.0.2.2` instead of `localhost`
+- For the Android Emulator, use `http://10.0.2.2:8080` when Synkronus runs on your development computer
 
 ### Forms are not appearing
 
