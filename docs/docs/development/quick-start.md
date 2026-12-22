@@ -10,6 +10,12 @@ In this tutorial you start a local Synkronus server, connect Formulus to it, pub
 
 This guide walks you through setting up a complete ODE environment and creating your first form.
 
+## Before you start
+
+- Install Git and make sure Docker is running with Docker Compose available. These are needed for the local Synkronus server in Step 1.
+- Choose a test device or simulator and have credentials for a test account on your Synkronus server ready before connecting Formulus.
+- Choose how to install Formulus. On Android, you can install the prebuilt APK without setting up a source build. To build from source, follow [Development Setup](./setup.md) for your platform. The iOS source build and iOS Simulator require macOS and Xcode.
+
 ## Step 1: Start Synkronus Server
 
 Using Docker Compose is the fastest method:
