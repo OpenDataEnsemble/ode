@@ -6,9 +6,9 @@ sidebar_position: 3
 
 Complete guide for installing **ODE Desktop** on Windows, macOS, and Linux.
 
-:::info ODE v1.3.2
+:::info Windows
 
-ODE Desktop is part of the **ODE v1.3.2** release. Use the [Downloads](/downloads) page for direct, platform-matched installers or browse [GitHub Releases](https://github.com/OpenDataEnsemble/ode/releases).
+[Download for Windows](https://get.microsoft.com/installer/download/9NJW9HTGLJHX?referrer=appbadge) to install ODE Desktop on x64 or ARM64 PCs using Microsoft’s installer.
 
 :::
 
@@ -23,7 +23,7 @@ Choose the installation method that fits your role:
 
 | Method | Best for |
 |--------|----------|
-| **GitHub Release** | Data stewards and app authors who want a ready-to-run installer |
+| **Installer** | Data stewards and app authors who want a ready-to-run installer |
 | **Build from source** | Contributors and early adopters working from the ODE monorepo |
 
 ## System requirements
@@ -34,7 +34,15 @@ Choose the installation method that fits your role:
 | **macOS** | Recent macOS; Xcode command-line tools for source builds |
 | **Linux** | WebKitGTK and related packages per [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) |
 
-## Method 1: GitHub Releases (recommended)
+## Method 1: Install ODE Desktop (recommended)
+
+### Windows
+
+1. Select **Download for Windows** on the [Downloads](/downloads) page.
+2. Open the downloaded installer and follow the Microsoft Store prompts.
+3. Launch **ODE Desktop** from the Start menu.
+
+### macOS and Linux
 
 1. Open [Downloads](/downloads) to download the installer matched to your platform, or open [OpenDataEnsemble/ode releases](https://github.com/OpenDataEnsemble/ode/releases).
 2. Select the **v1.3.2** release (or the latest stable tag).
@@ -42,7 +50,6 @@ Choose the installation method that fits your role:
 
    | Platform | Typical artifact |
    |----------|------------------|
-   | Windows | `.msi` installer |
    | macOS | `.dmg` or `.app` bundle |
    | Linux | AppImage, `.deb`, or similar |
 

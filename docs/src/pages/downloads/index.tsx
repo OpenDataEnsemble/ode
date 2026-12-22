@@ -4,6 +4,7 @@ import Link from '@docusaurus/Link';
 
 import styles from './styles.module.css';
 
+const WINDOWS_INSTALLER_URL = 'https://get.microsoft.com/installer/download/9NJW9HTGLJHX?referrer=appbadge';
 const RELEASE_API_URL = 'https://api.github.com/repos/OpenDataEnsemble/ode/releases/latest';
 const RELEASES_URL = 'https://github.com/OpenDataEnsemble/ode/releases';
 const F_DROID_URL = 'https://f-droid.org/en/packages/org.opendataensemble.formulus/';
@@ -135,20 +136,6 @@ export default function Downloads(): React.ReactElement {
       note: 'Intel Mac',
     },
     {
-      label: 'Windows — ARM64',
-      platform: 'Windows',
-      architecture: 'arm64',
-      asset: findAsset(assets, ['ode-desktop-windows-arm64'], ['.msi', '.exe']),
-      note: 'Windows on ARM',
-    },
-    {
-      label: 'Windows — x64',
-      platform: 'Windows',
-      architecture: 'amd64',
-      asset: findAsset(assets, ['ode-desktop-windows-amd64'], ['.msi', '.exe']),
-      note: 'Most Windows PCs',
-    },
-    {
       label: 'Linux — ARM64',
       platform: 'Linux',
       architecture: 'arm64',
@@ -230,8 +217,7 @@ export default function Downloads(): React.ReactElement {
             <p className={styles.eyebrow}>Open Data Ensemble</p>
             <h1>Downloads</h1>
             <p>
-              Get the latest stable ODE applications. Download links below are loaded from the
-              latest GitHub release and are matched to your device when possible.
+              Get the latest stable ODE applications. We match downloads to your device when possible.
             </p>
             {release ? (
               <p className={styles.release}>Latest stable release: <a href={release.html_url}>{release.tag_name}</a></p>
@@ -272,6 +258,10 @@ export default function Downloads(): React.ReactElement {
               ) : null}
             </div>
             {recommendedDesktop ? <DownloadLink asset={recommendedDesktop.asset}>Download ODE Desktop</DownloadLink> : null}
+            <div>
+              <a className="button button--primary" href={WINDOWS_INSTALLER_URL}>Download for Windows</a>
+              <p>Microsoft’s installer automatically selects the x64 or ARM64 version of ODE Desktop.</p>
+            </div>
             <DownloadTable downloads={desktopDownloads} />
           </section>
 
