@@ -67,7 +67,13 @@ pnpm run ios
 
 1. Open the Formulus app
 2. Navigate to Settings
-3. Enter server URL: `http://your-server-ip:8080` (or `http://localhost:8080` for emulator)
+3. Enter the server URL. If Synkronus is running on your development computer, use the address for your device:
+
+   | Device | Server URL |
+   | --- | --- |
+   | Android Emulator | `http://10.0.2.2:8080` |
+   | iOS Simulator | `http://localhost:8080` |
+   | Physical phone | `http://192.168.1.100:8080` (replace the IP with your development computer's local network address and connect the phone to the same network) |
 4. Enter your credentials (create a user account first if needed)
 5. Save the configuration
 
@@ -140,7 +146,7 @@ Verify the server is running: `curl http://localhost:8080/health`
 
 Check firewall settings
 
-Use your machine's IP address: `http://192.168.1.100:8080`
+Use your development computer's local network address, for example `http://192.168.1.100:8080`.
 
 Ensure device and server are on the same network
 
@@ -156,7 +162,7 @@ Check that port 8080 is accessible
   </TabItem>
   <TabItem value="simulator" label="iOS Simulator">
 
-Use `localhost` or your machine's IP address: `http://localhost:8080`
+Use `http://localhost:8080` when Synkronus is running on the Mac that hosts the simulator.
 
 Verify the server is running
 
