@@ -61,8 +61,10 @@ Here's an overview of the current members of the ensemble:
 
 * [formulus](/reference/formulus): The Android and iOS app for data collection and form interaction.
 * [ode-desktop](/reference/ode-desktop): The desktop app for data stewardship and app bundle development (v1.1.0+).
+* [Formplayer](/reference/formplayer): The form-rendering component that displays JSON Forms and supports interactive data collection.
 * [synkronus](/reference/synkronus-server): The robust server backend managing synchronization and data storage.
 * [synkronus-cli](/reference/synkronus-cli): Command-line interface for convenient server management and administrative tasks.
+* [Synkronus Portal](/reference/synkronus-portal): The browser-based administration interface for managing users, app bundles, and data exports.
 
 ## Key Components
 
