@@ -86,7 +86,12 @@ User Input → Form → Observation (Local) → Sync → Server → Database
 | **UI Schema** | JSON schema defining the presentation of form fields |
 | **Question Type** | A component that handles a specific type of input (text, number, etc.) |
 | **Renderer** | A component that renders a question type in the form |
-| **Sync** | The process of exchanging data between devices and server |
+| **Profile** | A saved configuration that connects Formulus to a project's server |
+| **Attachment** | A file linked to an observation, such as a photo or audio recording |
+| **Sync** | The process of exchanging data between a device and a server |
+| **Push** | Send local changes from the device to the server |
+| **Pull** | Receive server changes on the device |
+| **Sync conflict** | A disagreement between versions of the same record when changes are synchronized |
 | **App Bundle** | A collection of resources defining a custom application |
 | **Custom App** | A web-based application that runs within Formulus |
 | **Formulus** | The mobile application component of ODE |
@@ -96,7 +101,8 @@ User Input → Form → Observation (Local) → Sync → Server → Database
 ## Related Documentation
 
 - [Form Design Guide](/docs/guides/form-design)
-- [Synchronization Details](/using/synchronization)
+- [Synchronization guide](/using/synchronization)
+- [How synchronization works](../explanation/how-sync-works.md)
 - [Custom Applications](/docs/guides/building-custom-apps)
 - [Architecture Overview](/docs/development/architecture)
 
