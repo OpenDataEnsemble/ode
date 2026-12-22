@@ -16,6 +16,10 @@ on:
         required: true
         default: build
         options: [build, diagnose, validate, upload]
+      use_intel:
+        description: Use a hosted Intel Mac for this run (the app still supports both architectures)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -54,7 +58,7 @@ jobs:
       github.repository == 'OpenDataEnsemble/ode' &&
       github.ref == 'refs/heads/dev' && github.ref_protected &&
       inputs.mode == 'diagnose'
-    runs-on: macos-15
+    runs-on: ${{ inputs.use_intel && 'macos-15-intel' || 'macos-15' }}
     timeout-minutes: 10
     environment: desktop-testflight
     steps:
@@ -76,7 +80,7 @@ jobs:
   build:
     if: inputs.mode != 'diagnose'
     needs: safeguards
-    runs-on: macos-15
+    runs-on: ${{ inputs.use_intel && 'macos-15-intel' || 'macos-15' }}
     timeout-minutes: 60
     outputs:
       digest: ${{ steps.stage.outputs.digest }}
@@ -84,8 +88,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - name: Test signing with synthetic certificates and macOS codesign
-        run: python3 -m unittest discover -s scripts -p 'test_apple_signing.py' -v
+      - name: Test the submission rules and signing with macOS Bash and codesign
+        run: python3 -m unittest discover -s scripts -p 'test_apple*.py' -v
       - name: Stage the Desktop version
         run: python3 scripts/apple_version.py
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
@@ -156,7 +160,7 @@ jobs:
       github.repository == 'OpenDataEnsemble/ode' &&
       ((github.ref == 'refs/heads/dev' && github.ref_protected) || startsWith(github.ref, 'refs/tags/v')) &&
       (inputs.mode == 'validate' || inputs.mode == 'upload')
-    runs-on: macos-15
+    runs-on: ${{ inputs.use_intel && 'macos-15-intel' || 'macos-15' }}
     timeout-minutes: 40
     environment: desktop-testflight
     steps:
@@ -173,7 +177,7 @@ jobs:
         run: |
           python3 scripts/apple_version.py
           cmp build-record.json input/build-record.json
-          [[ "$EXPECTED" =~ ^[a-f0-9]{64}$ ]]
+          [[ "$EXPECTED" =~ ^[a-f0-9]{64}$ ]] || exit 1
           echo "$EXPECTED  input/desktop.zip" | shasum -a 256 -c -
           ditto -x -k input/desktop.zip .
           python3 scripts/apple_bundle.py check
