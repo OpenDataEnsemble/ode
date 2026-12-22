@@ -96,6 +96,11 @@ node -e '
 ' "$work/result.json"
 xcrun stapler staple "$image"
 bash scripts/verify-macos-dmg.sh "$image" --notarized "$ODE_MAC_TEAM_ID"
+# Distinguish verified releases from ad-hoc images so download pages never
+# present an unsigned release as a trusted installer.
+notarized_image="${image%.dmg}-notarized.dmg"
+mv "$image" "$notarized_image"
+image="$notarized_image"
 checksum_mac_image "$image"
 mkdir dist-notarized
 mv "$image" "$image.sha256" dist-notarized/

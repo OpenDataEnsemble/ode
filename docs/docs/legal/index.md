@@ -7,7 +7,7 @@ title: Legal information
 
 Privacy and terms for Open Data Ensemble applications.
 
-## ODE Desktop (Windows)
+## ODE Desktop (Windows and macOS)
 
 [Privacy policy for ODE Desktop](./ode-desktop-privacy-policy)
 

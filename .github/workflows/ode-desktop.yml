@@ -412,10 +412,17 @@ jobs:
 
       - name: Verify the staged Mac release asset
         working-directory: dist-release
+        env:
+          MAC_MODE: ${{ needs.desktop.outputs.mac_mode }}
         run: |
           set -euo pipefail
           images=(ode-desktop-darwin-universal-*.dmg)
           [[ ${#images[@]} -eq 1 && -f "${images[0]}" ]]
+          case "$MAC_MODE" in
+            signed) [[ "${images[0]}" == *-notarized.dmg ]] ;;
+            adhoc) [[ "${images[0]}" != *-notarized.dmg ]] ;;
+            *) echo "Unexpected Mac signing mode" >&2; exit 1 ;;
+          esac
           sha256sum --check "${images[0]}.sha256"
 
       - name: Attach installers to Release
