@@ -45,6 +45,8 @@ ODE provides an integrated system for the complete data lifecycle:
     (App)           Synkronus (Server)      (Your Tools)
 ```
 
+New to these terms? See the [Key Concepts glossary](./getting-started/key-concepts.md#terminology).
+
 ## What is ODE?
 
 ODE is a modern toolkit that simplifies mobile data collection through:
