@@ -52,6 +52,7 @@ type Props = {
       serverUrl: string;
       username: string;
       password: string;
+      signInFromQR: boolean;
     }) => Promise<void>;
   };
   onNewProfileFromQR?: (settings: SettingsUpdate) => void;
@@ -88,6 +89,9 @@ const ProfileConnection = ({
   );
   const [password, setPassword] = useState(initialPassword || '');
   const [showPassword, setShowPassword] = useState(false);
+  const [qrCredentials, setQRCredentials] = useState(
+    Boolean(initialUsername && initialPassword),
+  );
   const [hydrating, setHydrating] = useState(true);
   const [showScanner, setShowScanner] = useState(false);
   const focusedRef = useRef(false);
@@ -256,6 +260,13 @@ const ProfileConnection = ({
         serverUrl: normalized?.href || '',
         username: username.trim(),
         password: password.trim(),
+        signInFromQR: Boolean(
+          normalized &&
+          !normalized.isHttp &&
+          qrCredentials &&
+          username.trim() &&
+          password.trim(),
+        ),
       });
     }, 'profiles.addFailed');
   };
@@ -280,6 +291,7 @@ const ProfileConnection = ({
       settings = { ...settings, serverUrl: normalized.href };
       warnHttp(normalized.isHttp);
       if (creation) {
+        setQRCredentials(Boolean(settings.username && settings.password));
         setServerUrl(settings.serverUrl);
         setUsername(settings.username);
         setPassword(settings.password);
@@ -385,7 +397,10 @@ const ProfileConnection = ({
       <Input
         placeholder={t('settings.serverUrl')}
         value={serverUrl}
-        onChangeText={setServerUrl}
+        onChangeText={value => {
+          setQRCredentials(false);
+          setServerUrl(value);
+        }}
         autoCapitalize="none"
         autoCorrect={false}
         keyboardType="url"
@@ -394,7 +409,10 @@ const ProfileConnection = ({
       <Input
         placeholder={t('settings.username')}
         value={username}
-        onChangeText={setUsername}
+        onChangeText={value => {
+          setQRCredentials(false);
+          setUsername(value);
+        }}
         autoCapitalize="none"
         autoCorrect={false}
         disabled={disabled}
@@ -402,7 +420,10 @@ const ProfileConnection = ({
       <Input
         placeholder={t('settings.password')}
         value={password}
-        onChangeText={setPassword}
+        onChangeText={value => {
+          setQRCredentials(false);
+          setPassword(value);
+        }}
         autoCapitalize="none"
         autoCorrect={false}
         disabled={disabled}
