@@ -42,7 +42,7 @@ For private inquiries, general inquiries, or to get involved, contact the team d
 
 To get the most effective help, please:
 
-1. **Search existing resources**: Check the documentation, FAQ, and existing GitHub issues
+1. **Search existing resources**: Check the documentation, FAQ, community forum, and existing GitHub issues
 2. **Provide context**: Include relevant information about your setup, error messages, and what you've tried
 3. **Be specific**: Describe the problem clearly and include steps to reproduce if applicable
 
@@ -70,7 +70,7 @@ When reporting issues on GitHub, please include:
 
 ### Before you share screenshots or logs
 
-Screenshots and logs can contain more than the error. Before attaching anything to a public issue, check it for and redact:
+Screenshots and logs can contain more than the error. Before sharing anything on the public forum or in a GitHub issue, check it for and redact:
 
 - Passwords and tokens (including `Authorization` headers)
 - QR codes
@@ -89,7 +89,7 @@ Redacted, it keeps everything needed to diagnose the problem:
 2026-01-01T09:00:00Z ODE 1.0.0 ERROR sync pull failed: POST /api/sync/pull 401 for user [redacted] household at [redacted] Authorization: Bearer [redacted]
 ```
 
-If what you found involves credentials, tokens, identifiable observation data, or a security vulnerability, do not post it in a public issue. Use the private channel on the [Contact page](https://opendataensemble.org/contact/) instead.
+If what you found involves credentials, tokens, identifiable observation data, or a security vulnerability, do not post it on the public forum or in a GitHub issue. Use the private channel on the [Contact page](https://opendataensemble.org/contact/) instead.
 
 See [Reporting Issues on GitHub](https://github.com/OpenDataEnsemble/ode/issues/new) to create a new issue.
 
