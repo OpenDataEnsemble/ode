@@ -24,6 +24,34 @@ def version_for(ref, source, beta):
     return beta if semver(beta) > semver(source) else source
 
 
+def check_source(root, env):
+    """Pin the checkout to the event and only accept release tags from main."""
+    ref, sha = env["GITHUB_REF"], env["GITHUB_SHA"]
+
+    def resolve(name):
+        return subprocess.check_output(["git", "rev-parse", "--verify", name],
+                                       cwd=root, text=True).strip()
+
+    if resolve("HEAD") != sha:
+        raise ValueError("Wrong source checkout")
+    if env["GITHUB_EVENT_NAME"] == "release":
+        event = json.loads(Path(env["GITHUB_EVENT_PATH"]).read_text())
+        release = event["release"]
+        if (event["action"] != "published" or release["draft"] or release["prerelease"]
+                or ref != "refs/tags/" + release["tag_name"] or env["GITHUB_RUN_ATTEMPT"] != "1"):
+            raise ValueError("Expected the first run of a published stable release")
+    if ref.startswith("refs/tags/"):
+        if not ref.startswith("refs/tags/v"):
+            raise ValueError("Expected a vX.Y.Z tag")
+        semver(ref[len("refs/tags/v"):])
+        if resolve(ref + "^{commit}") != sha:
+            raise ValueError("Tag no longer points to the release commit")
+        if subprocess.run(["git", "merge-base", "--is-ancestor", sha,
+                           "refs/remotes/origin/main"], cwd=root).returncode != 0:
+            raise ValueError("Desktop release tag must point to a commit on main")
+    return sha
+
+
 def build_number(run, offset):
     # One shared sequence across marketing versions. Each new dispatch gets a
     # unique run number. Old workflow attempts must never upload again.
@@ -65,9 +93,7 @@ def prepare(root, ref, commit, run, offset):
 
 if __name__ == "__main__":
     env = os.environ
-    sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
-    if sha != env["GITHUB_SHA"]:
-        raise SystemExit("Wrong source checkout")
+    sha = check_source(Path.cwd(), env)
     ref = env["GITHUB_REF"]
     if env["GITHUB_EVENT_NAME"] == "pull_request":
         ref = "refs/heads/dev"  # exercise the beta path on the synthetic merge commit
