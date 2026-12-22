@@ -35,6 +35,11 @@ ode/
     └── components/       # Shared UI components
 ```
 
+For component-specific setup instructions, see:
+
+- [ODE Desktop README](https://github.com/OpenDataEnsemble/ode/blob/dev/desktop/README.md) — desktop client prerequisites, development, and build commands.
+- [Documentation site README](https://github.com/OpenDataEnsemble/ode/blob/dev/docs/README.md) — documentation structure, local development, and validation.
+
 ## Package manager (pnpm)
 
 ODE JavaScript/TypeScript packages use **pnpm** with a **per-package** `pnpm-lock.yaml` (there is no root workspace install). Run `pnpm install` inside each component directory you work on.
