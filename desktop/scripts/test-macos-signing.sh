@@ -83,6 +83,7 @@ for tool in security xcodebuild base64 shasum ditto ln hdiutil codesign xcrun; d
 done
 source scripts/macos-dmg.sh
 name=$(mac_image_name)
+notarized_name="${name%.dmg}-notarized.dmg"
 export ODE_MAC_TEAM_ID=ABCDEFGHIJ ODE_MAC_CERTIFICATE_PASSWORD=test
 export ODE_MAC_KEY_ID=test ODE_MAC_ISSUER_ID=test ODE_MAC_KEY_BASE64=test
 export CASE ODE_MAC_KEY_TYPE=team
@@ -108,9 +109,9 @@ for CASE in missing tampered wrong-team bad-signature timeout rejected staple ga
     *) [[ $(cat events) == "$(printf 'ode\nODE Desktop.app\n%s\ndeleted\nsubmit' "$name")" ]] ;;
   esac
   if [[ "$CASE" == accepted ]]; then
-    (cd dist-notarized && sha256sum --check "$name.sha256")
+    (cd dist-notarized && [[ ! -e "$name" ]] && sha256sum --check "$notarized_name.sha256")
     mv dist-notarized team-output
   fi
   echo "Verified $CASE"
 done
-(cd dist-notarized && sha256sum --check "$name.sha256")
+(cd dist-notarized && [[ ! -e "$name" ]] && sha256sum --check "$notarized_name.sha256")
