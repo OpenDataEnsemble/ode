@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 
-import {desktopMacDownloads} from '../src/desktopMacDownloads';
+import {desktopMacDownloads, notarizedMacDownload} from '../src/desktopMacDownloads';
 
 function asset(name: string) {
   return {name, browser_download_url: `https://example.org/releases/${name}`};
@@ -29,4 +29,21 @@ test('checksums and other products are never offered as installers', () => {
     asset('synkronus-cli-darwin-arm64-1.4.0.zip'),
   ]);
   assert.ok(rows.every(row => !row.asset));
+});
+
+test('trusted Mac button requires the exact notarized installer on a stable release', () => {
+  const tag_name = 'v1.5.0';
+  const name = 'ode-desktop-darwin-universal-1.5.0-notarized.dmg';
+  const verified = {
+    name,
+    browser_download_url: `https://github.com/OpenDataEnsemble/ode/releases/download/${tag_name}/${name}`,
+  };
+  assert.equal(notarizedMacDownload({tag_name, assets: [universal, verified]}), verified);
+  assert.equal(notarizedMacDownload({tag_name, assets: [universal]}), undefined);
+  assert.equal(notarizedMacDownload({tag_name, assets: [asset(name)]}), undefined);
+  assert.equal(notarizedMacDownload({tag_name: 'v1.5.1', assets: [verified]}), undefined);
+  assert.equal(notarizedMacDownload({tag_name, assets: [verified], prerelease: true}), undefined);
+  assert.equal(notarizedMacDownload({tag_name, assets: [verified], draft: true}), undefined);
+  assert.equal(notarizedMacDownload(null), undefined);
+  assert.ok(desktopMacDownloads([verified]).every(row => !row.asset));
 });

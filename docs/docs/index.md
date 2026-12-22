@@ -10,9 +10,9 @@ ODE is pronounced like "code", without the "C."
 
 Open Data Ensemble (ODE) is a comprehensive platform for mobile data collection and synchronization. Built for researchers, health professionals, implementers, and developers, ODE provides a robust solution for designing forms, managing data securely, and synchronizing seamlessly across devices, even in offline conditions.
 
-:::info ODE v1.1.0
+:::info Get started with ODE
 
-**ODE v1.1.0** is available with **ODE Desktop** — a native app for data stewardship and app bundle development. [Install ODE Desktop](/docs/getting-started/installation/installing-ode-desktop) or continue with [Formulus on Android](/docs/getting-started/installation).
+**ODE Desktop** supports data stewardship and app bundle development, while **Formulus** supports mobile data collection, including offline workflows. [Install ODE Desktop](/docs/getting-started/installation/installing-ode-desktop) or continue with [Formulus on Android](/docs/getting-started/installation). Visit the [Downloads page](https://docs.opendataensemble.org/downloads) for current builds.
 
 The source code for ODE is publicly available on GitHub. We welcome anyone willing to help with testing, development, or getting involved in the project.
 
@@ -34,16 +34,15 @@ Traditional data collection tools often have limitations:
 
 ## How ODE Works
 
-ODE provides an integrated system for the complete data lifecycle:
+Collect observations in **Formulus**, even while offline. When connectivity returns, synchronize them with **Synkronus**. Then use **ODE Desktop** or export the data for analysis in other tools.
 
+```mermaid
+flowchart TD
+    collect["Collect · Formulus"] --> sync["Sync · Synkronus"]
+    sync --> analyze["Analyze · ODE Desktop or other tools"]
 ```
-┌──────────────┐      ┌──────────────┐      ┌──────────────┐
-│   Collect    │  ──► │    Sync      │  ──► │   Analyze    │
-│   Data       │      │   Offline    │      │   & Export   │
-└──────────────┘      └──────────────┘      └──────────────┘
-    Formulus         WatermelonDB +         Parquet Export
-    (App)           Synkronus (Server)      (Your Tools)
-```
+
+New to these terms? See the [Key Concepts glossary](./getting-started/key-concepts.md#terminology).
 
 ## What is ODE?
 

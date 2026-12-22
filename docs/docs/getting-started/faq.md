@@ -83,7 +83,7 @@ ODE uses React Native for mobile apps, React for web components, and Go for the 
 - Verify the server is running and accessible
 - Check the server URL in app settings
 - Verify firewall and network settings
-- For Android emulator, use `10.0.2.2` instead of `localhost`
+- For the Android Emulator, use `http://10.0.2.2:8080` when Synkronus runs on your development computer
 
 ### Forms are not appearing
 
