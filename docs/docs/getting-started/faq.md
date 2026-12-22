@@ -6,7 +6,7 @@ sidebar_position: 5
 
 Common questions about ODE installation, usage, and development.
 
-> **Current ODE release:** [v1.3.2](https://github.com/OpenDataEnsemble/ode/releases/tag/v1.3.2) (Synkronus container, Formulus, Desktop, CLI, Portal) · [Downloads](/downloads)
+> **ODE releases:** Find the latest stable release on [GitHub Releases](https://github.com/OpenDataEnsemble/ode/releases/latest) or visit [Downloads](/downloads) for available components.
 
 ## General Questions
 
