@@ -28,6 +28,8 @@ ode/
 ├── synkronus/            # Go backend server
 ├── synkronus-cli/        # Go command-line utility
 ├── synkronus-portal/     # React web portal
+├── desktop/              # ODE desktop client (Tauri + React + Rust)
+├── docs/                 # Docusaurus documentation site
 └── packages/
     ├── tokens/           # Design tokens package
     └── components/       # Shared UI components
