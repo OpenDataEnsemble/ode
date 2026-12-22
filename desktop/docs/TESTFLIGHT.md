@@ -78,6 +78,13 @@ GitHub-hosted Mac. Keep credentials exclusively in that environment.
    after installation.
 
 If validation fails, inspect the log, fix the cause and dispatch again.
+For a signing identity error, check the indicated app or installer export
+in Keychain Access. Confirm its certificate type, Organizational Unit
+(`STORE_TEAM_ID`), expiry, trust chain and matching private key. The name
+shown by Keychain need not contain the Team ID. The signed package must
+use the selected installer certificate. Do not paste certificates,
+passwords or keychain dumps into workflow logs or issues.
+
 If upload status is uncertain, check Apple processing first. To stop a
 pilot, expire the build in TestFlight, suspend environment approvals and
 preserve test workspace backups. The GitHub DMG remains unchanged.
