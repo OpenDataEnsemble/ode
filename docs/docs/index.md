@@ -34,15 +34,12 @@ Traditional data collection tools often have limitations:
 
 ## How ODE Works
 
-ODE provides an integrated system for the complete data lifecycle:
+Collect observations in **Formulus**, even while offline. When connectivity returns, synchronize them with **Synkronus**. Then use **ODE Desktop** or export the data for analysis in other tools.
 
-```
-┌──────────────┐      ┌──────────────┐      ┌──────────────┐
-│   Collect    │  ──► │    Sync      │  ──► │   Analyze    │
-│   Data       │      │   Offline    │      │   & Export   │
-└──────────────┘      └──────────────┘      └──────────────┘
-    Formulus         WatermelonDB +         Parquet Export
-    (App)           Synkronus (Server)      (Your Tools)
+```mermaid
+flowchart TD
+    collect["Collect · Formulus"] --> sync["Sync · Synkronus"]
+    sync --> analyze["Analyze · ODE Desktop or other tools"]
 ```
 
 ## What is ODE?
