@@ -77,6 +77,29 @@ class SigningTests(unittest.TestCase):
         self.assertTrue(result["beta-reports-active"])
         self.assertNotIn("other", result)
 
+    def test_signed_bundle_permissions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            app = Path(tmp) / "ODE Desktop.app"
+            contents = app / "Contents"
+            binary = contents / "MacOS/odedesktop"
+            signature = contents / "_CodeSignature/CodeResources"
+            profile = contents / "embedded.provisionprofile"
+            for directory in (app, contents, binary.parent, signature.parent):
+                directory.mkdir()
+                directory.chmod(0o755)
+            for path in (binary, signature, profile):
+                path.touch()
+                path.chmod(0o755 if path == binary else 0o644)
+            apple_bundle.check_permissions(app)
+            for path, mode in [(profile, 0o600), (signature, 0o640), (binary, 0o744),
+                               (contents, 0o744), (app, 0o700)]:
+                with self.subTest(path=path):
+                    original = path.stat().st_mode & 0o777
+                    path.chmod(mode)
+                    with self.assertRaisesRegex(ValueError, f"{mode:04o} on .*{path.name}"):
+                        apple_bundle.check_permissions(app)
+                    path.chmod(original)
+
     def test_reject_modified_app_and_unexpected_cli(self):
         with tempfile.TemporaryDirectory() as tmp:
             contents = Path(tmp) / "Desktop.app/Contents"
@@ -113,15 +136,47 @@ class SigningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             entitlements(self.profile, self.team, self.cert)
 
-    def test_unapproved_contexts_stop_before_signing(self):
+    def test_team_configuration_before_keychain_access(self):
+        # No API key: a valid team reaches the next required input and stops there.
         context = dict(GITHUB_EVENT_NAME="workflow_dispatch", GITHUB_RUN_ATTEMPT="1",
-                       GITHUB_REF="refs/heads/dev", ACTION_MODE="upload")
-        for override in [dict(GITHUB_EVENT_NAME="pull_request"), dict(GITHUB_RUN_ATTEMPT="2"),
-                         dict(GITHUB_REF="refs/heads/topic"), dict(ACTION_MODE="build"), {}]:
+                       GITHUB_REF="refs/heads/dev", ACTION_MODE="upload",
+                       GITHUB_REF_PROTECTED="true", GITHUB_REPOSITORY="OpenDataEnsemble/ode",
+                       STORE_APP_P12="fixture", STORE_APP_PASSWORD="fixture",
+                       STORE_INSTALLER_P12="fixture", STORE_INSTALLER_PASSWORD="fixture",
+                       STORE_PROFILE="fixture")
+        for variable, secret, expected in [
+            ("", "", b"Set STORE_TEAM_ID"),
+            ("short", "", b"Invalid STORE_TEAM_ID"),
+            ("A123456789", "B123456789", b"differs between"),
+            ("A123456789", "", b"Missing team API private key"),
+            ("", "A123456789", b"Missing team API private key"),
+            ("A123456789", "A123456789", b"Missing team API private key"),
+        ]:
             result = subprocess.run(["/bin/bash", "scripts/submit-testflight.sh"],
-                                    env={**context, **override}, capture_output=True)
+                                    env=dict(context, STORE_TEAM_ID=variable,
+                                             STORE_TEAM_ID_SECRET=secret), capture_output=True)
             self.assertNotEqual(result.returncode, 0)
-            self.assertEqual(b"Missing Apple Distribution" in result.stderr, not override)
+            self.assertIn(expected, result.stderr)
+            self.assertNotIn(b"A123456789", result.stderr)
+
+    def test_signing_contexts_before_keychain_access(self):
+        context = dict(GITHUB_EVENT_NAME="workflow_dispatch", GITHUB_RUN_ATTEMPT="1",
+                       GITHUB_REF="refs/heads/dev", ACTION_MODE="upload",
+                       GITHUB_REF_PROTECTED="true", GITHUB_REPOSITORY="OpenDataEnsemble/ode")
+        tag = "refs/tags/v1.5.0"
+        allowed = [{}, dict(ACTION_MODE="diagnose"), dict(ACTION_MODE="validate"),
+                   dict(GITHUB_REF=tag), dict(GITHUB_REF=tag, ACTION_MODE="validate")]
+        denied = [dict(GITHUB_EVENT_NAME="pull_request"), dict(GITHUB_RUN_ATTEMPT="2"),
+                  dict(GITHUB_REF="refs/heads/topic"), dict(GITHUB_REF="refs/heads/main"),
+                  dict(GITHUB_REF=tag + "-rc.1"), dict(GITHUB_REF=tag, ACTION_MODE="diagnose"),
+                  dict(ACTION_MODE="build"), dict(ACTION_MODE="unknown"),
+                  dict(GITHUB_REF_PROTECTED="false"), dict(GITHUB_REPOSITORY="fork/ode")]
+        for override in allowed + denied:
+            with self.subTest(override=override):
+                result = subprocess.run(["/bin/bash", "scripts/submit-testflight.sh"],
+                                        env={**context, **override}, capture_output=True)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(b"Missing Apple Distribution" in result.stderr, override in allowed)
 
 
 if __name__ == "__main__":

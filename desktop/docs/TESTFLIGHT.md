@@ -36,7 +36,9 @@ independent reviewer, prevent self-review and disable administrator bypass.
 Review the exact target revision and run mode before approving. Use a fresh
 GitHub-hosted Mac. Keep credentials exclusively in that environment.
 
-- Set the environment variable `STORE_TEAM_ID` to the ten-character Apple Team ID.
+- Set `STORE_TEAM_ID` as an environment variable or secret to the ten-character
+  Apple Team ID. If both are present, they must agree. The App Store Connect
+  key ID is a different value.
 - Set `STORE_APP_P12` and `STORE_INSTALLER_P12` to base64-encoded PKCS#12
   exports with private keys for Apple Distribution or Mac App Distribution
   and Mac Installer Distribution respectively. Set `STORE_APP_PASSWORD`
@@ -48,6 +50,25 @@ GitHub-hosted Mac. Keep credentials exclusively in that environment.
   Set `STORE_API_KEY` to the base64-encoded private P8 file and provide
   `STORE_KEY_ID` and `STORE_ISSUER_ID`. This workflow requires an issuer.
   Keep Developer ID credentials for direct downloads separate.
+
+## Check signing before a full build
+
+Dispatch `diagnose` on protected `dev` to check the actual signing exports
+and provisioning profile on a fresh GitHub Mac. The diagnostic job receives
+only the profile, team and signing identities. It imports them into a
+temporary keychain, checks the profile team and exact authorized certificate,
+then signs a disposable local app and installer with the same commands as
+the upload job. It verifies the entitlements, bundle permissions and installer fingerprint.
+The probe is never launched, published or kept. This skips the Desktop
+build and uses no App Store Connect API key. Only the actual Desktop
+package can be validated or uploaded to App Store Connect.
+
+A profile team error occurs before certificate selection. Compare the
+profile's team with the configured membership. A certificate authorization
+error means the imported leaf is absent from the profile. A missing or
+ambiguous OU is reported separately from a team mismatch. Successful
+diagnostics still require a fresh `validate` or `upload` dispatch to test
+Apple's servers.
 
 ## Rehearse and upload
 
@@ -84,6 +105,12 @@ in Keychain Access. Confirm its certificate type, Organizational Unit
 shown by Keychain need not contain the Team ID. The signed package must
 use the selected installer certificate. Do not paste certificates,
 passwords or keychain dumps into workflow logs or issues.
+
+If the bundle permission check fails, inspect the reported path and mode.
+Every user needs read access to the installed files and execute access to
+directories and the app binary. The signing job installs the embedded
+profile with mode `0644` and creates signature files under `umask 022`.
+Keep the original profile, private keys and API credentials private.
 
 If upload status is uncertain, check Apple processing first. To stop a
 pilot, expire the build in TestFlight, suspend environment approvals and

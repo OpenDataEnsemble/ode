@@ -11,11 +11,11 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: Build locally on the runner, validate with Apple, or upload to TestFlight
+        description: Check signing credentials, build, validate with Apple, or upload to TestFlight
         type: choice
         required: true
         default: build
-        options: [build, validate, upload]
+        options: [build, diagnose, validate, upload]
 
 permissions:
   contents: read
@@ -46,7 +46,35 @@ jobs:
           python3 -m unittest discover -s scripts -p 'test_apple*.py' -v
           python3 scripts/apple_version.py
 
+  diagnose:
+    name: Check signing identities and profile
+    needs: safeguards
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.run_attempt == '1' &&
+      github.repository == 'OpenDataEnsemble/ode' &&
+      github.ref == 'refs/heads/dev' && github.ref_protected &&
+      inputs.mode == 'diagnose'
+    runs-on: macos-15
+    timeout-minutes: 10
+    environment: desktop-testflight
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Sign and verify a disposable app and installer
+        env:
+          ACTION_MODE: diagnose
+          STORE_TEAM_ID: ${{ vars.STORE_TEAM_ID }}
+          STORE_TEAM_ID_SECRET: ${{ secrets.STORE_TEAM_ID }}
+          STORE_APP_P12: ${{ secrets.STORE_APP_P12 }}
+          STORE_APP_PASSWORD: ${{ secrets.STORE_APP_PASSWORD }}
+          STORE_INSTALLER_P12: ${{ secrets.STORE_INSTALLER_P12 }}
+          STORE_INSTALLER_PASSWORD: ${{ secrets.STORE_INSTALLER_PASSWORD }}
+          STORE_PROFILE: ${{ secrets.STORE_PROFILE }}
+        run: bash scripts/submit-testflight.sh
+
   build:
+    if: inputs.mode != 'diagnose'
     needs: safeguards
     runs-on: macos-15
     timeout-minutes: 60
@@ -56,6 +84,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      - name: Test signing with synthetic certificates and macOS codesign
+        run: python3 -m unittest discover -s scripts -p 'test_apple_signing.py' -v
       - name: Stage the Desktop version
         run: python3 scripts/apple_version.py
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
@@ -103,6 +133,7 @@ jobs:
           codesign --force --sign - --entitlements src-tauri/Entitlements.sandbox.plist "$app"
           codesign --verify --deep --strict --all-architectures "$app"
           python3 scripts/apple_bundle.py check
+          python3 scripts/apple_bundle.py check-permissions "$app"
           productbuild --component "$app" /Applications "$RUNNER_TEMP/check.pkg"
           ditto -c -k --keepParent "$app" desktop.zip
           digest=$(shasum -a 256 desktop.zip | awk '{print $1}')
@@ -123,7 +154,7 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' && github.run_attempt == '1' &&
       github.repository == 'OpenDataEnsemble/ode' &&
-      (github.ref == 'refs/heads/dev' || startsWith(github.ref, 'refs/tags/v')) &&
+      ((github.ref == 'refs/heads/dev' && github.ref_protected) || startsWith(github.ref, 'refs/tags/v')) &&
       (inputs.mode == 'validate' || inputs.mode == 'upload')
     runs-on: macos-15
     timeout-minutes: 40
@@ -151,6 +182,7 @@ jobs:
         env:
           ACTION_MODE: ${{ inputs.mode }}
           STORE_TEAM_ID: ${{ vars.STORE_TEAM_ID }}
+          STORE_TEAM_ID_SECRET: ${{ secrets.STORE_TEAM_ID }}
           STORE_APP_P12: ${{ secrets.STORE_APP_P12 }}
           STORE_APP_PASSWORD: ${{ secrets.STORE_APP_PASSWORD }}
           STORE_INSTALLER_P12: ${{ secrets.STORE_INSTALLER_P12 }}
