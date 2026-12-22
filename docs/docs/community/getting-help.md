@@ -18,15 +18,23 @@ The first place to look for help is this documentation site. It covers:
 - Troubleshooting guides
 - FAQ section
 
+### Community Forum
+
+Visit the [ODE forum](https://forum.opendataensemble.org/) to ask questions, share knowledge, and learn from other community members.
+
+For example, ask how to prepare Formulus for offline data collection before a field visit.
+
 ### GitHub
 
-- **Issues**: Report bugs, request features, or ask questions on [GitHub Issues](https://github.com/OpenDataEnsemble/ode/issues)
-- **Discussions**: Join discussions on [GitHub Discussions](https://github.com/OpenDataEnsemble/ode/discussions)
+- **Issues**: Report reproducible bugs or request features on [GitHub Issues](https://github.com/OpenDataEnsemble/ode/issues)
+- **Discussions**: Join project discussions on [GitHub Discussions](https://github.com/OpenDataEnsemble/ode/discussions)
 - **Repository**: Browse the source code at [GitHub Repository](https://github.com/OpenDataEnsemble/ode)
+
+For example, if Formulus consistently closes when opening a particular form, report the bug on GitHub with the steps to reproduce it, the expected behavior, and your app version.
 
 ### Email
 
-For general inquiries or to get involved:
+For private inquiries, general inquiries, or to get involved, contact the team directly:
 
 - **Email**: [hello@opendataensemble.org](mailto:hello@opendataensemble.org)
 
