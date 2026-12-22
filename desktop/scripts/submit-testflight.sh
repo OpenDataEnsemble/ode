@@ -3,8 +3,14 @@
 set +x
 set -euo pipefail
 umask 077
-[[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_RUN_ATTEMPT" == 1 ]] || exit 1
-[[ "$GITHUB_REPOSITORY" == OpenDataEnsemble/ode ]] || exit 1
+[[ "$GITHUB_REPOSITORY" == OpenDataEnsemble/ode && "$GITHUB_RUN_ATTEMPT" == 1 ]] || exit 1
+# apple_version.py verifies the published release payload, tag and main ancestry
+# in this checkout before the workflow passes any credentials to this step.
+if [[ "$GITHUB_EVENT_NAME" == release ]]; then
+  [[ "$GITHUB_REF" == refs/tags/* && "$ACTION_MODE" == upload ]] || exit 1
+else
+  [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]] || exit 1
+fi
 if [[ "$GITHUB_REF" == refs/heads/dev ]]; then
   [[ "$GITHUB_REF_PROTECTED" == true ]] || exit 1
 else

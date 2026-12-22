@@ -12,7 +12,7 @@ from unittest.mock import patch
 import apple_bundle
 
 from apple_bundle import entitlements
-from apple_version import BUNDLE, build_number, prepare, version_for
+from apple_version import BUNDLE, build_number, check_source, prepare, version_for
 
 
 class VersionTests(unittest.TestCase):
@@ -26,6 +26,55 @@ class VersionTests(unittest.TestCase):
         for ref in ["refs/heads/main", "refs/tags/v1.5.0-rc.1", "refs/tags/v1.4.0"]:
             with self.assertRaises(ValueError):
                 version_for(ref, "1.5.0", "1.4.1")
+
+    def test_release_requires_the_published_tag_on_main(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+
+            def git(*args):
+                return subprocess.check_output(
+                    ["git", "-c", "user.name=Test", "-c", "user.email=test@example.org", *args],
+                    cwd=root, text=True).strip()
+
+            git("init", "-q", "-b", "main")
+            git("commit", "-q", "--allow-empty", "-m", "Release")
+            sha = git("rev-parse", "HEAD")
+            git("tag", "-a", "v1.5.0", "-m", "Release")
+            git("commit", "-q", "--allow-empty", "-m", "Later work")
+            git("update-ref", "refs/remotes/origin/main", "HEAD")
+            git("checkout", "-q", "--detach", sha)
+            event = root / "event.json"
+            env = dict(GITHUB_EVENT_NAME="release", GITHUB_EVENT_PATH=str(event),
+                       GITHUB_RUN_ATTEMPT="1", GITHUB_SHA=sha, GITHUB_REF="refs/tags/v1.5.0")
+            release = dict(tag_name="v1.5.0", draft=False, prerelease=False)
+
+            def publish(action="published", **overrides):
+                event.write_text(json.dumps(dict(action=action, release={**release, **overrides})))
+
+            for changes in [dict(draft=True), dict(prerelease=True), dict(action="edited"),
+                            dict(tag_name="v1.5.1")]:
+                with self.subTest(changes=changes), self.assertRaisesRegex(ValueError, "published"):
+                    publish(**changes)
+                    check_source(root, env)
+
+            publish()
+            self.assertEqual(check_source(root, env), sha)
+            with self.assertRaisesRegex(ValueError, "first run"):
+                check_source(root, dict(env, GITHUB_RUN_ATTEMPT="2"))
+            with self.assertRaisesRegex(ValueError, "Wrong source"):
+                check_source(root, dict(env, GITHUB_SHA="b" * 40))
+
+            # A commit made after branching from main is not yet part of main.
+            git("commit", "-q", "--allow-empty", "-m", "Unmerged")
+            env["GITHUB_SHA"] = git("rev-parse", "HEAD")
+            with self.assertRaisesRegex(ValueError, "no longer points"):
+                check_source(root, env)
+            git("tag", "v1.5.1")
+            env["GITHUB_REF"] = "refs/tags/v1.5.1"
+            publish(tag_name="v1.5.1")
+            for kind in ("release", "workflow_dispatch"):
+                with self.subTest(kind=kind), self.assertRaisesRegex(ValueError, "on main"):
+                    check_source(root, dict(env, GITHUB_EVENT_NAME=kind))
 
     def test_invalid_versions(self):
         for value in ["1.4", "1.4.1-beta", "1.04.1", "1.4.1+3", ""]:
@@ -165,8 +214,13 @@ class SigningTests(unittest.TestCase):
                        GITHUB_REF_PROTECTED="true", GITHUB_REPOSITORY="OpenDataEnsemble/ode")
         tag = "refs/tags/v1.5.0"
         allowed = [{}, dict(ACTION_MODE="diagnose"), dict(ACTION_MODE="validate"),
-                   dict(GITHUB_REF=tag), dict(GITHUB_REF=tag, ACTION_MODE="validate")]
+                   dict(GITHUB_REF=tag), dict(GITHUB_REF=tag, ACTION_MODE="validate"),
+                   dict(GITHUB_EVENT_NAME="release", GITHUB_REF=tag)]
         denied = [dict(GITHUB_EVENT_NAME="pull_request"), dict(GITHUB_RUN_ATTEMPT="2"),
+                  dict(GITHUB_EVENT_NAME="release"), dict(GITHUB_EVENT_NAME="push", GITHUB_REF=tag),
+                  dict(GITHUB_EVENT_NAME="release", GITHUB_REF=tag, ACTION_MODE="validate"),
+                  dict(GITHUB_EVENT_NAME="release", GITHUB_REF=tag, GITHUB_RUN_ATTEMPT="2"),
+                  dict(GITHUB_EVENT_NAME="release", GITHUB_REF=tag, GITHUB_REPOSITORY="fork/ode"),
                   dict(GITHUB_REF="refs/heads/topic"), dict(GITHUB_REF="refs/heads/main"),
                   dict(GITHUB_REF=tag + "-rc.1"), dict(GITHUB_REF=tag, ACTION_MODE="diagnose"),
                   dict(ACTION_MODE="build"), dict(ACTION_MODE="unknown"),

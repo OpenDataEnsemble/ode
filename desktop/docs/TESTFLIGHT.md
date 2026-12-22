@@ -1,23 +1,47 @@
 # ODE Desktop for TestFlight
 
-Use **Actions → ODE Desktop TestFlight → Run workflow** after the workflow
-reaches the default branch. This is a separate path from the
-[direct download](MACOS_DISTRIBUTION.md). No step creates a GitHub release,
-changes its assets, submits a public version for review or invites testers.
+Publishing a stable GitHub release starts a TestFlight upload for ODE
+Desktop. The [direct download](MACOS_DISTRIBUTION.md) remains a separate
+build. This workflow leaves GitHub release assets, tester invitations and
+public Mac App Store submission to their existing processes.
 
-## Choose the source
+## Stable releases from main
+
+1. Before the release, merge the workflow and Desktop changes into `main`.
+   Align the Desktop version in `package.json`, `src-tauri/tauri.conf.json`,
+   `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock` and `src/lib/synkConstants.ts`.
+2. Tag the reviewed commit on `main`. For Desktop 1.5.0 use `v1.5.0`.
+   Check the [publisher environment](#configure-the-publisher-environment)
+   allows this tag. A branch rule for `dev` alone blocks release uploads.
+3. Publish the full GitHub release. A merge, tag push, draft or prerelease
+   alone cannot trigger an upload. GitHub Actions builds the exact tagged
+   commit even if `main` advances. It checks that the tag still points to
+   that commit, that the commit belongs to `main` and that versions agree.
+4. Check **Actions → ODE Desktop TestFlight**. Approve the deployment if
+   the environment requires it. The workflow builds the universal app,
+   signs it and validates the installer before uploading. Check the build
+   number and processing status in App Store Connect before distributing it.
+
+Release jobs use a hosted Intel Mac so the normal Mac download and
+TestFlight build can use different runner pools. Both produce universal
+apps. A failed upload can be retried manually on the same tag after
+[checking the previous run](#troubleshooting). Avoid starting a parallel
+manual upload on release day.
+
+## Manual builds and beta uploads
+
+Use **Actions → ODE Desktop TestFlight → Run workflow** on the default
+branch to select a source and mode.
 
 - Select `dev` to test the latest reviewed changes. The marketing version is
   the greater of `desktop/testflight-version.txt` and the Desktop source
   version. With source 1.4.0, the initial beta is 1.4.1. When source reaches
   1.5.0 the same file yields 1.5.0. Change the file in a reviewed PR to start
   a later beta. The override only exists in the runner checkout.
-- For a release candidate from a stable tag, first align the Desktop package,
-  Tauri config, Cargo manifest and lockfile, and Synkronus client header in
-  the normal release PR. Dispatch on the exact matching tag, for example
-  `gh workflow run desktop-testflight.yml --ref v1.5.0 -f mode=build`.
-  The tag must contain this workflow. A mismatch or prerelease tag fails.
-  Never create a public release just to test this path.
+- For a rehearsal or recovery, select a stable tag from `main` containing
+  this workflow. For example, run
+  `gh workflow run desktop-testflight.yml -R OpenDataEnsemble/ode --ref v1.5.0 -f mode=build`.
+  The tag determines the version regardless of the beta override.
 
 One workflow run number supplies `CFBundleVersion` across both paths. Gaps
 are expected because PRs and rehearsals also consume numbers. Always start
@@ -41,6 +65,13 @@ deployments to protected `dev` and reviewed stable version tags. Require an
 independent reviewer, prevent self-review and disable administrator bypass.
 Review the exact target revision and run mode before approving. Use a fresh
 GitHub-hosted Mac. Keep credentials exclusively in that environment.
+
+In **Settings → Environments → desktop-testflight**, keep the `dev`
+branch rule. Under **Deployment branches and tags** add a **Tag** rule
+for the approved release tag (for example `v1.5.0`) or a protected release
+tag pattern. Restrict who can create, move or delete matching tags in the
+repository rulesets. A tag carries its own workflow code. Keep release
+approval and tag protections in place even with the ancestry check.
 
 - Set `STORE_TEAM_ID` as an environment variable or secret to the ten-character
   Apple Team ID. If both are present, they must agree. The App Store Connect

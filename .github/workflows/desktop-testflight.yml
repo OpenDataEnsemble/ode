@@ -8,6 +8,8 @@ on:
       - 'desktop/scripts/*testflight*.sh'
       - 'desktop/testflight-version.txt'
       - 'desktop/src-tauri/Entitlements.sandbox.plist'
+  release:
+    types: [published]
   workflow_dispatch:
     inputs:
       mode:
@@ -24,7 +26,7 @@ on:
 permissions:
   contents: read
 
-# Keep all manual submissions in one queue, including stable tag builds.
+# Keep releases and manual submissions in the same build number sequence.
 concurrency:
   group: desktop-store-${{ github.event.pull_request.number || 'manual' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -39,11 +41,17 @@ defaults:
 
 jobs:
   safeguards:
+    if: >-
+      github.event_name != 'release' ||
+      (github.repository == 'OpenDataEnsemble/ode' && github.run_attempt == '1' &&
+       !github.event.release.draft && !github.event.release.prerelease &&
+       startsWith(github.ref, 'refs/tags/v') && github.ref_name == github.event.release.tag_name)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          fetch-depth: ${{ github.ref_type == 'tag' && '0' || '1' }}
       - name: Test the version, profile and submission rules
         run: |
           bash -n scripts/submit-testflight.sh
@@ -80,7 +88,7 @@ jobs:
   build:
     if: inputs.mode != 'diagnose'
     needs: safeguards
-    runs-on: ${{ inputs.use_intel && 'macos-15-intel' || 'macos-15' }}
+    runs-on: ${{ (github.event_name == 'release' || inputs.use_intel) && 'macos-15-intel' || 'macos-15' }}
     timeout-minutes: 60
     outputs:
       digest: ${{ steps.stage.outputs.digest }}
@@ -88,6 +96,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          fetch-depth: ${{ github.ref_type == 'tag' && '0' || '1' }}
       - name: Test the submission rules and signing with macOS Bash and codesign
         run: python3 -m unittest discover -s scripts -p 'test_apple*.py' -v
       - name: Stage the Desktop version
@@ -153,20 +162,24 @@ jobs:
           if-no-files-found: error
 
   submit:
-    name: App Store Connect / ${{ inputs.mode }}
+    name: App Store Connect / ${{ github.event_name == 'release' && 'upload' || inputs.mode }}
     needs: build
     if: >-
-      github.event_name == 'workflow_dispatch' && github.run_attempt == '1' &&
-      github.repository == 'OpenDataEnsemble/ode' &&
-      ((github.ref == 'refs/heads/dev' && github.ref_protected) || startsWith(github.ref, 'refs/tags/v')) &&
-      (inputs.mode == 'validate' || inputs.mode == 'upload')
-    runs-on: ${{ inputs.use_intel && 'macos-15-intel' || 'macos-15' }}
+      github.repository == 'OpenDataEnsemble/ode' && github.run_attempt == '1' &&
+      ((github.event_name == 'release' && github.event.action == 'published' &&
+        !github.event.release.draft && !github.event.release.prerelease &&
+        startsWith(github.ref, 'refs/tags/v') && github.ref_name == github.event.release.tag_name) ||
+       (github.event_name == 'workflow_dispatch' &&
+        ((github.ref == 'refs/heads/dev' && github.ref_protected) || startsWith(github.ref, 'refs/tags/v')) &&
+        (inputs.mode == 'validate' || inputs.mode == 'upload')))
+    runs-on: ${{ (github.event_name == 'release' || inputs.use_intel) && 'macos-15-intel' || 'macos-15' }}
     timeout-minutes: 40
     environment: desktop-testflight
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          fetch-depth: ${{ github.ref_type == 'tag' && '0' || '1' }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: desktop-store-${{ github.run_id }}-${{ github.run_attempt }}
@@ -182,9 +195,9 @@ jobs:
           ditto -x -k input/desktop.zip .
           python3 scripts/apple_bundle.py check
           codesign --verify --deep --strict --all-architectures "ODE Desktop.app"
-      - name: Sign and validate, then upload only on request
+      - name: Sign and validate before any upload
         env:
-          ACTION_MODE: ${{ inputs.mode }}
+          ACTION_MODE: ${{ github.event_name == 'release' && 'upload' || inputs.mode }}
           STORE_TEAM_ID: ${{ vars.STORE_TEAM_ID }}
           STORE_TEAM_ID_SECRET: ${{ secrets.STORE_TEAM_ID }}
           STORE_APP_P12: ${{ secrets.STORE_APP_P12 }}
