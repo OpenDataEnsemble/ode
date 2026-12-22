@@ -53,15 +53,18 @@ pnpm run validate  # both of the above
 
 ## Deployment
 
-[`docs.yml`](../.github/workflows/docs.yml) publishes the site to GitHub Pages:
+[`docs.yml`](../.github/workflows/docs.yml) validates the documentation and publishes the site to GitHub Pages.
 
 | Trigger | Result |
 |---------|--------|
-| Pull request to `main` or `dev` touching `docs/**` | Validate and build only |
-| Push to `dev` touching `docs/**` | Validate, build, and deploy |
-| Manual (`workflow_dispatch`) | Validate and build |
+| Pull request targeting `main` or `dev` | Validate and build only |
+| Push to `dev` | Validate and build only |
+| Push to `main` | Validate, build, and deploy after successful validation |
+| Manual (`workflow_dispatch`) | Validate and build only |
 
-The custom domain is `docs.opendataensemble.org` (`static/CNAME`, and **Settings → Pages → Custom domain** in this repository). The deployed branch is **`dev`**, so the site reflects the latest merged work rather than the last release. Deploys run with `actions/deploy-pages` and require no secrets.
+Pull requests and pushes trigger the workflow only when changes match `docs/**` or `.github/workflows/docs.yml`. Manual runs are not subject to these path filters.
+
+The custom domain is `docs.opendataensemble.org` (`static/CNAME`, and **Settings → Pages → Custom domain** in this repository). The publishing branch is **`main`**: only a qualifying push to `main` can deploy the site after validation succeeds. A successful validation run on `dev`, a pull request, or a manual run does not publish the site. Deploys run with `actions/deploy-pages` and require no additional repository secrets.
 
 :::note Versioning
 Docusaurus versioning is currently **disabled** (`disableVersioning: true` in `docusaurus.config.ts`, and `versions.json` is empty). There is no version dropdown: every visitor sees the current docs.
