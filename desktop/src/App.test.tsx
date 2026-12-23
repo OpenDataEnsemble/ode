@@ -272,7 +272,10 @@ describe('App shell', () => {
     const settings = {
       ...defaultSettings,
       profiles: [
-        { ...defaultSettings.profiles[0], defaultAppMode: 'workbench' as const },
+        {
+          ...defaultSettings.profiles[0],
+          defaultAppMode: 'workbench' as const,
+        },
       ],
     };
     vi.mocked(tauriClient.getSettings)
