@@ -116,6 +116,7 @@ vi.mock('./lib/tauriClient', () => ({
       .fn()
       .mockResolvedValue('/tmp/custodian-ws/bundles/app-bundle.zip'),
     getAppBundleState: vi.fn().mockResolvedValue(null),
+    choosePreviewFolder: vi.fn().mockResolvedValue(null),
     downloadAndApplyAppBundle: vi.fn(),
     listActiveBundleForms: vi.fn().mockResolvedValue([]),
     getLocalToolsCliPath: vi.fn().mockResolvedValue(null),
@@ -194,9 +195,21 @@ describe('App shell', () => {
     expect(tauriClient.upsertProfile).toHaveBeenCalledWith(
       expect.objectContaining({ defaultAppMode: 'workbench' }),
     );
-    expect(screen.queryByLabelText('Developer mode')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Developer mode')).toBeInTheDocument();
     return within(screen.getByRole('navigation'));
   }
+
+  it('leaves developer mode off when folder selection is cancelled', async () => {
+    await openSandboxWorkbench();
+    vi.mocked(tauriClient.upsertProfile).mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'On' }));
+    await waitFor(() => expect(tauriClient.choosePreviewFolder).toHaveBeenCalled());
+    expect(tauriClient.upsertProfile).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Off' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+  });
 
   it('keeps a scripted form closed when access is declined', async () => {
     const nav = await openSandboxWorkbench();

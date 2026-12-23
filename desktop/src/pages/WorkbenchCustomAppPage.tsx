@@ -182,7 +182,7 @@ export function WorkbenchCustomAppPage({
       // `pushDevMirrorAppBundle` strips the ODE Desktop embed inject that
       // CustomAppEmbed writes into `app/index.html` for iframe preview —
       // that stub must not ship to Synkronus / Formulus.
-      await refreshDevApp();
+      if (!(await refreshDevApp())) return;
       if (!(await ensureAuth())) {
         return;
       }
@@ -237,11 +237,7 @@ export function WorkbenchCustomAppPage({
     uploading,
   ]);
 
-  const [approvedBundle, setApprovedBundle] = useState<AppBundleState | null>(
-    null,
-  );
-  const needsApproval =
-    sandboxed && bundleState && approvedBundle !== bundleState;
+  const [approvedSource, setApprovedSource] = useState<string | null>(null);
   const embedMode = developerMode ? 'developer' : 'bundle';
   const mountKey = developerMode
     ? `dev-${localFolder}-${devMirrorGeneration}-${reloadToken}`
@@ -251,6 +247,7 @@ export function WorkbenchCustomAppPage({
   const canLoadEmbed = developerMode
     ? !devBlocked && !devBusy
     : Boolean(bundleState);
+  const needsApproval = sandboxed && canLoadEmbed && approvedSource !== mountKey;
 
   return (
     <div className="page workbench-page page-custom-app">
@@ -299,7 +296,7 @@ export function WorkbenchCustomAppPage({
             onClick={() => {
               if (sandboxed) {
                 customAppContentWindowRef.current = null;
-                setApprovedBundle(null);
+                setApprovedSource(null);
               }
               setReloadToken(t => t + 1);
             }}>
@@ -326,7 +323,7 @@ export function WorkbenchCustomAppPage({
             </p>
             <button
               type="button"
-              onClick={() => setApprovedBundle(bundleState)}>
+              onClick={() => setApprovedSource(mountKey)}>
               Allow and run app
             </button>
           </div>

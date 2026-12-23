@@ -1151,6 +1151,9 @@ fn copy_dir_recursive_counting(
         }
         let path = entry.path();
         let target = dst.join(&name);
+        if workspace_access::enabled() && entry.file_type()?.is_symlink() {
+            return Err(CustodianError::Message("Cannot copy a symbolic link.".into()));
+        }
         if path.is_dir() {
             copy_dir_recursive_counting(&path, &target, copied_files)?;
         } else {
@@ -1177,9 +1180,44 @@ fn validate_custom_app_dev_source_folder(source: &Path) -> Result<(), String> {
     Ok(())
 }
 
+fn validate_preview_tree(ws: &Path, source: &Path) -> Result<(), CustodianError> {
+    let source = source.canonicalize()?;
+    let workspace = ws.canonicalize()?;
+    let bundles = workspace.join("bundles");
+    if workspace.starts_with(&source)
+        || source.starts_with(&bundles)
+        || bundles.is_symlink()
+        || bundles.join("dev-local").is_symlink()
+    {
+        return Err(CustodianError::Message(
+            "Choose a separate app folder outside the workspace bundles.".into(),
+        ));
+    }
+    // Validate before replacing the last usable mirror. Never follow a link
+    // into another folder to which the app happens to have access.
+    let mut pending = vec![source];
+    while let Some(dir) = pending.pop() {
+        for entry in fs::read_dir(dir)? {
+            let entry = entry?;
+            let kind = entry.file_type()?;
+            if kind.is_dir() {
+                pending.push(entry.path());
+            } else if !kind.is_file() {
+                return Err(CustodianError::Message(
+                    "Choose a built app folder without symbolic links or special files.".into(),
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
 fn mirror_custom_app_dev_folder(ws: &Path, source: &Path) -> Result<u64, CustodianError> {
     validate_custom_app_dev_source_folder(source).map_err(CustodianError::Message)?;
     let dev_local = ws.join("bundles/dev-local");
+    if workspace_access::enabled() {
+        validate_preview_tree(ws, source)?;
+    }
     if dev_local.exists() {
         fs::remove_dir_all(&dev_local)?;
     }
@@ -1205,7 +1243,9 @@ fn mirror_custom_app_dev_folder(ws: &Path, source: &Path) -> Result<u64, Custodi
             source.join("..").join("public").join("question_types"),
             source.join("..").join("..").join("question_types"),
         ];
-        for qt_src in qt_candidates {
+        // A Mac preview grant covers only the chosen folder, never its parent.
+        let limit = if workspace_access::enabled() { 2 } else { qt_candidates.len() };
+        for qt_src in qt_candidates.into_iter().take(limit) {
             if qt_src.is_dir() {
                 copy_dir_recursive_counting(&qt_src, &mirror_qt, &mut copied_files)?;
                 break;
@@ -5114,6 +5154,9 @@ fn refresh_custom_app_dev_mirror(
             })?
     };
     let source = PathBuf::from(&source_path);
+    if !workspace_access::preview(&source, false) {
+        return Err("Choose Browse to reconnect your local app folder.".into());
+    }
     validate_custom_app_dev_source_folder(&source)?;
     let ws = get_workspace_path(&ctx).map_err(|e| e.to_string())?;
     let mirror_started = Instant::now();
@@ -6001,6 +6044,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             sandbox::prepare_desktop,
+            sandbox::choose_preview_folder,
             get_settings,
             get_local_tools_cli_path,
             sync_external_config,

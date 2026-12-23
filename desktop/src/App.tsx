@@ -377,7 +377,7 @@ function Shell({ sandboxed }: { sandboxed: boolean }) {
 
         <main className="content">
           <ObservationIndexPrompt />
-          {isWorkbench && !sandboxed ? <DeveloperModePanel /> : null}
+          {isWorkbench ? <DeveloperModePanel sandboxed={sandboxed} /> : null}
           <div className="content-body">
             {showActivityBanner ? (
               <div
