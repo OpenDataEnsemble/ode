@@ -1,0 +1,102 @@
+name: Desktop Workbench sandbox checks
+on:
+  push:
+    branches: [test/desktop-macos-workbench]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+    working-directory: desktop
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        with:
+          version: 11.29.1
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+      - name: Install Desktop
+        run: |
+          pnpm --dir ../packages/tokens install --frozen-lockfile
+          pnpm --dir ../packages/tokens run build
+          pnpm --dir ../formulus-formplayer install --frozen-lockfile
+          pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm lint
+        if: always()
+      - run: pnpm test
+        if: always()
+      - name: Check formatting
+        if: always()
+        run: |
+          pnpm format:check || { pnpm format >/dev/null; git diff -- src; exit 1; }
+  build:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        with:
+          version: 11.29.1
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+      - run: python3 scripts/apple_version.py
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          targets: x86_64-apple-darwin,aarch64-apple-darwin
+      - name: Cache Mac compilation dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: desktop/src-tauri
+          shared-key: ode-desktop-darwin-universal
+          save-if: ${{ github.event_name == 'workflow_dispatch' }}
+      - name: Build and test the selected Desktop version
+        run: |
+          xcodebuild -version
+          pnpm --dir ../packages/tokens install --frozen-lockfile
+          pnpm --dir ../packages/tokens run build
+          pnpm --dir ../formulus-formplayer install --frozen-lockfile
+          pnpm install --frozen-lockfile
+          cargo test --locked --manifest-path src-tauri/Cargo.toml
+          pnpm exec tauri build --target universal-apple-darwin --no-bundle
+          test -s dist/formplayer_dist/index.html
+      - name: Assemble and verify the sandbox app without credentials
+        id: stage
+        run: |
+          target=src-tauri/target
+          release="$target/universal-apple-darwin/release"
+          lipo -create -output "$release/ode" \
+            "$target/aarch64-apple-darwin/release/ode" "$target/x86_64-apple-darwin/release/ode"
+          codesign --force --sign - "$release/ode"
+          pnpm exec tauri bundle --target universal-apple-darwin --bundles app
+          app="ODE Desktop.app"
+          ditto "$release/bundle/macos/$app" "$app"
+          rm "$app/Contents/MacOS/ode"
+          python3 scripts/apple_bundle.py stage
+          codesign --force --sign - --entitlements src-tauri/Entitlements.sandbox.plist "$app"
+          codesign --verify --deep --strict --all-architectures "$app"
+          python3 scripts/apple_bundle.py check
+          python3 scripts/apple_bundle.py check-permissions "$app"
+          productbuild --component "$app" /Applications "$RUNNER_TEMP/check.pkg"
+          ditto -c -k --keepParent "$app" desktop.zip
+          digest=$(shasum -a 256 desktop.zip | awk '{print $1}')
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "App archive SHA-256 $digest" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: desktop-store-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            desktop/desktop.zip
+            desktop/build-record.json
+          retention-days: 1
+          if-no-files-found: error

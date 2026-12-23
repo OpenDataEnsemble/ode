@@ -238,7 +238,8 @@ function Shell({ sandboxed }: { sandboxed: boolean }) {
   const year = useMemo(() => new Date().getFullYear(), []);
   const location = useLocation();
   const isWorkbench = location.pathname.startsWith('/workbench');
-  const navItems = isWorkbench && !sandboxed ? WORKBENCH_NAV : DATA_NAV;
+  const activeProfile = useCustodianStore(selectActiveProfileState);
+  const navItems = isWorkbench ? WORKBENCH_NAV : DATA_NAV;
   const syncMessage = useCustodianStore(s => s.syncMessage);
   const syncDetailReport = useCustodianStore(s => s.syncDetailReport);
   const clearSyncMessage = useCustodianStore(s => s.clearSyncMessage);
@@ -364,7 +365,7 @@ function Shell({ sandboxed }: { sandboxed: boolean }) {
               <p>Data &amp; collection tooling</p>
             </div>
           </div>
-          {!sandboxed && <ModeSwitch />}
+          <ModeSwitch />
           <nav className="nav">
             {navItems.map(item => (
               <SidebarNavLink
@@ -502,41 +503,34 @@ function Shell({ sandboxed }: { sandboxed: boolean }) {
               />
               <Route
                 path="/data/observations"
-                element={<ObservationsPage sandboxed={sandboxed} />}
+                element={<ObservationsPage />}
               />
               <Route path="/data/import" element={<ImportPage />} />
               <Route path="/data/export" element={<ExportPage />} />
               <Route path="/data/sync" element={<SyncPage />} />
-              <Route
-                path="/data/about"
-                element={<AboutPage sandboxed={sandboxed} />}
-              />
+              <Route path="/data/about" element={<AboutPage />} />
 
-              {sandboxed ? (
-                <Route
-                  path="/workbench/*"
-                  element={<Navigate to="/data/profiles" replace />}
-                />
-              ) : (
-                <>
-                  <Route
-                    path="/workbench/bundles"
-                    element={<WorkbenchBundlesPage />}
+              <Route
+                path="/workbench/bundles"
+                element={<WorkbenchBundlesPage />}
+              />
+              <Route
+                path="/workbench/form-preview"
+                element={<FormPreviewPage />}
+              />
+              <Route
+                path="/workbench/custom-app"
+                element={
+                  <WorkbenchCustomAppPage
+                    key={activeProfile?.id}
+                    sandboxed={sandboxed}
                   />
-                  <Route
-                    path="/workbench/form-preview"
-                    element={<FormPreviewPage />}
-                  />
-                  <Route
-                    path="/workbench/custom-app"
-                    element={<WorkbenchCustomAppPage />}
-                  />
-                  <Route
-                    path="/workbench"
-                    element={<Navigate to="/workbench/bundles" replace />}
-                  />
-                </>
-              )}
+                }
+              />
+              <Route
+                path="/workbench"
+                element={<Navigate to="/workbench/bundles" replace />}
+              />
             </Routes>
           </div>
         </main>

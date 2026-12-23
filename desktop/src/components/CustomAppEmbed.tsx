@@ -74,6 +74,7 @@ export type CustomAppEmbedProps = {
   /** Change when the active source (bundle, dev mirror, or profile) changes to reload the iframe. */
   mountKey: string;
   mode: CustomAppEmbedMode;
+  sandboxed?: boolean;
   /** Workspace-relative path to `index.html`; defaults from {@link mode}. */
   indexRelativePath?: string;
   loadingLabel?: string;
@@ -107,6 +108,7 @@ export const CustomAppEmbed = forwardRef<
   {
     mountKey,
     mode,
+    sandboxed,
     indexRelativePath,
     loadingLabel,
     onContentWindowReady,
@@ -217,6 +219,9 @@ export const CustomAppEmbed = forwardRef<
         key={profileId}
         ref={setRefs}
         title="Custom app"
+        sandbox={
+          sandboxed ? 'allow-scripts allow-forms allow-same-origin' : undefined
+        }
         className="formplayer-embed-frame custom-app-embed-frame"
       />
     </div>

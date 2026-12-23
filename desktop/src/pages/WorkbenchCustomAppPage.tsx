@@ -22,7 +22,9 @@ import {
 } from '../store/useCustodianStore';
 import type { AppBundleState } from '../types/domain';
 
-export function WorkbenchCustomAppPage() {
+export function WorkbenchCustomAppPage({
+  sandboxed = false,
+}: { sandboxed?: boolean } = {}) {
   const navigate = useNavigate();
   const activeProfile = useCustodianStore(selectActiveProfileState);
   const { authBlocked, ensureAuth } = useProfileAutoSynkAuth(activeProfile?.id);
@@ -235,6 +237,11 @@ export function WorkbenchCustomAppPage() {
     uploading,
   ]);
 
+  const [approvedBundle, setApprovedBundle] = useState<AppBundleState | null>(
+    null,
+  );
+  const needsApproval =
+    sandboxed && bundleState && approvedBundle !== bundleState;
   const embedMode = developerMode ? 'developer' : 'bundle';
   const mountKey = developerMode
     ? `dev-${localFolder}-${devMirrorGeneration}-${reloadToken}`
@@ -288,7 +295,7 @@ export function WorkbenchCustomAppPage() {
           <button
             type="button"
             className="secondary"
-            disabled={!bundleState}
+            disabled={Boolean(needsApproval)}
             onClick={() => setReloadToken(t => t + 1)}>
             Reload app
           </button>
@@ -304,13 +311,25 @@ export function WorkbenchCustomAppPage() {
       ) : null}
 
       <section className="panel panel-embed-flush custom-app-embed-panel">
-        {canLoadEmbed ? (
+        {needsApproval ? (
+          <div className="notice warn">
+            <p>
+              Only run apps from a trusted source. This app can read your
+              profile name, observations and attachments, and submit changes
+              in the {activeProfile?.label} workspace.
+            </p>
+            <button type="button" onClick={() => setApprovedBundle(bundleState)}>
+              Allow and run app
+            </button>
+          </div>
+        ) : canLoadEmbed ? (
           <CustomAppDeviceViewport>
             {({ fillFrame, devicePixelRatio }) => (
               <CustomAppEmbed
                 ref={iframeRef}
                 mountKey={mountKey}
                 mode={embedMode}
+                sandboxed={sandboxed}
                 fillFrame={fillFrame}
                 devicePixelRatio={devicePixelRatio}
                 onContentWindowReady={cw => {

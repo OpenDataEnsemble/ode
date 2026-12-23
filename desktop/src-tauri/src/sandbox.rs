@@ -145,6 +145,13 @@ fn remember(path: &Path, data_dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
+// Workbench can use the active workspace bundle. Never follow external
+// developer folders or enable CLI access from imported or legacy settings.
+fn restrict_local_tools(profile: &mut ServerProfile) {
+    profile.custom_app_developer_mode = false;
+    profile.local_tools_enabled = false;
+}
+
 pub(super) fn prepare_profile(
     ctx: &AppCtxHandle,
     profile: &mut ServerProfile,
@@ -165,9 +172,7 @@ pub(super) fn prepare_profile(
         .to_string_lossy()
         .into_owned();
     profile.attachments_path = None;
-    profile.default_app_mode = super::DefaultAppMode::DataManagement;
-    profile.custom_app_developer_mode = false;
-    profile.local_tools_enabled = false;
+    restrict_local_tools(profile);
     Ok(())
 }
 
@@ -260,7 +265,7 @@ pub(super) async fn prepare_desktop(app: AppHandle, reconnect: bool) -> Result<S
         .app_config_dir()
         .map_err(|e| e.to_string())?
         .join("config.json");
-    let cfg = if let Some(cfg) = saved_config(&config_path)? {
+    let mut cfg = if let Some(cfg) = saved_config(&config_path)? {
         let path = folder(active_profile_ref(&cfg)?)?;
         if !restore(path, &data_dir, &app, reconnect)? {
             return Ok(Startup {
@@ -270,11 +275,13 @@ pub(super) async fn prepare_desktop(app: AppHandle, reconnect: bool) -> Result<S
         }
         cfg
     } else {
-        let mut cfg = default_app_config(&data_dir);
-        cfg.profiles[0].local_tools_enabled = false;
+        let cfg = default_app_config(&data_dir);
         provision(folder(active_profile_ref(&cfg)?)?, &data_dir)?;
         cfg
     };
+    for profile in &mut cfg.profiles {
+        restrict_local_tools(profile);
+    }
     initialize_desktop(&app, config_path, data_dir, cfg)?;
     Ok(ready)
 }
@@ -282,6 +289,20 @@ pub(super) async fn prepare_desktop(app: AppHandle, reconnect: bool) -> Result<S
 #[cfg(test)]
 mod tests {
     use super::*;
+    use super::super::DefaultAppMode;
+
+    #[test]
+    fn workbench_preference_survives_sandbox_restrictions() {
+        let mut cfg = default_app_config(Path::new("/tmp/ode-workbench"));
+        let profile = &mut cfg.profiles[0];
+        profile.default_app_mode = DefaultAppMode::Workbench;
+        profile.custom_app_developer_mode = true;
+        profile.local_tools_enabled = true;
+        restrict_local_tools(profile);
+        assert_eq!(profile.default_app_mode, DefaultAppMode::Workbench);
+        assert!(!profile.custom_app_developer_mode);
+        assert!(!profile.local_tools_enabled);
+    }
 
     struct Fixture(PathBuf);
 

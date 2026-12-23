@@ -166,9 +166,57 @@ describe('App shell', () => {
     expect(
       await screen.findByRole('heading', { name: 'Profiles' }),
     ).toBeInTheDocument();
-    expect(screen.queryByText('Workbench')).not.toBeInTheDocument();
+    expect(screen.getByText('Workbench')).toBeInTheDocument();
     expect(screen.queryByText('Move workspace…')).not.toBeInTheDocument();
     expect(tauriClient.getSettings).toHaveBeenCalled();
+  });
+
+  it('opens workspace tools in the sandbox and asks before running the app', async () => {
+    vi.mocked(tauriClient.prepareDesktop).mockResolvedValueOnce({
+      sandboxed: true,
+      reconnectPath: null,
+    });
+    render(<App />);
+    await screen.findByRole('heading', { name: 'Profiles' });
+    fireEvent.click(screen.getByRole('tab', { name: 'Workbench' }));
+    expect(
+      await screen.findByRole('heading', { name: 'Bundles' }),
+    ).toBeInTheDocument();
+    expect(tauriClient.upsertProfile).toHaveBeenCalledWith(
+      expect.objectContaining({ defaultAppMode: 'workbench' }),
+    );
+    expect(screen.queryByLabelText('Developer mode')).not.toBeInTheDocument();
+    const nav = within(screen.getByRole('navigation'));
+    fireEvent.click(nav.getByText('Form preview'));
+    expect(await screen.findByLabelText('Form type')).toBeInTheDocument();
+
+    const bundle = {
+      schemaVersion: 1,
+      activeVersion: '1',
+      activeHash: 'abc',
+      downloadedAt: '2026-01-01T00:00:00Z',
+      archivedVersions: [],
+    };
+    vi.mocked(tauriClient.getAppBundleState).mockResolvedValueOnce(bundle);
+    fireEvent.click(nav.getByText('Custom app'));
+    const allow = await screen.findByRole('button', {
+      name: 'Allow and run app',
+    });
+    expect(screen.queryByTitle('Custom app')).not.toBeInTheDocument();
+    fireEvent.click(allow);
+    expect(await screen.findByTitle('Custom app')).toHaveAttribute(
+      'sandbox',
+      'allow-scripts allow-forms allow-same-origin',
+    );
+
+    fireEvent.click(nav.getByText('Bundles'));
+    await screen.findByRole('heading', { name: 'Bundles' });
+    vi.mocked(tauriClient.getAppBundleState).mockResolvedValueOnce(bundle);
+    fireEvent.click(nav.getByText('Custom app'));
+    expect(await screen.findByText('Allow and run app')).toBeInTheDocument();
+    expect(screen.queryByTitle('Custom app')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'Data' }));
+    await screen.findByRole('heading', { name: 'Profiles' });
   });
 
   it('renders profiles home and primary navigation', async () => {
