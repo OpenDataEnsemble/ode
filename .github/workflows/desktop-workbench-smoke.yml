@@ -6,39 +6,29 @@ permissions:
   actions: read
   contents: read
 jobs:
-  windows:
-    runs-on: windows-latest
+  mac:
+    if: github.repository == 'OpenDataEnsemble/ode'
+    runs-on: macos-15-intel
     timeout-minutes: 12
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
-          name: workbench-Windows
+          name: desktop-store-51384644550-1
           run-id: '51384644550'
           github-token: ${{ github.token }}
           path: input
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-        with:
-          node-version: '24'
-      - name: Install in a disposable Windows VM
-        shell: pwsh
+      - name: Check the sandbox app and capture Mac screens
         run: |
-          New-Item -Type Directory shots
-          $installer = (Get-ChildItem input -Recurse -Filter *.exe | Select-Object -First 1).FullName
-          $dest = Join-Path $env:RUNNER_TEMP "desktop-test"
-          $setup = Start-Process $installer -ArgumentList "/S /D=$dest" -PassThru -Wait
-          if ($setup.ExitCode -ne 0) {throw "Install failed"}
-          $exe = (Get-ChildItem $dest -Recurse -Filter odedesktop.exe | Select-Object -First 1).FullName
-          if (!$exe) {Get-ChildItem $dest;throw "Missing exe"}
-          "APP_EXE=$exe" >> $env:GITHUB_ENV
-          $app = Start-Process $exe -PassThru
-          Start-Sleep 8
-          if (!$app.HasExited) {$app.CloseMainWindow();$app.WaitForExit(10000)}
-      - name: Seed synthetic project
-        shell: bash
-        run: |
-          export PYTHONUTF8=1
-          export DEMOHOME=.
-          python - <<'PY'
+          mkdir shots
+          ditto -x -k input/desktop.zip .
+          app='ODE Desktop.app'
+          codesign --verify --deep --strict "$app"
+          open "$app"
+          sleep 6
+          export DEMOHOME="$HOME/Library/Containers/org.opendataensemble.custodian/Data"
+          osascript -e 'tell application id "org.opendataensemble.custodian" to quit' || true
+          sleep 2
+          python3 <<'PY'
           import json, os, sqlite3, random
           from datetime import datetime, timedelta
           from pathlib import Path
@@ -120,7 +110,57 @@ jobs:
               shutil.copytree(bundles/"active/forms",local/"forms")
               (local/"index.html").write_text((local/"index.html").read_text().replace("Lake Survey","Local survey"))
           PY
-          mkdir demo
+          cat > Studio.m <<'OBJC'
+          #import <Cocoa/Cocoa.h>
+          #import <CoreGraphics/CoreGraphics.h>
+
+          @interface CGVirtualDisplayDescriptor : NSObject
+          @property(nonatomic,strong) dispatch_queue_t queue;
+          @property(nonatomic,copy) NSString *name;
+          @property(nonatomic) unsigned int maxPixelsWide, maxPixelsHigh, vendorID, productID, serialNum;
+          @property(nonatomic) CGSize sizeInMillimeters;
+          @property(nonatomic) CGPoint redPrimary, greenPrimary, bluePrimary, whitePoint;
+          @end
+          @interface CGVirtualDisplayMode : NSObject
+          - (instancetype)initWithWidth:(NSUInteger)w height:(NSUInteger)h refreshRate:(double)rate;
+          @end
+          @interface CGVirtualDisplaySettings : NSObject
+          @property(nonatomic) unsigned int hiDPI;
+          @property(nonatomic,copy) NSArray *modes;
+          @end
+          @interface CGVirtualDisplay : NSObject
+          - (instancetype)initWithDescriptor:(CGVirtualDisplayDescriptor *)descriptor;
+          - (BOOL)applySettings:(CGVirtualDisplaySettings *)settings;
+          @property(nonatomic, readonly) CGDirectDisplayID displayID;
+          @end
+          int main(void) {
+              @autoreleasepool {
+                  CGVirtualDisplayDescriptor *d = [NSClassFromString(@"CGVirtualDisplayDescriptor") new];
+                  d.name=@"Studio";
+                  d.queue=dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0);
+                  d.maxPixelsWide=3840; d.maxPixelsHigh=2400;
+                  d.vendorID=555; d.productID=38; d.serialNum=120;
+                  d.sizeInMillimeters=CGSizeMake(500,312);
+                  d.redPrimary=CGPointMake(.64,.33);d.greenPrimary=CGPointMake(.30,.60);
+                  d.bluePrimary=CGPointMake(.15,.06);d.whitePoint=CGPointMake(.3127,.329);
+                  __attribute__((objc_precise_lifetime)) CGVirtualDisplay *monitor=[[NSClassFromString(@"CGVirtualDisplay") alloc] initWithDescriptor:d];
+                  if(!monitor) return 1;
+                  CGVirtualDisplaySettings *s=[NSClassFromString(@"CGVirtualDisplaySettings") new];
+                  s.hiDPI=1;
+                  s.modes=@[[[NSClassFromString(@"CGVirtualDisplayMode") alloc] initWithWidth:1920 height:1200 refreshRate:60]];
+                  if (![monitor applySettings:s]) return 2;
+                  NSLog(@"Display %u",monitor.displayID);
+                  [@(monitor.displayID).stringValue writeToFile:@"displayid" atomically:YES encoding:NSUTF8StringEncoding error:nil];
+                  [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:335]];
+              }
+              return 0;
+          }
+          OBJC
+          clang -fobjc-arc -framework Cocoa -framework CoreGraphics Studio.m -o studio
+          ./studio &
+          sleep 3
+          test -s displayid
+          mkdir -p demo
           printf '%s' '{"status":"ok","version":"1.4.0"}' > demo/health
           cat > local.py <<'PY'
           from http.server import SimpleHTTPRequestHandler, HTTPServer
@@ -132,123 +172,215 @@ jobs:
                   super().end_headers()
           HTTPServer(("127.0.0.1",8765),Demo).serve_forever()
           PY
-          cat > ui.ps1 <<'PS'
-          param([int]$AppId)
-          Add-Type -AssemblyName UIAutomationClient
-          Add-Type -AssemblyName UIAutomationTypes
-          Add-Type -AssemblyName System.Drawing
-          Add-Type -AssemblyName System.Windows.Forms
-          Add-Type -TypeDefinition @'
-          using System;
-          using System.Runtime.InteropServices;
-          public class Capture {
-           [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr w, IntPtr hdc, int flag);
-           [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr w,IntPtr z,int x,int y,int cx,int cy,int flags);
-           [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
-           [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr w);
-           [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr w,int cmd);
+          python3 local.py &
+
+          open "$app"
+          sleep 5
+          cat > capture.swift <<'SWIFT'
+          import Cocoa
+          import ApplicationServices
+          func pause(_ t: Double) { Thread.sleep(forTimeInterval:t) }
+          func val(_ el: AXUIElement,_ key:String)->CFTypeRef? {
+              var v:CFTypeRef?
+              AXUIElementCopyAttributeValue(el,key as CFString,&v)
+              return v
           }
-          '@
-          [Capture]::SetProcessDPIAware()
-          $win=(Get-Process -Id $AppId).MainWindowHandle
-          [Capture]::ShowWindow($win,9)
-          [Capture]::SetForegroundWindow($win)
-          [Capture]::SetWindowPos($win,0,0,0,1456,940,64)
-          $root=[System.Windows.Automation.AutomationElement]::FromHandle($win)
-          function Get-Elements { $root.FindAll([System.Windows.Automation.TreeScope]::Descendants,[System.Windows.Automation.Condition]::TrueCondition) }
-          function Get-Names { (Get-Elements) | ForEach-Object { $_.Current.Name } }
-          function Save-Screen($name) {
-           Start-Sleep -Milliseconds 1200
-           $b = [Drawing.Bitmap]::new(1456,940)
-           $g = [Drawing.Graphics]::FromImage($b)
-           $dc = $g.GetHdc()
-           $ok=[Capture]::PrintWindow($win,$dc,2)
-           $g.ReleaseHdc($dc)
-           $b.Save("$PWD/shots/$name.png",[Drawing.Imaging.ImageFormat]::Png)
-           $g.Dispose()
-           $b.Dispose()
-           Write-Host "$name $ok"
+          let app = NSRunningApplication.runningApplications(withBundleIdentifier:"org.opendataensemble.custodian").first!
+          app.activate(options:[.activateIgnoringOtherApps])
+          let ui=AXUIElementCreateApplication(app.processIdentifier)
+          print("Accessibility",AXIsProcessTrusted(),"Screen",NSScreen.main!.frame)
+          AXUIElementSetAttributeValue(ui,"AXManualAccessibility" as CFString,kCFBooleanTrue)
+          pause(1)
+          let win=(val(ui,"AXWindows") as! [AXUIElement])[0]
+          var size=CGSize(width:1440,height:900)
+          let display=CGDirectDisplayID(try! String(contentsOfFile:"displayid",encoding:.utf8))!
+          let b=CGDisplayBounds(display)
+          print("Display bounds",b)
+          var pos=CGPoint(x:b.minX+42,y:b.minY+54)
+          _ = AXUIElementSetAttributeValue(win,"AXPosition" as CFString,AXValueCreate(.cgPoint,&pos)!)
+          pause(1)
+          print("resize",AXUIElementSetAttributeValue(win,"AXSize" as CFString,AXValueCreate(.cgSize,&size)!).rawValue)
+          _ = AXUIElementSetAttributeValue(win,"AXPosition" as CFString,AXValueCreate(.cgPoint,&pos)!)
+          pause(1)
+          func frame(_ el:AXUIElement)->CGRect {
+              var p=CGPoint.zero;var s=CGSize.zero
+              if let a=val(el,"AXPosition"),let b=val(el,"AXSize") {
+                  AXValueGetValue(a as! AXValue,.cgPoint,&p)
+                  AXValueGetValue(b as! AXValue,.cgSize,&s)
+              }
+              return CGRect(origin:p,size:s)
           }
-          function Select-Control($name,$delay=1000) {
-           $items=@(Get-Elements)
-           $found=@($items | Where-Object {$_.Current.Name -eq $name}) + @($items | Where-Object {$_.Current.Name -like "*$name*" -and $_.Current.Name -ne $name})
-           $used=$false
-           foreach($el in $found){
-            $pattern=$null
-            if($el.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern,[ref]$pattern)){
-              Write-Host "Invoking $name" $el.Current.ControlType.ProgrammaticName
-              $pattern.Invoke();$used=$true;break
-            }
-            if($el.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern,[ref]$pattern)){$pattern.Select();$used=$true;break}
-           }
-           if(!$used){
-            foreach($el in $found){
-             if($el.Current.IsKeyboardFocusable){
-              $el.SetFocus()
-              Start-Sleep -Milliseconds 200
-              [System.Windows.Forms.SendKeys]::SendWait("{ENTER}")
-              $used=$true;break
-             }
-            }
-           }
-           if(!$used) {Write-Host "Missing $name"}
-           Start-Sleep -Milliseconds $delay
+          let windows=CGWindowListCopyWindowInfo(.optionOnScreenOnly,kCGNullWindowID) as! [[String:Any]]
+          let wid=windows.first { ($0["kCGWindowOwnerPID"] as? Int32)==app.processIdentifier && ($0["kCGWindowLayer"] as? Int)==0 }!["kCGWindowNumber"] as! Int
+          print("Frame",frame(win),wid)
+          func snap(_ name:String,_ t:Double=1.0) {
+              pause(t)
+              let task=Process()
+              task.executableURL=URL(fileURLWithPath:"/usr/sbin/screencapture")
+              task.arguments=["-x","-o","-l",String(wid),"shots/"+name+".png"]
+              try! task.run(); task.waitUntilExit()
+              print(name,task.terminationStatus)
           }
-          Start-Sleep 2
-          Write-Host ((Get-Names | Select-Object -First 60) -join '|')
-          Select-Control 'Observations' 2500
-          Save-Screen overview
-          Write-Host ((Get-Names | Select-Object -First 79) -join '|')
-          Select-Control 'Map' 5000
-          Save-Screen map
-          Select-Control 'Summary table'
-          Save-Screen table
-          Select-Control 'List'
-          Save-Screen list
-          Select-Control 'Pending'
-          Save-Screen pending
-          Select-Control 'All'
-          Select-Control 'LV-01-0551'
-          Save-Screen detail
-          Write-Host ((Get-Names | Select-Object -First 50) -join '|')
-          Select-Control 'Metadata'
-          Save-Screen metadata
-          Select-Control 'Edit in formplayer' 4800
-          Save-Screen preview
-          Write-Host ((Get-Names | Select-Object -First 85) -join '|')
-          if ((Get-Names) -notcontains 'Form preview' -and ((Get-Names) -join '|') -notmatch 'Form preview') {Select-Control 'Workbench'}
-          Select-Control 'Bundles'
-          Save-Screen bundles
-          Select-Control 'Custom app' 3000
-          Save-Screen custom
-          Write-Host ((Get-Names | Select-Object -First 58) -join '|')
-          Select-Control 'Water quality' 3500
-          Save-Screen newform
-          Select-Control 'Data'
-          Select-Control 'Import'
-          Save-Screen import
-          Select-Control 'Export'
-          Save-Screen export
-          Select-Control 'Sync'
-          Save-Screen sync
-          PS
-      - name: Test installed WebView and capture Windows
-        shell: pwsh
-        run: |
-          $server=Start-Process python -ArgumentList 'local.py' -PassThru
-          $env:WEBVIEW2_USER_DATA_FOLDER=Join-Path $env:RUNNER_TEMP 'test-webview'
-          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--force-renderer-accessibility --disable-gpu"
-          $app=Start-Process $env:APP_EXE -PassThru
-          try {
-            Start-Sleep 6
-            Write-Host "App exited" $app.HasExited
-            if ($app.HasExited) {throw 'Early exit'}
-            powershell -NoProfile -File ui.ps1 -AppId $app.Id
-          } finally {if (!$app.HasExited) {$app.CloseMainWindow()};if (!$server.HasExited) {$server.Kill()}}
+          func children(_ e:AXUIElement)->[AXUIElement] { val(e,"AXChildren") as? [AXUIElement] ?? [] }
+          func walk(_ el:AXUIElement,depth:Int=0)->[AXUIElement] {
+              if depth>32 {return []}
+              return [el]+children(el).flatMap{walk($0,depth:depth+1)}
+          }
+          func label(_ e:AXUIElement)->String {
+              ["AXTitle","AXDescription","AXValue"].compactMap{val(e,$0) as? String}.joined(separator:" ").trimmingCharacters(in:.whitespacesAndNewlines)
+          }
+          func dumpTree(){
+              for e in walk(win).prefix(90) {print(val(e,"AXRole") as? String ?? "",label(e).prefix(80),frame(e))}
+          }
+          func click(_ name:String, _ delay:Double=1.0) {
+              let list=walk(win)
+              guard let el=list.first(where:{label($0)==name}) ?? list.first(where:{label($0).contains(name)}) else {print("Missing",name);return}
+              let r=frame(el)
+              print("Click",name,r)
+              let center=CGPoint(x:r.midX,y:r.midY)
+              for t in [CGEventType.mouseMoved,.leftMouseDown,.leftMouseUp] {
+                  CGEvent(mouseEventSource:nil,mouseType:t,mouseCursorPosition:center,mouseButton:.left)?.post(tap:.cghidEventTap)
+                  pause(0.08)
+              }
+              CGEvent(mouseEventSource:nil,mouseType:.mouseMoved,mouseCursorPosition:CGPoint(x:20,y:15),mouseButton:.left)?.post(tap:.cghidEventTap)
+              pause(delay)
+          }
+
+          func visible(_ str:String)->Bool {
+              walk(win).contains{label($0).contains(str)}
+          }
+          click("Import")
+          for _ in 1...3 {
+              click("Observations",2)
+              if visible("Charts") { break }
+          }
+          guard visible("Charts") else {dumpTree();exit(2)}
+          snap("overview")
+          click("Map",5)
+          let scrollPoint=CGPoint(x:frame(win).origin.x+303,y:frame(win).origin.y+364)
+          CGEvent(mouseEventSource:nil,mouseType:.mouseMoved,mouseCursorPosition:scrollPoint,mouseButton:.left)?.post(tap:.cghidEventTap)
+          pause(0.25)
+          let scroll=CGEvent(scrollWheelEvent2Source:nil, units:.pixel,wheelCount:1,wheel1:-430,wheel2:0,wheel3:0)!
+          scroll.location=scrollPoint
+          scroll.post(tap:.cghidEventTap)
+          pause(0.5)
+          CGEvent(mouseEventSource:nil,mouseType:.mouseMoved,mouseCursorPosition:CGPoint(x:15,y:13),mouseButton:.left)?.post(tap:.cghidEventTap)
+          snap("map")
+          let start=CGPoint(x:frame(win).origin.x+750,y:frame(win).origin.y+475)
+          func mouse(_ type: CGEventType, _ p:CGPoint) {
+              CGEvent(mouseEventSource:nil,mouseType:type,mouseCursorPosition:p,mouseButton:.left)?.post(tap:.cghidEventTap)
+          }
+          mouse(.mouseMoved,start)
+          pause(0.2)
+          mouse(.leftMouseDown,start)
+          for i in 1...20 {mouse(.leftMouseDragged,CGPoint(x:start.x,y:start.y+CGFloat(i*6)));pause(0.035)}
+          pause(0.35)
+          mouse(.leftMouseUp,CGPoint(x:start.x,y:start.y+120))
+          mouse(.mouseMoved,CGPoint(x:10,y:13))
+          snap("locations",3)
+          click("Summary table")
+          snap("table")
+          click("List")
+          guard visible("LV-01-0551") else {dumpTree();exit(3)}
+          snap("list")
+          click("Pending")
+          snap("pending")
+          click("All")
+          for _ in 1...3 {
+              click("LV-01-0551",2)
+              if visible("Metadata") {break}
+          }
+          guard visible("Metadata") else {dumpTree();exit(4)}
+          snap("detail")
+          click("Metadata",2)
+          snap("metadata")
+
+          click("Import")
+          func key(_ k: CGKeyCode,_ flags: CGEventFlags = []) {
+              for state in [true,false] {
+                  let event=CGEvent(keyboardEventSource:nil,virtualKey:k,keyDown:state)!
+                  event.flags=flags
+                  event.post(tap:.cghidEventTap)
+                  pause(0.09)
+              }
+          }
+          click("Add JSON",3.4)
+          key(5,[.maskCommand,.maskShift])
+          pause(1.15)
+          NSPasteboard.general.clearContents()
+          NSPasteboard.general.setString("/tmp/Lake-Survey-Round-2.json",forType:.string)
+          key(9,.maskCommand)
+          pause(1)
+          key(36)
+          pause(2.4)
+          key(36)
+          pause(3)
+          if !visible("Validate") {key(36);pause(2)}
+          click("Validate",2.5)
+          snap("validation")
+          if !visible("No validation errors") {dumpTree()}
+          click("Export",2)
+          snap("export")
+          click("Sync",2)
+          snap("sync")
+          click("Observations",2)
+          if !visible("LV-01-0551") {click("List",2)}
+          if !visible("Edit in formplayer") {click("LV-01-0551",2)}
+          click("Edit in formplayer",5)
+          snap("preview")
+          dumpTree()
+          let preview=visible("Entebbe") && !visible("Error Loading Form")
+          click("Viewport")
+          key(125)
+          key(36)
+          snap("phone",4)
+          click("Switch orientation")
+          snap("landscape",3)
+          click("Bundles",2)
+          snap("bundles")
+          click("Custom app",2)
+          snap("consent")
+          click("Allow and run app",4)
+          if visible("Viewport") {
+              click("Viewport")
+              key(115)
+              key(36)
+              pause(2)
+          }
+          snap("custom",2)
+          dumpTree()
+          let custom=visible("Start a field record")
+          click("Water quality",4)
+          snap("new-form")
+          click("Bundles",2)
+          click("On",3)
+          key(5,[.maskCommand,.maskShift])
+          pause(1.1)
+          NSPasteboard.general.clearContents()
+          NSPasteboard.general.setString(NSHomeDirectory()+"/Desktop/LakeSurvey",forType:.string)
+          key(9,.maskCommand)
+          pause(1)
+          key(36)
+          pause(2)
+          key(36)
+          pause(4)
+          dumpTree()
+          snap("developer")
+          click("Custom app",2)
+          if visible("Allow and run app") {click("Allow and run app",3)}
+          snap("local-preview")
+          dumpTree()
+          let local=visible("Local survey")
+          print("preview",preview,"custom",custom,"developer",local)
+          if !preview || !custom || !local {exit(6)}
+          SWIFT
+          swift capture.swift
+          sips -g pixelWidth -g pixelHeight shots/*.png
+          test $(shasum -a 256 shots/*.png | cut -c1-64 | sort -u | wc -l) -ge 13
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: windows-captures
+          name: mac-captures
           path: shots/*.png
-          retention-days: 3
+          retention-days: 5
           if-no-files-found: error
