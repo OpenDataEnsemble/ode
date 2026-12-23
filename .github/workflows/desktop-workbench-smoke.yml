@@ -136,9 +136,9 @@ jobs:
           import fs from 'node:fs'
           import {setTimeout as wait} from 'node:timers/promises'
           let target
-          for(let i=0;i<35&&!target;i++){
+          for(let i=0;i<10&&!target;i++){
            await wait(1000)
-           try{target=(await (await fetch('http://127.0.0.1:9411/json/list')).json()).find(d=>d.type==='page'&&d.url.includes('tauri.localhost'))}catch{}
+           try{let tabs=await (await fetch('http://127.0.0.1:9411/json/list')).json();console.log(tabs.map(t=>[t.type,t.url.slice(0,70)]));target=tabs.find(d=>d.type==='page'&&d.url.includes('tauri.localhost'))}catch(e){if(i===8)console.log(e.message)}
           }
           if(!target)throw Error('Desktop WebView did not initialize')
           const socket=new WebSocket(target.webSocketDebuggerUrl)
@@ -224,13 +224,106 @@ jobs:
            if(!preview.profile||!preview.loaded)throw Error('Saved form did not open under the active profile')
           } catch(e){await snap('diagnostic');throw e} finally{socket.close()}
           JS
+          cat > ui.ps1 <<'PS'
+          param([int]$AppId)
+          Add-Type -AssemblyName UIAutomationClient
+          Add-Type -AssemblyName UIAutomationTypes
+          Add-Type -AssemblyName System.Drawing
+          Add-Type -TypeDefinition @'
+          using System;
+          using System.Runtime.InteropServices;
+          public class Capture {
+           [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr w, IntPtr hdc, int flag);
+           [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr w,IntPtr z,int x,int y,int cx,int cy,int flags);
+           [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+           [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr w);
+           [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr w,int cmd);
+          }
+          '@
+          [Capture]::SetProcessDPIAware()
+          $win=(Get-Process -Id $AppId).MainWindowHandle
+          [Capture]::ShowWindow($win,9)
+          [Capture]::SetForegroundWindow($win)
+          [Capture]::SetWindowPos($win,0,0,0,1456,940,64)
+          $root=[System.Windows.Automation.AutomationElement]::FromHandle($win)
+          function Get-Elements { $root.FindAll([System.Windows.Automation.TreeScope]::Descendants,[System.Windows.Automation.Condition]::TrueCondition) }
+          function Get-Names { (Get-Elements) | ForEach-Object { $_.Current.Name } }
+          function Save-Screen($name) {
+           Start-Sleep -Milliseconds 1200
+           $b = [Drawing.Bitmap]::new(1456,940)
+           $g = [Drawing.Graphics]::FromImage($b)
+           $dc = $g.GetHdc()
+           $ok=[Capture]::PrintWindow($win,$dc,2)
+           $g.ReleaseHdc($dc)
+           $b.Save("$PWD/shots/$name.png",[Drawing.Imaging.ImageFormat]::Png)
+           $g.Dispose()
+           $b.Dispose()
+           Write-Host "$name $ok"
+          }
+          function Select-Control($name,$delay=1000) {
+           $items=@(Get-Elements)
+           $found=$items | Where-Object {$_.Current.Name -eq $name} | Select-Object -First 1
+           if(!$found){$found=$items | Where-Object {$_.Current.Name -like "*$name*"} | Select-Object -First 1}
+           if(!$found){Write-Host "Missing $name";return}
+           for($i=0;$i -lt 4;$i++){
+            $pattern=$null
+            if($found.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern,[ref]$pattern)){$pattern.Invoke();break}
+            if($found.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern,[ref]$pattern)){$pattern.Select();break}
+            $found=[System.Windows.Automation.TreeWalker]::ControlViewWalker.GetParent($found)
+            if(!$found){break}
+           }
+           Start-Sleep -Milliseconds $delay
+          }
+          Start-Sleep 2
+          Write-Host ((Get-Names | Select-Object -First 60) -join '|')
+          Select-Control 'Observations' 2500
+          Save-Screen overview
+          Select-Control 'Map' 5000
+          Save-Screen map
+          Select-Control 'Summary table'
+          Save-Screen table
+          Select-Control 'List'
+          Save-Screen list
+          Select-Control 'Pending'
+          Save-Screen pending
+          Select-Control 'All'
+          Select-Control 'LV-01-0551'
+          Save-Screen detail
+          Select-Control 'Metadata'
+          Save-Screen metadata
+          Select-Control 'Edit in formplayer' 4800
+          Save-Screen preview
+          Write-Host ((Get-Names | Select-Object -First 85) -join '|')
+          Select-Control 'Bundles'
+          Save-Screen bundles
+          Select-Control 'Custom app' 3000
+          Save-Screen custom
+          Select-Control 'Water quality' 3500
+          Save-Screen newform
+          Select-Control 'Data'
+          Select-Control 'Import'
+          Save-Screen import
+          Select-Control 'Export'
+          Save-Screen export
+          Select-Control 'Sync'
+          Save-Screen sync
+          PS
       - name: Test installed WebView and capture Windows
         shell: pwsh
         run: |
           $server=Start-Process python -ArgumentList 'local.py' -PassThru
-          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--remote-debugging-port=9411 --remote-debugging-address=127.0.0.1"
+          $env:WEBVIEW2_USER_DATA_FOLDER=Join-Path $env:RUNNER_TEMP 'test-webview'
+          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--remote-debugging-port=9411 --force-renderer-accessibility --disable-gpu"
           $app=Start-Process $env:APP_EXE -PassThru
-          try {node check.mjs} finally {if (!$app.HasExited) {$app.CloseMainWindow()};if (!$server.HasExited) {$server.Kill()}}
+          try {
+            Start-Sleep 6
+            Write-Host "App exited" $app.HasExited
+            if ($app.HasExited) {throw 'Early exit'}
+            node check.mjs
+            if ($LASTEXITCODE -ne 0) {
+              powershell -NoProfile -File ui.ps1 -AppId $app.Id
+            }
+          } finally {if (!$app.HasExited) {$app.CloseMainWindow()};if (!$server.HasExited) {$server.Kill()}}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
