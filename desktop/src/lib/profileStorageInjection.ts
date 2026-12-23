@@ -1,18 +1,33 @@
 import type { AppSettings } from '../types/domain';
+import { simulatedPixelRatio } from './devicePixelRatioStub';
 
-/** Desktop legacy drafts have no known owner; never assign them to a Default profile. */
-export function buildProfileStorageInjection(settings: AppSettings): string {
-  const id = settings.activeProfileId;
-  const deletedIds = settings.deletedProfileIds ?? [];
+/** Resolve against the Desktop shell, never the workspace app's asset base. */
+export function desktopScript(file: string): string {
+  const base = new URL(import.meta.env.BASE_URL, window.location.href);
+  const src = new URL(file, base).href.replace(/"/g, '&quot;');
+  return `<script src="${src}"></script>`;
+}
+
+export function buildProfileStorageInjection(
+  settings: AppSettings,
+  ratio = 1,
+  customApp = false,
+): string {
+  const profileId = settings.activeProfileId;
+  const deletedProfileIds = settings.deletedProfileIds ?? [];
   if (
-    typeof id !== 'string' ||
-    !/^[a-zA-Z0-9_-]+$/.test(id) ||
-    !settings.profiles.some(p => p.id === id) ||
-    deletedIds.includes(id)
+    typeof profileId !== 'string' ||
+    !/^[a-zA-Z0-9_-]+$/.test(profileId) ||
+    !settings.profiles.some(p => p.id === profileId) ||
+    deletedProfileIds.includes(profileId)
   ) {
     throw new Error('No valid active profile for browser storage');
   }
-  const json = (value: unknown) =>
-    JSON.stringify(value).replace(/</g, '\\u003c');
-  return `<script>window.__odeProfileId=${json(id)};window.__odeLegacyWebStorageProfileId=null;window.__odeDeletedProfileIds=${json(deletedIds)};</script>`;
+  const json = JSON.stringify({
+    profileId,
+    deletedProfileIds,
+    devicePixelRatio: simulatedPixelRatio(ratio),
+    customApp,
+  }).replace(/</g, '\\u003c');
+  return `<script id="ode-desktop-config" type="application/json">${json}</script>`;
 }

@@ -9,48 +9,20 @@ import {
 import { convertFileSrc } from '@tauri-apps/api/core';
 import { dirname, join } from '@tauri-apps/api/path';
 import { patchWorkspaceAppBundleAbsolutePaths } from '../lib/patchWorkspaceAppBundleAbsolutePaths';
-import { buildDevicePixelRatioInjectionScript } from '../lib/devicePixelRatioStub';
 import {
   rewriteEmbeddedBundleHtml,
   stripOdeDesktopInjection,
 } from '../lib/rewriteEmbeddedBundleHtml';
 import { tauriClient } from '../lib/tauriClient';
 import { WORKSPACE_BUNDLE_DEV_APP_INDEX } from '../lib/workspacePaths';
-import { buildProfileStorageInjection } from '../lib/profileStorageInjection';
+import {
+  buildProfileStorageInjection,
+  desktopScript,
+} from '../lib/profileStorageInjection';
 import { useCustodianStore } from '../store/useCustodianStore';
 
 /** Matches Formulus: custom app entry under the extracted bundle (see `HomeScreen.tsx`). */
 export const CUSTOM_APP_BUNDLE_INDEX_REL = 'bundles/active/app/index.html';
-
-/** Shell app origin (Vite / Tauri window), not the asset protocol — required so `formulus-injection.js` loads from `public/`. */
-function shellFormulusInjectionUrl(): string {
-  const base = import.meta.env.BASE_URL;
-  const baseUrl = base.endsWith('/')
-    ? `${window.location.origin}${base}`
-    : `${window.location.origin}${base}/`;
-  return new URL('formulus-injection.js', baseUrl).href;
-}
-
-/**
- * Injects `ReactNativeWebView` + `formulus-injection.js` (same contract as Formulus mobile).
- * Custom apps do not receive `FormInitData` via `onFormInit` (unlike embedded formplayer).
- */
-function buildHostStub(devicePixelRatio = 1): string {
-  const injectionUrl = shellFormulusInjectionUrl();
-  const esc = injectionUrl.replace(/"/g, '&quot;');
-  const dprStub = buildDevicePixelRatioInjectionScript(devicePixelRatio);
-  return (
-    dprStub +
-    '<script>' +
-    '(function(){' +
-    'window.ReactNativeWebView={postMessage:function(m){' +
-    'var raw=typeof m==="string"?m:JSON.stringify(m);' +
-    'if(window.parent&&window.parent!==window){window.parent.postMessage(raw,"*");}' +
-    '}};})();' +
-    '</script>' +
-    `<script src="${esc}"></script>`
-  );
-}
 
 function injectIntoHead(
   html: string,
@@ -152,7 +124,11 @@ export const CustomAppEmbed = forwardRef<
         if (cancelled) return;
         if (settings.activeProfileId !== profileId)
           throw new Error('Active profile changed while loading custom app');
-        const profileStub = buildProfileStorageInjection(settings);
+        const profileStub = buildProfileStorageInjection(
+          settings,
+          devicePixelRatio,
+          true,
+        );
         const workspace = await tauriClient.getWorkspace();
         if (cancelled) return;
         if (!workspace) {
@@ -176,7 +152,10 @@ export const CustomAppEmbed = forwardRef<
           ? appDirAssetUrl
           : `${appDirAssetUrl}/`;
         if (cancelled) return;
-        const stub = profileStub + buildHostStub(devicePixelRatio);
+        const stub =
+          profileStub +
+          desktopScript('desktop-bootstrap.js') +
+          desktopScript('formulus-injection.js');
         const doc = injectIntoHead(html, stub, baseHref);
         const enc = new TextEncoder();
         await tauriClient.writeWorkspaceFile(indexRel, enc.encode(doc));

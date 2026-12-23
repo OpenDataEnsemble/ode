@@ -47,12 +47,42 @@ function createBrowser() {
   return { context, storage, messages };
 }
 
-function injectHost(context: vm.Context, value = settings) {
-  vm.runInContext(
-    buildProfileStorageInjection(value).replace(/^<script>|<\/script>$/g, ''),
-    context,
-  );
+const bootstrap = fs.readFileSync(
+  new URL('../../public/desktop-bootstrap.js', import.meta.url),
+  'utf8',
+);
+
+function injectHost(context: vm.Context, value = settings, customApp = false) {
+  const markup = buildProfileStorageInjection(value, 2.5, customApp);
+  expect(markup).toContain('type="application/json"');
+  context.document.currentScript = {
+    previousElementSibling: {
+      id: 'ode-desktop-config',
+      textContent: markup.slice(markup.indexOf('>') + 1, markup.indexOf('</')),
+    },
+  };
+  vm.runInContext(bootstrap, context);
 }
+
+describe('packaged Desktop bootstrap', () => {
+  it('sets device scale and routes custom app messages to the host', () => {
+    const { context, messages } = createBrowser();
+    context.parent = { postMessage: (raw: string) => messages.push(raw) };
+    injectHost(context, settings, true);
+    expect(context.devicePixelRatio).toBe(2.5);
+    vm.runInContext(injection, context);
+    expect(context.formulus.getProfileId()).toBe(profile);
+    expect(JSON.parse(messages[0]).type).toBe('onFormulusReady');
+  });
+
+  it('escapes embedded markup and rejects invalid tombstones', () => {
+    const { context } = createBrowser();
+    const bad = { ...settings, deletedProfileIds: ['</script><script>'] };
+    expect(buildProfileStorageInjection(bad)).not.toContain('</script><script>');
+    expect(() => injectHost(context, bad)).toThrow('Invalid Desktop profile');
+    expect(context.__odeProfileId).toBeUndefined();
+  });
+});
 
 describe('generated profile browser bridge (Desktop and mobile)', () => {
   it('ships the same generated bridge on Desktop and mobile', () => {
