@@ -1,9 +1,8 @@
 # Mac sandbox preview
 
 This preview runs Data and Workbench in a separate app container. Workbench
-uses the active bundle in the selected workspace. The preview leaves out the
-`ode` CLI and disables local tools, developer folder mirroring and moving a live
-workspace.
+uses the active bundle or a local app folder you choose. The preview leaves out
+the `ode` CLI and disables local tools and moving a live workspace.
 It keeps profile credentials in the existing OS credential store. A new profile
 has its own ID, so enter its credentials again. Never put passwords or signing
 keys in workspace archives, test logs or pull requests.
@@ -52,6 +51,22 @@ Export destinations may need to be selected again after a restart.
    Edits in a test copy stay there. Keep the copy until any needed changes have
    been accounted for.
 
+## Preview a local app
+
+In Workbench, turn on Developer mode and choose a built app folder containing
+`index.html`. ODE remembers a read-only security-scoped bookmark separately
+from the workspace. Refresh app copies the selected build to
+`bundles/dev-local` in your workspace. Changes to the preview affect your
+workspace, so test with disposable observations. Keep the source separate from
+the workspace and build it without symbolic links. Put forms and question
+types inside the selected directory. The Mac sandbox does not search parent
+directories for additional files.
+
+Choose Browse to change the source or reconnect a folder. Switch developer
+mode off to return to the downloaded bundle. To run a custom app, review the
+source and choose **Allow and run app**. Loading a different app or reloading
+the app asks for permission again. Scripted forms have a separate prompt.
+
 ## Mac acceptance checks before distribution
 
 Run on an Intel Mac and an Apple silicon Mac with disposable data. Record the
@@ -68,7 +83,10 @@ automated recovery tests. It cannot confirm real consent prompts or Keychain acc
 - Run a test-server sync, import and export using native file pickers. Check
   attachments, a fresh backup and offline access after a second restart.
 - Switch to Workbench, download and apply a trusted demo bundle, and restart.
-  Verify the profile reopens in Workbench with developer mode unavailable.
+  Verify the profile reopens in Workbench. Confirm the CLI remains unavailable.
+- Cancel the local folder picker. Select a valid build, refresh it, restart,
+  and check that the app reuses the grant. Verify changes appear in the
+  mirror, the source stays intact and the active bundle is unchanged.
 - Preview a form offline. In Data → Observations, open a matching record and
   choose **Edit in formplayer**. Finalize a change to the local database and
   verify that the original record ID is preserved and only one row changed.

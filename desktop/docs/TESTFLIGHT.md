@@ -143,6 +143,9 @@ lock or deployment policy changes.
    steps to open the custom app and details of the data it can access.
    Check the [App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/)
    on downloaded code and embedded software (2.5.2 and 4.7) before submission.
+   Update the public Desktop privacy policy, review instructions and store
+   screenshots to cover Workbench and local previews before distributing
+   the first Store build with those features.
 6. For public distribution, select the matching processed build on the
    macOS version page and complete App Review and release separately.
    A 1.4.1 beta cannot be relabeled as 1.5.0. Check the version in About
