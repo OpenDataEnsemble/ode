@@ -142,12 +142,12 @@ describe('DurationQuestionRenderer integration', () => {
     expect(screen.getByText(/Saved:/)).toBeTruthy();
   });
 
-  it('allows manual entry of seconds', () => {
+  it('allows manual entry of seconds', async () => {
     render(<DurationIntegrationHarness />);
     const input = screen.getByRole('textbox');
     fireEvent.focus(input);
     fireEvent.change(input, { target: { value: '12.5' } });
     fireEvent.blur(input);
-    expect(input).toBeTruthy();
+    expect(await screen.findByText(/Saved:.*12\.5/)).toBeTruthy();
   });
 });

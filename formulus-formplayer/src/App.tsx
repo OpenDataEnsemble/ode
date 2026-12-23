@@ -1053,6 +1053,7 @@ function App() {
     // Timeout logic: if onFormInit is not called by native side
     // Note: This timeout often fires as a false positive when the form is actually loading successfully.
     // We use a longer timeout (20s) and only show error after additional delay to reduce false positives.
+    let graceTimeout: ReturnType<typeof setTimeout> | undefined;
     const initTimeout = setTimeout(() => {
       if (isLoadingRef.current) {
         // Only log a debug message - don't show warning to user yet
@@ -1064,7 +1065,7 @@ function App() {
         }
         // Only show error if we're still loading after an additional delay
         // This prevents false positives when form loads successfully but slightly delayed
-        setTimeout(() => {
+        graceTimeout = setTimeout(() => {
           if (isLoadingRef.current) {
             // Only now show error - form truly failed to load
             console.warn(
@@ -1099,6 +1100,7 @@ function App() {
     // Cleanup function when component unmounts
     return () => {
       clearTimeout(initTimeout);
+      clearTimeout(graceTimeout);
       // Intentionally do not clear __formplayerOnInitRegistered so that we do not
       // re-register handlers or resend readiness within the same WebView lifecycle.
       if (globalAny.onFormInit === handleFormInitByNative) {
