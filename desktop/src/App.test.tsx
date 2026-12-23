@@ -6,6 +6,12 @@ import {
   within,
 } from '@testing-library/react';
 import { vi } from 'vitest';
+import { confirm } from '@tauri-apps/plugin-dialog';
+
+vi.mock('@tauri-apps/plugin-dialog', async importOriginal => ({
+  ...(await importOriginal<typeof import('@tauri-apps/plugin-dialog')>()),
+  confirm: vi.fn(),
+}));
 
 vi.mock('@tauri-apps/api/core', () => ({
   isTauri: vi.fn(() => true),
@@ -114,6 +120,7 @@ vi.mock('./lib/tauriClient', () => ({
     getLocalToolsCliPath: vi.fn().mockResolvedValue(null),
     syncExternalConfig: vi.fn().mockResolvedValue(false),
     readBundleFormSpec: vi.fn(),
+    scanBundleCustomQuestionTypes: vi.fn().mockResolvedValue({}),
     removeWorkspaceAttachment: vi.fn(),
     getObservation: vi.fn(),
     saveObservation: vi.fn(),
@@ -187,8 +194,27 @@ describe('App shell', () => {
     );
     expect(screen.queryByLabelText('Developer mode')).not.toBeInTheDocument();
     const nav = within(screen.getByRole('navigation'));
+    const formType = 'Household';
+    vi.mocked(tauriClient.listActiveBundleForms).mockResolvedValue([
+      { formType },
+    ]);
+    vi.mocked(tauriClient.readBundleFormSpec).mockResolvedValueOnce({
+      formType,
+      formSchema: { type: 'object' },
+      uiSchema: {},
+    });
+    vi.mocked(tauriClient.scanBundleCustomQuestionTypes).mockResolvedValueOnce({
+      validators: { demo: { source: 'validator.js' } },
+    });
+    vi.mocked(confirm).mockResolvedValueOnce(false);
     fireEvent.click(nav.getByText('Form preview'));
-    expect(await screen.findByLabelText('Form type')).toBeInTheDocument();
+    await screen.findByRole('option', { name: formType });
+    fireEvent.change(screen.getByLabelText('Form type'), {
+      target: { value: formType },
+    });
+    expect(await screen.findByText(/scripts were not allowed/)).toBeVisible();
+    expect(document.querySelector('iframe')).toBeNull();
+    vi.mocked(tauriClient.listActiveBundleForms).mockResolvedValue([]);
 
     const bundle = {
       schemaVersion: 1,
@@ -209,6 +235,9 @@ describe('App shell', () => {
       'allow-scripts allow-forms allow-same-origin',
     );
 
+    fireEvent.click(screen.getByText('Reload app'));
+    expect(screen.queryByTitle('Custom app')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText('Allow and run app'));
     fireEvent.click(nav.getByText('Bundles'));
     await screen.findByRole('heading', { name: 'Bundles' });
     vi.mocked(tauriClient.getAppBundleState).mockResolvedValueOnce(bundle);

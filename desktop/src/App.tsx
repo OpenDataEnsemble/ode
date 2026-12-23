@@ -501,10 +501,7 @@ function Shell({ sandboxed }: { sandboxed: boolean }) {
                 path="/data/profiles"
                 element={<ProfilesPage sandboxed={sandboxed} />}
               />
-              <Route
-                path="/data/observations"
-                element={<ObservationsPage />}
-              />
+              <Route path="/data/observations" element={<ObservationsPage />} />
               <Route path="/data/import" element={<ImportPage />} />
               <Route path="/data/export" element={<ExportPage />} />
               <Route path="/data/sync" element={<SyncPage />} />
@@ -516,15 +513,24 @@ function Shell({ sandboxed }: { sandboxed: boolean }) {
               />
               <Route
                 path="/workbench/form-preview"
-                element={<FormPreviewPage />}
+                element={
+                  <FormPreviewPage
+                    key={activeProfile?.id}
+                    sandboxed={sandboxed}
+                  />
+                }
               />
               <Route
                 path="/workbench/custom-app"
                 element={
-                  <WorkbenchCustomAppPage
-                    key={activeProfile?.id}
-                    sandboxed={sandboxed}
-                  />
+                  sandboxed && bundleActivity ? (
+                    <p className="muted">Waiting for the bundle update…</p>
+                  ) : (
+                    <WorkbenchCustomAppPage
+                      key={activeProfile?.id}
+                      sandboxed={sandboxed}
+                    />
+                  )
                 }
               />
               <Route

@@ -1,8 +1,9 @@
 # Mac sandbox preview
 
-This preview exercises the data-management workflow in a separate app container.
-The normal GitHub DMG includes Workbench and the `ode` CLI. The preview leaves out
-the CLI, hides Workbench and local tools, and disables moving a live workspace.
+This preview runs Data and Workbench in a separate app container. Workbench
+uses the active bundle in the selected workspace. The preview leaves out the
+`ode` CLI and disables local tools, developer folder mirroring and moving a live
+workspace.
 It keeps profile credentials in the existing OS credential store. A new profile
 has its own ID, so enter its credentials again. Never put passwords or signing
 keys in workspace archives, test logs or pull requests.
@@ -66,6 +67,16 @@ automated recovery tests. It cannot confirm real consent prompts or Keychain acc
   ODE reports the storage failure without writing the password to the profile.
 - Run a test-server sync, import and export using native file pickers. Check
   attachments, a fresh backup and offline access after a second restart.
+- Switch to Workbench, download and apply a trusted demo bundle, and restart.
+  Verify the profile reopens in Workbench with developer mode unavailable.
+- Preview a form offline. In Data → Observations, open a matching record and
+  choose **Edit in formplayer**. Finalize a change to the local database and
+  verify that the original record ID is preserved and only one row changed.
+- Test a form with a scripted validator. Decline script access and confirm the
+  form stays closed. Repeat with permission and verify validation works.
+- Open **Custom app**. Verify the app only loads after **Allow and run app**.
+  Check that it can open a form. Return to the custom app and confirm that
+  permission is requested again. Repeat with a different profile.
 - Confirm that the direct DMG still launches with its CLI and Workbench.
   Review the final distribution identifier, entitlements, embedded content,
   signing and provisioning separately before TestFlight or App Store submission.

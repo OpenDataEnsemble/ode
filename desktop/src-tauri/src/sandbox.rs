@@ -288,8 +288,8 @@ pub(super) async fn prepare_desktop(app: AppHandle, reconnect: bool) -> Result<S
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use super::super::DefaultAppMode;
+    use super::*;
 
     #[test]
     fn workbench_preference_survives_sandbox_restrictions() {

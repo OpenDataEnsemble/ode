@@ -296,7 +296,10 @@ export function WorkbenchCustomAppPage({
             type="button"
             className="secondary"
             disabled={Boolean(needsApproval)}
-            onClick={() => setReloadToken(t => t + 1)}>
+            onClick={() => {
+              if (sandboxed) setApprovedBundle(null);
+              setReloadToken(t => t + 1);
+            }}>
             Reload app
           </button>
         </div>
@@ -315,10 +318,12 @@ export function WorkbenchCustomAppPage({
           <div className="notice warn">
             <p>
               Only run apps from a trusted source. This app can read your
-              profile name, observations and attachments, and submit changes
-              in the {activeProfile?.label} workspace.
+              username, profile name and attachments. It can read and change
+              observations in the {activeProfile?.label} workspace.
             </p>
-            <button type="button" onClick={() => setApprovedBundle(bundleState)}>
+            <button
+              type="button"
+              onClick={() => setApprovedBundle(bundleState)}>
               Allow and run app
             </button>
           </div>
