@@ -1,6 +1,115 @@
 import assert from 'node:assert/strict';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
+import { prepareWindowsStore } from './prepare-windows-store.mjs';
 import { releaseVersion, submit } from './submit-windows-store.mjs';
+
+function checkout(t, version = '1.4.0', requested = '1.4.1') {
+  const root = mkdtempSync(join(tmpdir(), 'ode-msix-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(join(root, 'src-tauri'));
+  mkdirSync(join(root, 'src/lib'), { recursive: true });
+  const write = (path, data) => writeFileSync(join(root, path), data);
+  const read = path => readFileSync(join(root, path), 'utf8');
+  const json = JSON.stringify({ version }, null, 2);
+  const crate = `name = "odedesktop"\r\nversion = "${version}"\r\n`;
+  write('package.json', json);
+  write('src-tauri/tauri.conf.json', json);
+  write('src-tauri/Cargo.toml', '[package]\r\n' + crate);
+  write(
+    'src-tauri/Cargo.lock',
+    `[[package]]\r\nname = "dep"\r\nversion = "${version}"\r\n[[package]]\r\n` +
+      crate,
+  );
+  write(
+    'src/lib/synkConstants.ts',
+    `export const SYNKRONUS_CLIENT_VERSION = '${version}';`,
+  );
+  write('windows-store-version.txt', requested + '\r\n');
+  return { root, read, write };
+}
+
+test('dev stages the Store version without changing other crates', t => {
+  const { root, read } = checkout(t);
+  const lock = read('src-tauri/Cargo.lock');
+  const result = prepareWindowsStore(
+    root,
+    'workflow_dispatch',
+    'refs/heads/dev',
+  );
+  assert.deepEqual(result, {
+    source: '1.4.0',
+    version: '1.4.1',
+    packageVersion: '1.4.1.0',
+  });
+  assert.equal(JSON.parse(read('package.json')).version, '1.4.1');
+  assert.equal(JSON.parse(read('src-tauri/tauri.conf.json')).version, '1.4.1');
+  assert.match(read('src-tauri/Cargo.toml'), /version = "1\.4\.1"\r\n/);
+  assert.equal(
+    read('src-tauri/Cargo.lock'),
+    lock.replace(
+      'odedesktop"\r\nversion = "1.4.0',
+      'odedesktop"\r\nversion = "1.4.1',
+    ),
+  );
+  assert.match(read('src/lib/synkConstants.ts'), /'1\.4\.1'/);
+});
+
+test('PRs rehearse the override and compare version components numerically', t => {
+  const { root } = checkout(t, '1.4.9', '1.4.10');
+  const staged = prepareWindowsStore(root, 'pull_request', 'refs/pull/1/merge');
+  assert.equal(staged.packageVersion, '1.4.10.0');
+});
+
+test('dev never downgrades Desktop when the next release lands', t => {
+  const { root } = checkout(t, '1.5.0');
+  const staged = prepareWindowsStore(
+    root,
+    'workflow_dispatch',
+    'refs/heads/dev',
+  );
+  assert.equal(staged.packageVersion, '1.5.0.0');
+});
+
+test('stable releases and manual builds outside dev ignore the override', t => {
+  const { root } = checkout(t, '1.4.0', 'invalid');
+  for (const [event, ref] of [
+    ['release', 'refs/tags/v1.4.0'],
+    ['workflow_dispatch', 'refs/tags/v1.4.0'],
+    ['workflow_dispatch', 'refs/heads/main'],
+  ]) {
+    assert.equal(
+      prepareWindowsStore(root, event, ref).packageVersion,
+      '1.4.0.0',
+    );
+  }
+});
+
+test('invalid versions or inconsistent sources fail before writing', t => {
+  const { root, read, write } = checkout(t);
+  const stage = () =>
+    prepareWindowsStore(root, 'workflow_dispatch', 'refs/heads/dev');
+  const original = read('package.json');
+  for (const version of ['1.4.1.1', '01.4.1', '1.65536.0', '1.4.1-beta', '']) {
+    write('windows-store-version.txt', version);
+    assert.throws(stage, /stable/);
+  }
+  write('windows-store-version.txt', '1.4.1');
+  write(
+    'src/lib/synkConstants.ts',
+    "export const SYNKRONUS_CLIENT_VERSION = '1.3.0';",
+  );
+  assert.throws(stage, /version mismatch/);
+  assert.equal(read('package.json'), original);
+});
 
 const env = {
   RELEASE_TAG: 'v1.10.0',
