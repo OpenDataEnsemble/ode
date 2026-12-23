@@ -172,7 +172,9 @@ pub(super) async fn choose_preview_folder(app: AppHandle) -> Result<Option<Strin
     let path = selected.into_path().map_err(|e| e.to_string())?;
     super::validate_custom_app_dev_source_folder(&path)?;
     if !workspace_access::preview(&path, true) {
-        return Err("macOS could not save permission for this app folder. Choose Browse again.".into());
+        return Err(
+            "macOS could not save permission for this app folder. Choose Browse again.".into(),
+        );
     }
     Ok(Some(path.to_string_lossy().into_owned()))
 }

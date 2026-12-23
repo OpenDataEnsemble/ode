@@ -1152,7 +1152,9 @@ fn copy_dir_recursive_counting(
         let path = entry.path();
         let target = dst.join(&name);
         if workspace_access::enabled() && entry.file_type()?.is_symlink() {
-            return Err(CustodianError::Message("Cannot copy a symbolic link.".into()));
+            return Err(CustodianError::Message(
+                "Cannot copy a symbolic link.".into(),
+            ));
         }
         if path.is_dir() {
             copy_dir_recursive_counting(&path, &target, copied_files)?;
@@ -1244,7 +1246,11 @@ fn mirror_custom_app_dev_folder(ws: &Path, source: &Path) -> Result<u64, Custodi
             source.join("..").join("..").join("question_types"),
         ];
         // A Mac preview grant covers only the chosen folder, never its parent.
-        let limit = if workspace_access::enabled() { 2 } else { qt_candidates.len() };
+        let limit = if workspace_access::enabled() {
+            2
+        } else {
+            qt_candidates.len()
+        };
         for qt_src in qt_candidates.into_iter().take(limit) {
             if qt_src.is_dir() {
                 copy_dir_recursive_counting(&qt_src, &mirror_qt, &mut copied_files)?;
