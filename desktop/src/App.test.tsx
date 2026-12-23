@@ -25,6 +25,7 @@ vi.mock('./lib/bundleTauriEvents', () => ({
 }));
 
 import App from './App';
+import { useCustodianStore } from './store/useCustodianStore';
 import { tauriClient } from './lib/tauriClient';
 
 const { defaultSettings } = vi.hoisted(() => ({
@@ -178,7 +179,8 @@ describe('App shell', () => {
     expect(tauriClient.getSettings).toHaveBeenCalled();
   });
 
-  it('opens workspace tools in the sandbox and asks before running the app', async () => {
+  async function openSandboxWorkbench() {
+    window.history.replaceState(null, '', '#/data/profiles');
     vi.mocked(tauriClient.prepareDesktop).mockResolvedValueOnce({
       sandboxed: true,
       reconnectPath: null,
@@ -193,12 +195,16 @@ describe('App shell', () => {
       expect.objectContaining({ defaultAppMode: 'workbench' }),
     );
     expect(screen.queryByLabelText('Developer mode')).not.toBeInTheDocument();
-    const nav = within(screen.getByRole('navigation'));
+    return within(screen.getByRole('navigation'));
+  }
+
+  it('keeps a scripted form closed when access is declined', async () => {
+    const nav = await openSandboxWorkbench();
     const formType = 'Household';
     vi.mocked(tauriClient.listActiveBundleForms).mockResolvedValue([
       { formType },
     ]);
-    vi.mocked(tauriClient.readBundleFormSpec).mockResolvedValueOnce({
+    vi.mocked(tauriClient.readBundleFormSpec).mockResolvedValue({
       formType,
       formSchema: { type: 'object' },
       uiSchema: {},
@@ -215,7 +221,11 @@ describe('App shell', () => {
     expect(await screen.findByText(/scripts were not allowed/)).toBeVisible();
     expect(document.querySelector('iframe')).toBeNull();
     vi.mocked(tauriClient.listActiveBundleForms).mockResolvedValue([]);
+    vi.mocked(tauriClient.readBundleFormSpec).mockReset();
+  });
 
+  it('requires permission each time a sandboxed custom app opens', async () => {
+    const nav = await openSandboxWorkbench();
     const bundle = {
       schemaVersion: 1,
       activeVersion: '1',
@@ -248,7 +258,38 @@ describe('App shell', () => {
     await screen.findByRole('heading', { name: 'Profiles' });
   });
 
+  it('waits for the saved Workbench preference on a cold start', async () => {
+    window.history.replaceState(null, '', '#/');
+    useCustodianStore.setState({
+      settingsHydrated: false,
+      profiles: [],
+      activeProfileId: '',
+    });
+    vi.mocked(tauriClient.prepareDesktop).mockResolvedValueOnce({
+      sandboxed: true,
+      reconnectPath: null,
+    });
+    const settings = {
+      ...defaultSettings,
+      profiles: [
+        { ...defaultSettings.profiles[0], defaultAppMode: 'workbench' as const },
+      ],
+    };
+    vi.mocked(tauriClient.getSettings)
+      .mockResolvedValueOnce(settings)
+      .mockResolvedValueOnce(settings);
+    render(<App />);
+    await screen.findByRole('heading', { name: 'Bundles' });
+    expect(screen.getByRole('tab', { name: 'Workbench' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    fireEvent.click(screen.getByRole('tab', { name: 'Data' }));
+    await screen.findByRole('heading', { name: 'Profiles' });
+  });
+
   it('renders profiles home and primary navigation', async () => {
+    window.history.replaceState(null, '', '#/');
     render(<App />);
     await waitFor(() => {
       expect(

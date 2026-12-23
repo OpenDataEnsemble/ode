@@ -44,6 +44,7 @@ import {
   installGlobalIndexRebuildListener,
 } from './lib/bundleTauriEvents';
 import { tauriClient, type DesktopStartup } from './lib/tauriClient';
+import type { DefaultAppMode } from './types/domain';
 import './App.css';
 
 const DATA_NAV = [
@@ -105,35 +106,21 @@ function ModeSwitch() {
   const navigate = useNavigate();
   const location = useLocation();
   const isWorkbench = location.pathname.startsWith('/workbench');
-  const active = useCustodianStore(selectActiveProfileState);
-  const upsertProfileRemote = useCustodianStore(s => s.upsertProfileRemote);
-
-  async function goData() {
-    await guardedProfileNavigation(
-      navigate,
-      '/data/profiles',
+  function switchMode(mode: DefaultAppMode) {
+    const to = mode === 'workbench' ? '/workbench/bundles' : '/data/profiles';
+    return guardedProfileNavigation(
+      path => {
+        // Leaving Profiles may first save a new workspace or change the profile.
+        const state = useCustodianStore.getState();
+        const active = selectActiveProfileState(state);
+        navigate(path);
+        if (active && active.defaultAppMode !== mode) {
+          void state.upsertProfileRemote({ ...active, defaultAppMode: mode });
+        }
+      },
+      to,
       location.pathname,
     );
-    if (active) {
-      await upsertProfileRemote({
-        ...active,
-        defaultAppMode: 'data_management',
-      });
-    }
-  }
-
-  async function goWorkbench() {
-    await guardedProfileNavigation(
-      navigate,
-      '/workbench/bundles',
-      location.pathname,
-    );
-    if (active) {
-      await upsertProfileRemote({
-        ...active,
-        defaultAppMode: 'workbench',
-      });
-    }
   }
 
   return (
@@ -143,7 +130,7 @@ function ModeSwitch() {
         role="tab"
         className={`mode-switch-btn${!isWorkbench ? ' mode-switch-btn-active' : ''}`}
         aria-selected={!isWorkbench}
-        onClick={() => void goData()}>
+        onClick={() => void switchMode('data_management')}>
         Data
       </button>
       <button
@@ -151,7 +138,7 @@ function ModeSwitch() {
         role="tab"
         className={`mode-switch-btn${isWorkbench ? ' mode-switch-btn-active' : ''}`}
         aria-selected={isWorkbench}
-        onClick={() => void goWorkbench()}>
+        onClick={() => void switchMode('workbench')}>
         Workbench
       </button>
     </div>
@@ -188,7 +175,9 @@ function ProfileSwitchNavigation() {
 }
 
 function RootRedirect() {
+  const hydrated = useCustodianStore(s => s.settingsHydrated);
   const p = useCustodianStore(selectActiveProfileState);
+  if (!hydrated) return null;
   const mode = p?.defaultAppMode ?? 'data_management';
   const to = mode === 'workbench' ? '/workbench/bundles' : '/data/profiles';
   return <Navigate to={to} replace />;

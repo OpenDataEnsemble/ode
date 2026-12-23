@@ -120,7 +120,7 @@ export function WorkbenchCustomAppPage({
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
       const src = e.source;
-      if (src == null || typeof src !== 'object') {
+      if (!iframeRef.current || src == null || typeof src !== 'object') {
         return;
       }
       const winSrc = src as Window;
@@ -297,7 +297,10 @@ export function WorkbenchCustomAppPage({
             className="secondary"
             disabled={Boolean(needsApproval)}
             onClick={() => {
-              if (sandboxed) setApprovedBundle(null);
+              if (sandboxed) {
+                customAppContentWindowRef.current = null;
+                setApprovedBundle(null);
+              }
               setReloadToken(t => t + 1);
             }}>
             Reload app
