@@ -45,3 +45,338 @@ jobs:
           pnpm exec prettier --write src/App.tsx src/renderers/SwipeLayoutRenderer.tsx src/renderers/DurationQuestionRenderer.test.tsx >/dev/null
           cd ..
           git diff --exit-code -- desktop/src desktop/docs desktop/public/desktop-bootstrap.js formulus-formplayer/src
+      - name: Exercise packaged bootstrap under an external-only script policy
+        run: |
+          mkdir -p "$RUNNER_TEMP/site"
+          cp public/desktop-bootstrap.js "$RUNNER_TEMP/site/"
+          cd "$RUNNER_TEMP/site"
+          cat > index.html <<'HTML'
+          <!doctype html><meta http-equiv="Content-Security-Policy" content="script-src 'self'">
+          <body><script>window.__inlineExecuted=true</script>
+          <script type="application/json" id="ode-desktop-config">{"profileId":"desktop-test","deletedProfileIds":["retired"],"devicePixelRatio":2.5,"customApp":true}</script>
+          <script src="desktop-bootstrap.js"></script><script src="verify.js"></script></body>
+          HTML
+          cat > verify.js <<'JS'
+          if(!window.__inlineExecuted && window.__odeProfileId==='desktop-test' && window.__odeDeletedProfileIds[0]==='retired' && window.devicePixelRatio===2.5 && window.ReactNativeWebView.postMessage)document.body.textContent='CSP check passed';
+          JS
+          python3 -m http.server 8088 --bind 127.0.0.1 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          sleep 1
+          google-chrome --headless --disable-gpu --user-data-dir="$RUNNER_TEMP/csp-profile" --dump-dom http://127.0.0.1:8088/ > result.html
+          grep -F 'CSP check passed' result.html
+  platforms:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        with:
+          version: 11.29.1
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - name: Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y libglib2.0-dev libgtk-3-dev libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libssl-dev pkg-config xdg-utils xvfb
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          workspaces: desktop/src-tauri
+          save-if: false
+      - name: Build Desktop
+        run: |
+          pnpm --dir ../packages/tokens install --frozen-lockfile
+          pnpm --dir ../packages/tokens run build
+          pnpm --dir ../formulus-formplayer install --frozen-lockfile
+          pnpm install --frozen-lockfile
+          pnpm build:tauri
+      - name: Rust tests
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+      - name: Package Desktop
+        run: |
+          if [[ "$RUNNER_OS" = Windows ]]; then
+            pnpm exec tauri build --bundles nsis --config '{"build":{"beforeBuildCommand":""}}'
+          else
+            pnpm exec tauri build --bundles deb --config '{"build":{"beforeBuildCommand":""}}'
+            xvfb-run -a bash -c 'src-tauri/target/release/odedesktop & pid=$!; sleep 10; kill -0 "$pid"; kill "$pid"'
+          fi
+      - name: Smoke test Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $app = Start-Process src-tauri/target/release/odedesktop.exe -PassThru
+          Start-Sleep -Seconds 10
+          $app.Refresh()
+          if ($app.HasExited -or !$app.MainWindowHandle) {throw 'No Desktop window'}
+          $app.CloseMainWindow()
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: workbench-${{ runner.os }}
+          path: |
+            desktop/src-tauri/target/release/bundle/nsis/*.exe
+            desktop/src-tauri/target/release/bundle/deb/*.deb
+          retention-days: 3
+          if-no-files-found: error
+  build:
+    runs-on: macos-15-intel
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        with:
+          version: 11.29.1
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          targets: x86_64-apple-darwin,aarch64-apple-darwin
+      - name: Cache Mac compilation dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: desktop/src-tauri
+          shared-key: ode-desktop-darwin-universal
+          save-if: ${{ github.event_name == 'workflow_dispatch' }}
+      - name: Build and test the selected Desktop version
+        run: |
+          xcodebuild -version
+          pnpm --dir ../packages/tokens install --frozen-lockfile
+          pnpm --dir ../packages/tokens run build
+          pnpm --dir ../formulus-formplayer install --frozen-lockfile
+          pnpm install --frozen-lockfile
+          cargo test --locked --manifest-path src-tauri/Cargo.toml
+          pnpm exec tauri build --target x86_64-apple-darwin --no-bundle
+          test -s dist/formplayer_dist/index.html
+      - name: Assemble and verify the sandbox app without credentials
+        id: stage
+        run: |
+          target=src-tauri/target
+          release="$target/x86_64-apple-darwin/release"
+          codesign --force --sign - "$release/ode"
+          pnpm exec tauri bundle --target x86_64-apple-darwin --bundles app
+          app="ODE Desktop.app"
+          ditto "$release/bundle/macos/$app" "$app"
+          rm "$app/Contents/MacOS/ode"
+          plutil -insert ODEStoreBuild -bool YES "$app/Contents/Info.plist"
+          codesign --force --sign - --entitlements src-tauri/Entitlements.sandbox.plist "$app"
+          codesign --verify --deep --strict --all-architectures "$app"
+          python3 scripts/apple_bundle.py check-permissions "$app"
+          ditto -c -k --keepParent "$app" desktop.zip
+          digest=$(shasum -a 256 desktop.zip | awk '{print $1}')
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "App archive SHA-256 $digest" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: desktop-store-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            desktop/desktop.zip
+          retention-days: 1
+          if-no-files-found: error
+      - name: Exercise the sandbox app with a local fixture
+        run: |
+          mkdir shots
+          app='ODE Desktop.app'
+          codesign --verify --deep --strict "$app"
+          test ! -e "$app/Contents/MacOS/ode"
+          open "$app"
+          sleep 6
+          export DEMOHOME="$HOME/Library/Containers/org.opendataensemble.custodian/Data"
+          osascript -e 'tell application id "org.opendataensemble.custodian" to quit' || true
+          sleep 2
+          python3 <<'PY'
+          import json, os, sqlite3
+          from pathlib import Path
+          root=Path(os.environ["DEMOHOME"])/"Library/Application Support"
+          config=next(root.rglob("org.opendataensemble.custodian/config.json"))
+          settings=json.loads(config.read_text())
+          p=settings["profiles"][0]
+          p.update(label="Lake Survey",serverUrl="")
+          db=Path(p["databasePath"])
+          assert db.is_file() and root in db.parents, db
+          config.write_text(json.dumps(settings))
+          form="water_quality"
+          with sqlite3.connect(db) as c:
+              assert c.execute("select count(*) from observations").fetchone()[0]==0
+              at="2026-12-21T12:00:00Z"
+              c.execute("""INSERT INTO observations(id,payload,form_type,updated_at,dirty,sync_status,last_saved_at,observation_extras)
+                           VALUES(?,?,?,?,?,?,?,?)""",("LV-01-0551",json.dumps({"site":"Entebbe"}),form,at,0,"clean",at,"{}"))
+          folder=Path(p["workspacePath"])/"bundles"/"active"/"forms"/form
+          folder.mkdir(parents=True,exist_ok=True)
+          schema={"type":"object","title":"Field visit","properties":{"site":{"type":"string","title":"Survey site"}},"required":["site"]}
+          (folder/"schema.json").write_text(json.dumps(schema))
+          (folder/"ui.json").write_text(json.dumps({"type":"VerticalLayout","elements":[{"type":"Control","scope":"#/properties/site"}]}))
+          bundles=Path(p["workspacePath"])/"bundles"
+          app=bundles/"active/app"
+          app.mkdir(exist_ok=True,parents=True)
+          (bundles/"state.json").write_text(json.dumps(dict(schemaVersion=1,activeVersion="1.0.0",activeHash="demo",downloadedAt="2026-01-01T00:00:00Z",archivedVersions=[])))
+          (app/"index.html").write_text("""<!doctype html><html><head><title>Field test</title></head>
+          <body style="background:white;color:black"><h1 id="status">Demo loaded</h1>
+          <script>
+          window.addEventListener('message',event=>{
+            const data=typeof event.data==='string'?JSON.parse(event.data):event.data;
+            if(data.type==='getVersion_response'&&data.result)document.querySelector('h1').textContent='Bridge reached';
+          });
+          window.ReactNativeWebView.postMessage(JSON.stringify({type:'getVersion',messageId:'test'}));
+          </script></body></html>""")
+          PY
+          open "$app"
+          sleep 5
+          cat > capture.swift <<'SWIFT'
+          import Cocoa
+          import ApplicationServices
+          func pause(_ t: Double) { Thread.sleep(forTimeInterval:t) }
+          func val(_ el: AXUIElement,_ key:String)->CFTypeRef? {
+              var v:CFTypeRef?
+              AXUIElementCopyAttributeValue(el,key as CFString,&v)
+              return v
+          }
+          let app = NSRunningApplication.runningApplications(withBundleIdentifier:"org.opendataensemble.custodian").first!
+          app.activate(options:[.activateIgnoringOtherApps])
+          let ui=AXUIElementCreateApplication(app.processIdentifier)
+          print("Accessibility",AXIsProcessTrusted(),"Screen",NSScreen.main!.frame)
+          AXUIElementSetAttributeValue(ui,"AXManualAccessibility" as CFString,kCFBooleanTrue)
+          pause(1)
+          let win=(val(ui,"AXWindows") as! [AXUIElement])[0]
+
+          func frame(_ el:AXUIElement)->CGRect {
+              var p=CGPoint.zero;var s=CGSize.zero
+              if let a=val(el,"AXPosition"),let b=val(el,"AXSize") {
+                  AXValueGetValue(a as! AXValue,.cgPoint,&p)
+                  AXValueGetValue(b as! AXValue,.cgSize,&s)
+              }
+              return CGRect(origin:p,size:s)
+          }
+          let windows=CGWindowListCopyWindowInfo(.optionOnScreenOnly,kCGNullWindowID) as! [[String:Any]]
+          let wid=windows.first { ($0["kCGWindowOwnerPID"] as? Int32)==app.processIdentifier && ($0["kCGWindowLayer"] as? Int)==0 }!["kCGWindowNumber"] as! Int
+          print("Frame",frame(win),wid)
+          func snap(_ name:String,_ t:Double=1.0) {
+              pause(t)
+              let task=Process()
+              task.executableURL=URL(fileURLWithPath:"/usr/sbin/screencapture")
+              task.arguments=["-x","-o","-l",String(wid),"shots/"+name+".png"]
+              try! task.run(); task.waitUntilExit()
+              print(name,task.terminationStatus)
+          }
+          func children(_ e:AXUIElement)->[AXUIElement] { val(e,"AXChildren") as? [AXUIElement] ?? [] }
+          func walk(_ el:AXUIElement,depth:Int=0)->[AXUIElement] {
+              if depth>32 {return []}
+              return [el]+children(el).flatMap{walk($0,depth:depth+1)}
+          }
+          func label(_ e:AXUIElement)->String {
+              ["AXTitle","AXDescription","AXValue"].compactMap{val(e,$0) as? String}.joined(separator:" ").trimmingCharacters(in:.whitespacesAndNewlines)
+          }
+          func dumpTree(){
+              for e in walk(win).prefix(90) {print(val(e,"AXRole") as? String ?? "",label(e).prefix(80),frame(e))}
+          }
+          func click(_ name:String, _ delay:Double=1.0) {
+              let list=walk(win)
+              guard let el=list.first(where:{label($0)==name}) ?? list.first(where:{label($0).contains(name)}) else {print("Missing",name);return}
+              let r=frame(el)
+              print("Click",name,r)
+              let center=CGPoint(x:r.midX,y:r.midY)
+              for t in [CGEventType.mouseMoved,.leftMouseDown,.leftMouseUp] {
+                  CGEvent(mouseEventSource:nil,mouseType:t,mouseCursorPosition:center,mouseButton:.left)?.post(tap:.cghidEventTap)
+                  pause(0.08)
+              }
+              CGEvent(mouseEventSource:nil,mouseType:.mouseMoved,mouseCursorPosition:CGPoint(x:20,y:15),mouseButton:.left)?.post(tap:.cghidEventTap)
+              pause(delay)
+          }
+
+          func visible(_ str:String)->Bool {
+              walk(win).contains{label($0).contains(str)}
+          }
+          guard visible("Workbench") else {dumpTree();exit(1)}
+          for _ in 1...3 {
+              click("Observations",2)
+              if visible("Charts") { break }
+          }
+          guard visible("Charts") else {dumpTree();exit(2)}
+          click("List",2)
+          for _ in 1...3 {
+              click("LV-01-0551",2)
+              if visible("Metadata") {break}
+          }
+          snap("edit")
+          guard visible("Edit in formplayer") else {dumpTree();exit(3)}
+          click("Edit in formplayer",6)
+          snap("preview")
+          dumpTree()
+          let preview = visible("Entebbe") && visible("Custom app")
+          if preview {
+              func key(_ k: CGKeyCode,_ flags: CGEventFlags = []) {
+                  for down in [true,false] {
+                      let e=CGEvent(keyboardEventSource:nil,virtualKey:k,keyDown:down)!
+                      e.flags=flags
+                      e.post(tap:.cghidEventTap)
+                      pause(0.1)
+                  }
+              }
+              click("Entebbe")
+              NSPasteboard.general.clearContents()
+              NSPasteboard.general.setString("Kisumu",forType:.string)
+              key(0,.maskCommand)
+              key(9,.maskCommand)
+              key(48)
+              pause(1)
+              snap("form-edited")
+              for _ in 1...4 {
+                  if visible("Save to database") { break }
+                  if visible("Finalize") { click("Finalize",1.4) }
+                  else if visible("Next") {click("Next",1.4)}
+                  else if visible("Submit") {click("Submit",1.4)}
+                  else if visible("Done") {click("Done",1.4)}
+                  else {break}
+              }
+              dumpTree()
+              snap("save")
+              if visible("Save to database") { click("Save to database",2) }
+          }
+          click("Custom app",2)
+          snap("permission")
+          guard visible("Allow and run app") && !visible("Bridge reached") else {dumpTree();exit(4)}
+          click("Allow and run app",4)
+          snap("custom")
+          dumpTree()
+          let bridge = visible("Bridge reached")
+          click("Bundles",2)
+          let bundles = visible("Check for updated app bundle")
+          click("Data",2)
+          click("Workbench",2)
+          print("preview",preview,"bridge",bridge,"bundles",bundles)
+          guard preview && bridge && bundles && visible("Check for updated app bundle") else {exit(5)}
+          SWIFT
+          swift capture.swift
+          osascript -e 'tell application id "org.opendataensemble.custodian" to quit'
+          sleep 3
+          python3 - <<'PY'
+          from pathlib import Path
+          import json,os
+          p=next(Path(os.environ["DEMOHOME"]).rglob("org.opendataensemble.custodian/config.json"))
+          profile=json.loads(p.read_text())["profiles"][0]
+          import sqlite3
+          with sqlite3.connect(profile['databasePath']) as db:
+              rows=db.execute("select id,payload,dirty from observations").fetchall()
+              print("Stored rows",rows)
+              assert len(rows)==1 and rows[0][0]=="LV-01-0551"
+              assert json.loads(rows[0][1])["site"]=="Kisumu" and rows[0][2]
+          assert profile["defaultAppMode"]=="workbench"
+          assert not profile.get("customAppDeveloperMode") and not profile.get("localToolsEnabled")
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: sandbox-smoke
+          path: desktop/shots/*.png
+          retention-days: 1
+          if-no-files-found: error

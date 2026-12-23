@@ -78,7 +78,9 @@ describe('packaged Desktop bootstrap', () => {
   it('escapes embedded markup and rejects invalid tombstones', () => {
     const { context } = createBrowser();
     const bad = { ...settings, deletedProfileIds: ['</script><script>'] };
-    expect(buildProfileStorageInjection(bad)).not.toContain('</script><script>');
+    expect(buildProfileStorageInjection(bad)).not.toContain(
+      '</script><script>',
+    );
     expect(() => injectHost(context, bad)).toThrow('Invalid Desktop profile');
     expect(context.__odeProfileId).toBeUndefined();
   });
