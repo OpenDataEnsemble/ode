@@ -38,7 +38,7 @@ jobs:
         run: |
           pnpm format:check || { pnpm format >/dev/null; git diff -- src; exit 1; }
   build:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -50,7 +50,14 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '24'
-      - run: python3 scripts/apple_version.py
+      - name: Record sandbox test metadata only
+        run: |
+          python3 <<'PY'
+          import json,os,pathlib
+          env=os.environ
+          version=json.loads(pathlib.Path("package.json").read_text())["version"]
+          pathlib.Path("build-record.json").write_text(json.dumps(dict(version=version,build=env["GITHUB_RUN_NUMBER"],commit=env["GITHUB_SHA"],run_id=env["GITHUB_RUN_ID"])))
+          PY
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           targets: x86_64-apple-darwin,aarch64-apple-darwin
