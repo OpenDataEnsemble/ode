@@ -247,7 +247,8 @@ export function WorkbenchCustomAppPage({
   const canLoadEmbed = developerMode
     ? !devBlocked && !devBusy
     : Boolean(bundleState);
-  const needsApproval = sandboxed && canLoadEmbed && approvedSource !== mountKey;
+  const needsApproval =
+    sandboxed && canLoadEmbed && approvedSource !== mountKey;
 
   return (
     <div className="page workbench-page page-custom-app">
@@ -321,9 +322,7 @@ export function WorkbenchCustomAppPage({
               username, profile name and attachments. It can read and change
               observations in the {activeProfile?.label} workspace.
             </p>
-            <button
-              type="button"
-              onClick={() => setApprovedSource(mountKey)}>
+            <button type="button" onClick={() => setApprovedSource(mountKey)}>
               Allow and run app
             </button>
           </div>

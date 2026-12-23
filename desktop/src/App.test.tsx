@@ -203,7 +203,9 @@ describe('App shell', () => {
     await openSandboxWorkbench();
     vi.mocked(tauriClient.upsertProfile).mockClear();
     fireEvent.click(screen.getByRole('button', { name: 'On' }));
-    await waitFor(() => expect(tauriClient.choosePreviewFolder).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(tauriClient.choosePreviewFolder).toHaveBeenCalled(),
+    );
     expect(tauriClient.upsertProfile).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Off' })).toHaveAttribute(
       'aria-pressed',
