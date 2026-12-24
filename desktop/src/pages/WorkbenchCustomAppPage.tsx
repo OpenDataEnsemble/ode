@@ -22,7 +22,9 @@ import {
 } from '../store/useCustodianStore';
 import type { AppBundleState } from '../types/domain';
 
-export function WorkbenchCustomAppPage() {
+export function WorkbenchCustomAppPage({
+  sandboxed = false,
+}: { sandboxed?: boolean } = {}) {
   const navigate = useNavigate();
   const activeProfile = useCustodianStore(selectActiveProfileState);
   const { authBlocked, ensureAuth } = useProfileAutoSynkAuth(activeProfile?.id);
@@ -118,7 +120,7 @@ export function WorkbenchCustomAppPage() {
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
       const src = e.source;
-      if (src == null || typeof src !== 'object') {
+      if (!iframeRef.current || src == null || typeof src !== 'object') {
         return;
       }
       const winSrc = src as Window;
@@ -180,7 +182,7 @@ export function WorkbenchCustomAppPage() {
       // `pushDevMirrorAppBundle` strips the ODE Desktop embed inject that
       // CustomAppEmbed writes into `app/index.html` for iframe preview —
       // that stub must not ship to Synkronus / Formulus.
-      await refreshDevApp();
+      if (!(await refreshDevApp())) return;
       if (!(await ensureAuth())) {
         return;
       }
@@ -235,6 +237,7 @@ export function WorkbenchCustomAppPage() {
     uploading,
   ]);
 
+  const [approvedSource, setApprovedSource] = useState<string | null>(null);
   const embedMode = developerMode ? 'developer' : 'bundle';
   const mountKey = developerMode
     ? `dev-${localFolder}-${devMirrorGeneration}-${reloadToken}`
@@ -244,6 +247,8 @@ export function WorkbenchCustomAppPage() {
   const canLoadEmbed = developerMode
     ? !devBlocked && !devBusy
     : Boolean(bundleState);
+  const needsApproval =
+    sandboxed && canLoadEmbed && approvedSource !== mountKey;
 
   return (
     <div className="page workbench-page page-custom-app">
@@ -288,8 +293,14 @@ export function WorkbenchCustomAppPage() {
           <button
             type="button"
             className="secondary"
-            disabled={!bundleState}
-            onClick={() => setReloadToken(t => t + 1)}>
+            disabled={Boolean(needsApproval)}
+            onClick={() => {
+              if (sandboxed) {
+                customAppContentWindowRef.current = null;
+                setApprovedSource(null);
+              }
+              setReloadToken(t => t + 1);
+            }}>
             Reload app
           </button>
         </div>
@@ -304,13 +315,25 @@ export function WorkbenchCustomAppPage() {
       ) : null}
 
       <section className="panel panel-embed-flush custom-app-embed-panel">
-        {canLoadEmbed ? (
+        {needsApproval ? (
+          <div className="notice warn">
+            <p>
+              Only run apps from a trusted source. This app can read your
+              username, profile name and attachments. It can read and change
+              observations in the {activeProfile?.label} workspace.
+            </p>
+            <button type="button" onClick={() => setApprovedSource(mountKey)}>
+              Allow and run app
+            </button>
+          </div>
+        ) : canLoadEmbed ? (
           <CustomAppDeviceViewport>
             {({ fillFrame, devicePixelRatio }) => (
               <CustomAppEmbed
                 ref={iframeRef}
                 mountKey={mountKey}
                 mode={embedMode}
+                sandboxed={sandboxed}
                 fillFrame={fillFrame}
                 devicePixelRatio={devicePixelRatio}
                 onContentWindowReady={cw => {

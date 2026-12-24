@@ -30,25 +30,31 @@ static void closeScopes(void) {
     }
 }
 
-static NSData *bookmarkFor(NSURL *url) {
-    return [url bookmarkDataWithOptions:NSURLBookmarkCreationWithSecurityScope
+static NSString *grantKey(NSString *path, bool preview) {
+    return [(preview ? @"ode.preview." : @"ode.workspace.") stringByAppendingString:path];
+}
+
+static NSData *bookmarkFor(NSURL *url, bool preview) {
+    NSURLBookmarkCreationOptions options = NSURLBookmarkCreationWithSecurityScope;
+    if (preview) options |= NSURLBookmarkCreationSecurityScopeAllowOnlyReadAccess;
+    return [url bookmarkDataWithOptions:options
          includingResourceValuesForKeys:nil relativeToURL:nil error:nil];
 }
 
-bool ode_access_folder(const char *directory, bool selected) {
+bool ode_access_folder(const char *directory, bool selected, bool preview) {
     @autoreleasepool {
         NSString *path = [NSString stringWithUTF8String:directory];
         if (!path.isAbsolutePath) return false;
-        NSString *key = [@"ode.workspace." stringByAppendingString:path];
+        NSString *key = grantKey(path, preview);
         NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
         @synchronized ([NSUserDefaults class]) {
             if (!scopes) {
                 scopes = [NSMutableDictionary dictionary];
                 atexit(closeScopes);
             }
-            if (scopes[path] && !selected) return true;
+            if (scopes[key] && !selected) return true;
 
-            NSData *data = selected ? bookmarkFor([NSURL fileURLWithPath:path isDirectory:YES])
+            NSData *data = selected ? bookmarkFor([NSURL fileURLWithPath:path isDirectory:YES], preview)
                                     : [defaults dataForKey:key];
             if (!data) return false;
             BOOL stale = NO;
@@ -62,28 +68,28 @@ bool ode_access_folder(const char *directory, bool selected) {
             if (!url || ![url.path isEqualToString:path] ||
                 ![url startAccessingSecurityScopedResource]) return false;
             if (stale) {
-                data = bookmarkFor(url);
+                data = bookmarkFor(url, preview);
                 if (!data) {
                     [url stopAccessingSecurityScopedResource];
                     return false;
                 }
             }
             if (stale || selected) [defaults setObject:data forKey:key];
-            [scopes[path] stopAccessingSecurityScopedResource];
-            scopes[path] = url;
+            [scopes[key] stopAccessingSecurityScopedResource];
+            scopes[key] = url;
             return true;
         }
     }
 }
 
-void ode_forget_folder(const char *directory) {
+void ode_forget_folder(const char *directory, bool preview) {
     @autoreleasepool {
         NSString *path = [NSString stringWithUTF8String:directory];
+        NSString *key = grantKey(path, preview);
         @synchronized ([NSUserDefaults class]) {
-            [scopes[path] stopAccessingSecurityScopedResource];
-            [scopes removeObjectForKey:path];
-            [NSUserDefaults.standardUserDefaults removeObjectForKey:
-                [@"ode.workspace." stringByAppendingString:path]];
+            [scopes[key] stopAccessingSecurityScopedResource];
+            [scopes removeObjectForKey:key];
+            [NSUserDefaults.standardUserDefaults removeObjectForKey:key];
         }
     }
 }

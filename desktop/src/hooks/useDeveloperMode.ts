@@ -3,6 +3,7 @@ import {
   SESSION_FOLDER_DIALOG_KEYS,
 } from '../lib/sessionFolderDialog';
 import { useCallback } from 'react';
+import { tauriClient } from '../lib/tauriClient';
 import {
   selectActiveProfileState,
   useCustodianStore,
@@ -11,7 +12,7 @@ import {
 /**
  * Shared Workbench developer mode: profile settings, mirror refresh, and generation counter.
  */
-export function useDeveloperMode() {
+export function useDeveloperMode(sandboxed = false) {
   const activeProfile = useCustodianStore(selectActiveProfileState);
   const upsertProfileRemote = useCustodianStore(s => s.upsertProfileRemote);
   const devMirrorGeneration = useCustodianStore(s => s.devMirrorGeneration);
@@ -52,18 +53,34 @@ export function useDeveloperMode() {
   );
 
   const pickLocalFolder = useCallback(async () => {
-    const selected = await openSessionFolderDialog({
-      key: SESSION_FOLDER_DIALOG_KEYS.developerLocalApp,
-      title: 'Select local custom app folder',
-    });
-    if (!selected) {
-      return;
+    try {
+      const selected = sandboxed
+        ? await tauriClient.choosePreviewFolder()
+        : await openSessionFolderDialog({
+            key: SESSION_FOLDER_DIALOG_KEYS.developerLocalApp,
+            title: 'Select local custom app folder',
+          });
+      if (!selected) return;
+      if (developerMode && selected === localFolder) {
+        await refreshDevMirror();
+        return;
+      }
+      setDevError(null);
+      await persistProfilePatch({
+        customAppLocalFolder: selected,
+        customAppDeveloperMode: true,
+      });
+    } catch (error) {
+      setDevError(error instanceof Error ? error.message : String(error));
     }
-    await persistProfilePatch({
-      customAppLocalFolder: selected,
-      customAppDeveloperMode: true,
-    });
-  }, [persistProfilePatch]);
+  }, [
+    sandboxed,
+    developerMode,
+    localFolder,
+    refreshDevMirror,
+    persistProfilePatch,
+    setDevError,
+  ]);
 
   const refreshDevApp = useCallback(async () => {
     return refreshDevMirror();

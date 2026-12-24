@@ -1,7 +1,13 @@
 // @vitest-environment jsdom
-import React, { useState } from 'react';
-import { describe, it, expect, afterEach } from 'vitest';
-import { render, screen, cleanup, fireEvent } from '@testing-library/react';
+import React from 'react';
+import { describe, it, expect, afterEach, vi } from 'vitest';
+import {
+  render,
+  screen,
+  cleanup,
+  fireEvent,
+  waitFor,
+} from '@testing-library/react';
 import { ThemeProvider } from '@mui/material/styles';
 import { JsonForms } from '@jsonforms/react';
 import type { JsonSchema7, UISchemaElement } from '@jsonforms/core';
@@ -56,10 +62,11 @@ const productionRenderers = [
 
 function DurationIntegrationHarness({
   initialData = {},
+  onChange,
 }: {
   initialData?: Record<string, unknown>;
+  onChange?: (data: Record<string, unknown>) => void;
 }) {
-  const [data, setData] = useState<Record<string, unknown>>(initialData);
   return (
     <ThemeProvider theme={theme}>
       <FormContext.Provider
@@ -71,10 +78,10 @@ function DurationIntegrationHarness({
         <JsonForms
           schema={durationSchema}
           uischema={durationUischema}
-          data={data}
+          data={initialData}
           renderers={productionRenderers}
           ajv={ajv}
-          onChange={({ data: d }) => setData(d || {})}
+          onChange={({ data }) => onChange?.(data)}
         />
       </FormContext.Provider>
     </ThemeProvider>
@@ -142,12 +149,15 @@ describe('DurationQuestionRenderer integration', () => {
     expect(screen.getByText(/Saved:/)).toBeTruthy();
   });
 
-  it('allows manual entry of seconds', () => {
-    render(<DurationIntegrationHarness />);
+  it('allows manual entry of seconds', async () => {
+    const onChange = vi.fn();
+    render(<DurationIntegrationHarness onChange={onChange} />);
     const input = screen.getByRole('textbox');
     fireEvent.focus(input);
     fireEvent.change(input, { target: { value: '12.5' } });
     fireEvent.blur(input);
-    expect(input).toBeTruthy();
+    await waitFor(() =>
+      expect(onChange).toHaveBeenCalledWith({ task_duration: 12.5 }),
+    );
   });
 });

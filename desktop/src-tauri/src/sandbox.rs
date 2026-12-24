@@ -145,6 +145,40 @@ fn remember(path: &Path, data_dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
+// Restoring a profile must never open a picker or grant access from a path string.
+fn restrict_local_tools(profile: &mut ServerProfile) {
+    profile.local_tools_enabled = false;
+    if profile.custom_app_developer_mode {
+        profile.custom_app_developer_mode = profile
+            .custom_app_local_folder
+            .as_deref()
+            .is_some_and(|folder| workspace_access::preview(Path::new(folder), false));
+    }
+}
+
+#[tauri::command]
+pub(super) async fn choose_preview_folder(app: AppHandle) -> Result<Option<String>, String> {
+    if !workspace_access::enabled() {
+        return Err("Preview bookmarks require a sandboxed Mac.".into());
+    }
+    let Some(selected) = app
+        .dialog()
+        .file()
+        .set_title("Select the local app folder containing index.html")
+        .blocking_pick_folder()
+    else {
+        return Ok(None);
+    };
+    let path = selected.into_path().map_err(|e| e.to_string())?;
+    super::validate_custom_app_dev_source_folder(&path)?;
+    if !workspace_access::preview(&path, true) {
+        return Err(
+            "macOS could not save permission for this app folder. Choose Browse again.".into(),
+        );
+    }
+    Ok(Some(path.to_string_lossy().into_owned()))
+}
+
 pub(super) fn prepare_profile(
     ctx: &AppCtxHandle,
     profile: &mut ServerProfile,
@@ -165,9 +199,7 @@ pub(super) fn prepare_profile(
         .to_string_lossy()
         .into_owned();
     profile.attachments_path = None;
-    profile.default_app_mode = super::DefaultAppMode::DataManagement;
-    profile.custom_app_developer_mode = false;
-    profile.local_tools_enabled = false;
+    restrict_local_tools(profile);
     Ok(())
 }
 
@@ -219,6 +251,14 @@ pub(super) fn save_config(
     fs::write(&tmp, bytes)?;
     fs::rename(tmp, path)?;
     for profile in &previous.profiles {
+        if let Some(source) = profile.custom_app_local_folder.as_deref()
+            && !cfg
+                .profiles
+                .iter()
+                .any(|p| p.custom_app_local_folder.as_deref() == Some(source))
+        {
+            workspace_access::forget_preview(Path::new(source));
+        }
         if let Some(ws) = profile.workspace_path.as_deref()
             && !cfg
                 .profiles
@@ -260,7 +300,7 @@ pub(super) async fn prepare_desktop(app: AppHandle, reconnect: bool) -> Result<S
         .app_config_dir()
         .map_err(|e| e.to_string())?
         .join("config.json");
-    let cfg = if let Some(cfg) = saved_config(&config_path)? {
+    let mut cfg = if let Some(cfg) = saved_config(&config_path)? {
         let path = folder(active_profile_ref(&cfg)?)?;
         if !restore(path, &data_dir, &app, reconnect)? {
             return Ok(Startup {
@@ -270,18 +310,52 @@ pub(super) async fn prepare_desktop(app: AppHandle, reconnect: bool) -> Result<S
         }
         cfg
     } else {
-        let mut cfg = default_app_config(&data_dir);
-        cfg.profiles[0].local_tools_enabled = false;
+        let cfg = default_app_config(&data_dir);
         provision(folder(active_profile_ref(&cfg)?)?, &data_dir)?;
         cfg
     };
+    for profile in &mut cfg.profiles {
+        restrict_local_tools(profile);
+    }
     initialize_desktop(&app, config_path, data_dir, cfg)?;
     Ok(ready)
 }
 
 #[cfg(test)]
 mod tests {
+    use super::super::DefaultAppMode;
     use super::*;
+
+    #[test]
+    fn workbench_preference_survives_sandbox_restrictions() {
+        let mut cfg = default_app_config(Path::new("/tmp/ode-workbench"));
+        let profile = &mut cfg.profiles[0];
+        profile.default_app_mode = DefaultAppMode::Workbench;
+        profile.custom_app_developer_mode = true;
+        profile.local_tools_enabled = true;
+        restrict_local_tools(profile);
+        assert_eq!(profile.default_app_mode, DefaultAppMode::Workbench);
+        assert!(!profile.custom_app_developer_mode);
+        assert!(!profile.local_tools_enabled);
+    }
+
+    #[test]
+    fn preview_source_must_not_overlap_or_redirect_the_mirror() {
+        let dir = Fixture::new();
+        let ws = dir.0.join("workspace");
+        let local = dir.0.join("local-app");
+        let mirror = ws.join("bundles/dev-local/app");
+        fs::create_dir_all(&mirror).unwrap();
+        fs::create_dir_all(&local).unwrap();
+        assert!(super::super::validate_preview_tree(&ws, &local).is_ok());
+        assert!(super::super::validate_preview_tree(&ws, &dir.0).is_err());
+        assert!(super::super::validate_preview_tree(&ws, &mirror).is_err());
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(&ws, local.join("outside")).unwrap();
+            assert!(super::super::validate_preview_tree(&ws, &local).is_err());
+        }
+    }
 
     struct Fixture(PathBuf);
 
