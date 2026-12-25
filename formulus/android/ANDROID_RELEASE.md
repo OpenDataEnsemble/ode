@@ -144,6 +144,40 @@ repeat external availability checks.
 If any channel cannot be verified, hold the allocation. Do not publish
 or upload artifacts based solely on repository-level rehearsal.
 
+### Example: native build-number reconciliation rehearsal
+
+A repository-only rehearsal on 25 December 2026 used these references:
+
+- Main: `ae779b5cc5c1337dbe63770225e244bcf1e6f317`
+- Dev: `8220391b76a75cf737873e799655f6b44fd47653`
+
+The main-only reservation in
+[#957](https://github.com/OpenDataEnsemble/ode/pull/957)
+advanced the native base from 108 to 112.
+
+| Rehearsal | Android | iOS Debug/Release | F-Droid block | Result |
+| --- | --- | --- | --- | --- |
+| Main baseline | 112 | 112 | 112-115 | Passed |
+| Dev baseline | 108 | 108 | 108-111 | Passed |
+| Main next-code proposal | 116 | 116 | 116-119 | Passed |
+| Dev next-code proposal | 112 | 112 | 112-115 | Passed |
+| Reconciled dev | 112 | 112 | 112-115 | Passed |
+| Reconciled next-code proposal | 116 | 116 | 116-119 | Passed |
+
+The existing bump and validation scripts were executed against isolated
+source copies. Reconciliation changed only the Android build code and
+both iOS build-number fields. The marketing version remained 1.4.0.
+
+No release branches were modified, tags created, production numbers
+reserved or publishing workflows triggered.
+
+**Outcome:** repository-level validation passed. External availability
+and publisher approval remain pending. Neither 112-115 nor 116-119
+is approved for a new release by this rehearsal.
+
+See [#1141](https://github.com/OpenDataEnsemble/ode/issues/1141)
+for release-specific verification and approval status.
+
 ### Migration from the old split APKs
 
 The `1.3.0` F-Droid builds used codes `35`–`38`, while old `1.3.1` GitHub split APKs could use codes `36`–`39`. Base `40` is therefore the first code that upgrades every old GitHub split and starts a non-overlapping F-Droid block. The already-tagged `v1.3.1` source remains unsuitable for a new F-Droid build at base `36`; F-Droid should resume from the next stable tag containing this corrected base.
