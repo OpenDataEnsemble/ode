@@ -313,7 +313,7 @@ jobs:
   ci-summary:
     name: CI Summary
     runs-on: ubuntu-latest
-    needs: [formulus, formulus-formplayer, synkronus, synkronus-cli]
+    needs: [formulus, formulus-formplayer, synkronus, synkronus-cli, synkronus-portal]
     if: always()
 
     steps:
@@ -326,8 +326,11 @@ jobs:
           echo "| Formulus Formplayer | ${{ needs.formulus-formplayer.result }} |" >> $GITHUB_STEP_SUMMARY
           echo "| Synkronus | ${{ needs.synkronus.result }} |" >> $GITHUB_STEP_SUMMARY
           echo "| Synkronus CLI | ${{ needs.synkronus-cli.result }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Synkronus Portal | ${{ needs.synkronus-portal.result }} |" >> $GITHUB_STEP_SUMMARY
           if [ "${{ needs.formulus.result }}" == "failure" ]; then exit 1; fi
           if [ "${{ needs.formulus-formplayer.result }}" == "failure" ]; then exit 1; fi
           if [ "${{ needs.synkronus.result }}" == "failure" ]; then exit 1; fi
           if [ "${{ needs.synkronus-cli.result }}" == "failure" ]; then exit 1; fi
+          if [ "${{ needs.synkronus-portal.result }}" == "failure" ]; then exit 1; fi
+          if [ "${{ needs.synkronus-portal.result }}" == "cancelled" ]; then exit 1; fi
           echo "✅ All CI checks passed!"
