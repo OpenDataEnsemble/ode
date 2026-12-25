@@ -247,6 +247,11 @@ def verify_expected(snapshot_data, records, originals):
     )
 
 
+def reset_attempt_exists(path):
+    """Treat existing reset journals and dangling symlinks as attempts."""
+    return path.exists() or path.is_symlink()
+
+
 def rehearse(target, control, fixture, generation, confirm_run):
     target_metadata, control_metadata = verify_pair(
         target, control
@@ -332,7 +337,7 @@ def rehearse(target, control, fixture, generation, confirm_run):
     attempt = target / f"reset-attempt-{generation}.json"
 
     require(
-        not attempt.exists(),
+        not reset_attempt_exists(attempt),
         "A reset was already attempted for this generation.",
     )
 
