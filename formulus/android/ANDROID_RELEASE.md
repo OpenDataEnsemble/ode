@@ -96,6 +96,54 @@ The preparation workflow supports dry-run execution for main and dev.
 Use an authorized invocation with `dry_run: true` when remote rehearsal
 is required. Verify that no reservation pull request is created.
 
+### Publisher verification and allocation checklist
+
+Repository history and successful native-version validation do not
+establish external build-number availability.
+
+| Channel | Required evidence | Reviewer |
+| --- | --- | --- |
+| Google Play | Highest uploaded code across all tracks, including drafts and inactive releases | Authorized Play publisher |
+| GitHub Releases | Highest distributed APK/AAB code, including prereleases | Release maintainer |
+| F-Droid | Highest published or reserved ABI-specific code, including pending metadata changes | F-Droid maintainer |
+| Apple | Highest relevant uploaded build number, including TestFlight and App Store records | Authorized Apple publisher |
+
+Record the reviewed commit, verification date, channel maximum,
+reviewer and sanitized evidence reference. Do not include credentials
+or private account information.
+
+Before approving a candidate:
+
+- [ ] Verify the highest consumed or reserved code across all channels.
+- [ ] Reconcile outstanding reservations and branch differences.
+- [ ] Select an available four-code block above consumed codes and
+  conflicting reservations.
+- [ ] Confirm Android and both iOS build numbers match.
+- [ ] Validate marketing versions independently.
+- [ ] Obtain authorized publisher and release-maintainer approval.
+- [ ] Record the approved block, candidate commit and evidence reference.
+
+For a verified maximum H, the next aligned base above it is
+`4 * (floor(H / 4) + 1)`. Account for outstanding reservations before
+approving that base.
+
+An existing reservation may be used only after confirming its ownership,
+availability and intended candidate.
+
+Each distinct distributed release candidate consumes its approved block.
+A replacement binary requires a fresh approved block. Ordinary branch
+CI artifacts do not consume a block.
+
+A stable release may retain a prerelease number only when promoting
+the exact same build and the distribution channel permits it.
+
+After each published candidate, review the generated next-code pull
+request, reconcile the reservation into the integration branch and
+repeat external availability checks.
+
+If any channel cannot be verified, hold the allocation. Do not publish
+or upload artifacts based solely on repository-level rehearsal.
+
 ### Migration from the old split APKs
 
 The `1.3.0` F-Droid builds used codes `35`–`38`, while old `1.3.1` GitHub split APKs could use codes `36`–`39`. Base `40` is therefore the first code that upgrades every old GitHub split and starts a non-overlapping F-Droid block. The already-tagged `v1.3.1` source remains unsuitable for a new F-Droid build at base `36`; F-Droid should resume from the next stable tag containing this corrected base.
