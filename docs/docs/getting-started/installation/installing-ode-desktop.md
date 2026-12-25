@@ -129,3 +129,9 @@ pnpm tauri dev
 | Sync authentication fails | Verify server URL and credentials on **Profiles**; check server reachability on **Sync** |
 
 For more help, see [Getting Help](/docs/community/getting-help) or the [forum](https://forum.opendataensemble.org).
+
+## TestFlight beta testing
+
+Approved macOS beta builds are distributed separately from stable Desktop downloads.
+
+See [Testing with TestFlight](../../community/testflight-testing.md) for eligibility, installation, sample synchronization and feedback procedures.

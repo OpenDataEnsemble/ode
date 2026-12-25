@@ -211,7 +211,7 @@ Do not include account credentials or signing material.
 
 ### Prepare an approved build pair
 
-Before inviting testers:
+Before inviting external testers:
 
 1. Identify the reviewed development commit for each application.
 2. Confirm the approved marketing version and native build number.
@@ -243,9 +243,9 @@ The publisher or backup owner must review active builds weekly.
 | Time remaining | Required action |
 |---|---|
 | More than 30 days | Continue weekly monitoring. |
-| 30 days or fewer | Plan and prepare a replacement build. |
-| 14 days or fewer | Escalate replacement or approval blockers. |
-| Expired | Mark unavailable and suspend candidate acceptance. |
+| 15–30 days | Plan and prepare a replacement build. |
+| 1–14 days | Escalate replacement or approval blockers. |
+| Expired or no remaining availability | Mark unavailable and suspend candidate acceptance. |
 
 Apply the thresholds independently to Formulus and Desktop.
 
