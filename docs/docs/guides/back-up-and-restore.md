@@ -15,6 +15,35 @@ Run the commands in Bash from the deployment directory. Check `docker compose co
 
 If only a bundle subdirectory is mounted, stop here. Locate and preserve any files in the existing container before recreating it. A one-off container can only see the mounted data.
 
+## Verify a clean installation
+
+Follow the [Quickstart README](https://github.com/OpenDataEnsemble/synkronus-quickstart/blob/HEAD/README.md)
+and review the installer and database initialization instructions.
+
+Use synthetic data in an isolated environment. Record the Quickstart
+revision, runtime, Compose provider and release image digest.
+
+For same-host rehearsals, use distinct container names, networks,
+persistent volumes and loopback ports.
+
+| Check | Expected result |
+|---|---|
+| Initial installation | Configuration and credentials are generated. |
+| Database startup | PostgreSQL is ready before Synkronus starts. |
+| Database role | The database and role match the connection settings. |
+| Health endpoint | The selected release responds successfully. |
+| Administrator login | Authentication and protected API access succeed. |
+| Installer rerun | Existing configuration and credentials remain valid. |
+| Printed guidance | Instructions match the actual deployment. |
+| Persistent storage | PostgreSQL and the complete application data directory are mounted. |
+
+Record pass, fail or not tested for every check. A rejected installer
+rerun is acceptable when it protects an existing configuration.
+
+Report setup findings against the
+[existing Quickstart issue](https://github.com/OpenDataEnsemble/synkronus-quickstart/issues/2).
+Keep credentials, tokens and private configuration out of public reports.
+
 ## Back up during a maintenance window
 
 Pause other writers and keep PostgreSQL running. Set these variables for both backup and restore. Use `db_service=db` for Quickstart.
