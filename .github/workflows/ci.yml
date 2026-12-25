@@ -31,6 +31,7 @@ jobs:
     name: Detect Changes
     runs-on: ubuntu-latest
     outputs:
+      attachments: ${{ steps.filter.outputs.attachments }}
       formulus: ${{ steps.filter.outputs.formulus }}
       formulus-formplayer: ${{ steps.filter.outputs.formulus-formplayer }}
       synkronus: ${{ steps.filter.outputs.synkronus }}
@@ -46,6 +47,15 @@ jobs:
         id: filter
         with:
           filters: |
+            attachments:
+              - 'formulus-formplayer/**'
+              - 'packages/**'
+              - 'synkronus/**'
+              - 'synkronus-cli/**'
+              - 'formulus/**'
+              - 'e2e/**'
+              - '.github/workflows/e2e-attachments.yml'
+              - '.github/workflows/ci.yml'
             formulus:
               - 'formulus/**'
             formulus-formplayer:
@@ -243,10 +253,17 @@ jobs:
       - name: Build
         run: go build -v ./cmd/synkronus
 
+  attachments:
+    needs: changes
+    if: ${{ needs.changes.outputs.attachments == 'true' || github.event_name == 'workflow_dispatch' }}
+    uses: ./.github/workflows/e2e-attachments.yml
+    permissions:
+      contents: read
+
   ci-summary:
     name: CI Summary
     runs-on: ubuntu-latest
-    needs: [formulus, formulus-formplayer, synkronus, synkronus-cli]
+    needs: [changes, formulus, formulus-formplayer, synkronus, synkronus-cli, attachments]
     if: always()
 
     steps:
@@ -255,6 +272,7 @@ jobs:
           echo "## CI Summary" >> $GITHUB_STEP_SUMMARY
           echo "| Component | Status |" >> $GITHUB_STEP_SUMMARY
           echo "|-----------|--------|" >> $GITHUB_STEP_SUMMARY
+          echo "| Attachment recovery | ${{ needs.attachments.result }} |" >> $GITHUB_STEP_SUMMARY
           echo "| Formulus | ${{ needs.formulus.result }} |" >> $GITHUB_STEP_SUMMARY
           echo "| Formulus Formplayer | ${{ needs.formulus-formplayer.result }} |" >> $GITHUB_STEP_SUMMARY
           echo "| Synkronus | ${{ needs.synkronus.result }} |" >> $GITHUB_STEP_SUMMARY
@@ -263,4 +281,8 @@ jobs:
           if [ "${{ needs.formulus-formplayer.result }}" == "failure" ]; then exit 1; fi
           if [ "${{ needs.synkronus.result }}" == "failure" ]; then exit 1; fi
           if [ "${{ needs.synkronus-cli.result }}" == "failure" ]; then exit 1; fi
+          if [ "${{ needs.changes.result }}" != "success" ]; then exit 1; fi
+          if [ "${{ needs.changes.outputs.attachments == 'true' || github.event_name == 'workflow_dispatch' }}" == "true" ]; then
+            test "${{ needs.attachments.result }}" = "success"
+          fi
           echo "✅ All CI checks passed!"
