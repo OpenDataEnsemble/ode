@@ -170,3 +170,95 @@ and dev operations to avoid concurrent updates to that branch.
 A failed release attachment does not prove that its build code
 remains unused. Inspect the actual publication state before
 retrying or allocating another code.
+
+## Desktop publishing safeguards
+
+Follow the existing platform-specific release documentation in
+desktop/docs before preparing a Store submission.
+
+Protected development workflows provide previews independently
+of stable GitHub releases. Keep the Desktop 1.4.1 development
+preview separate from the proposed v1.5.0 release.
+
+The development override is a version floor, not permission to
+downgrade a newer application version. Stable releases must match
+the approved source version and stable release tag.
+
+Apple workflow modes include diagnose, build, validate and upload.
+Follow the documented authorization requirements for each mode.
+Successful local validation does not authorize an upload.
+
+Windows submission publication modes include Manual and Immediate.
+Record the publisher-approved mode before submission.
+
+Record the authorized publisher, reviewer, target environment,
+distribution scope and publication mode. Never include credentials,
+certificate exports, private keys or secret values in release evidence.
+
+### Local platform validation
+
+From the Desktop directory, run:
+
+    bash -n scripts/submit-testflight.sh
+    PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover \
+      -s scripts -p 'test_apple*.py' -v
+    node --test scripts/test-windows-store.mjs
+
+Repeat these checks against the proposed aligned source tree.
+
+The Apple tests require Ruby with OpenSSL and JSON support.
+The macOS codesign round-trip test requires macOS. A skipped
+test on Linux must not be recorded as a successful signing test.
+
+The Apple release entry point requires GitHub Actions context.
+Use its unit tests for local verification rather than bypassing
+source, tag or publishing safeguards.
+
+Windows tests exercise version selection and submission safeguards
+using controlled fixtures. They do not perform a Store submission.
+
+## Failed attachment rehearsal
+
+Consider a candidate whose Android package builds successfully
+but whose required release attachment fails.
+
+1. Mark the candidate as held.
+2. Inspect the failed workflow and sanitized attachment logs.
+3. Determine whether any artifact, image or build code was consumed.
+4. Inspect the next-code job and any generated pull request.
+5. Do not promote the candidate or announce release completion.
+6. Obtain publisher approval for the recovery procedure.
+7. Repeat affected checks before reconsidering release readiness.
+
+Do not assume that a failed workflow means nothing was published.
+Confirm the actual state of every affected distribution channel.
+
+Apply the same hold principle to missing CLI binaries, image
+architectures, checksums, software bills of materials, failed
+signing or unexpected Store submissions.
+
+## Release evidence and sign-off
+
+Record the following in the release tracking issue or reviewed
+evidence report:
+
+| Evidence | Required record |
+| --- | --- |
+| Source identity | Approved dev commit and proposed main commit |
+| Version alignment | Reviewed diff and approved expected values |
+| Native allocation | Confirmed availability and reconciliation |
+| Build validation | Commands, toolchain versions and test results |
+| Artifacts | Platform, architecture, runtime version and checksums |
+| Container images | Exact tags, manifests and required SBOMs |
+| Desktop distribution | Preview or stable scope, mode and environment |
+| Failures | Failed gates, recovery actions and retest results |
+| Authorization | Publisher and independent reviewer approval |
+
+Distinguish local rehearsal evidence from actual signed package
+validation, physical device acceptance and production publication.
+
+Record which checks passed, failed, were skipped or remain blocked.
+Do not treat missing evidence as a successful result.
+
+The candidate remains on hold when required evidence or authorization
+is missing. Complete the release checklist before publication.
