@@ -192,6 +192,131 @@ A successful upload does not establish external availability.
 A successful TestFlight installation does not establish production
 availability.
 
+## Build ownership and distribution
+
+The release coordinator must identify an authorized publisher
+and a backup owner for each application before distributing builds.
+
+| Responsibility | Owner |
+|---|---|
+| Signing, upload and build processing | Authorized publisher |
+| Tester groups and invitation approval | Authorized group owner |
+| Expiry monitoring and replacement planning | Publisher and backup owner |
+| Sample environment and reset procedure | Environment maintainer |
+| Physical-device acceptance | Assigned iPhone and Mac testers |
+| Release evidence and blocker tracking | Release coordinator |
+
+Record the actual owners in the release tracking issue.
+Do not include account credentials or signing material.
+
+### Prepare an approved build pair
+
+Before inviting testers:
+
+1. Identify the reviewed development commit for each application.
+2. Confirm the approved marketing version and native build number.
+3. Confirm the signed build has completed Apple processing.
+4. Record the intended testing group and distribution status.
+5. Confirm the supported devices and operating system requirements.
+6. Record the build expiration date from App Store Connect.
+7. Verify that the sample environment and reset procedure are ready.
+8. Complete an internal physical-device installation and first sync.
+9. Obtain the required approval for external distribution.
+
+The Formulus distribution route depends on
+[issue #1142](https://github.com/OpenDataEnsemble/ode/issues/1142).
+Until that route is approved and verified, record Formulus device
+distribution as blocked.
+
+Confirm the scope of each application with its publisher.
+Do not assume that every desktop or mobile feature is available
+in the corresponding TestFlight build.
+
+### Monitor build expiration
+
+TestFlight builds are available for up to 90 days.
+Use the expiration date displayed in App Store Connect as the
+authoritative value for each build.
+
+The publisher or backup owner must review active builds weekly.
+
+| Time remaining | Required action |
+|---|---|
+| More than 30 days | Continue weekly monitoring. |
+| 30 days or fewer | Plan and prepare a replacement build. |
+| 14 days or fewer | Escalate replacement or approval blockers. |
+| Expired | Mark unavailable and suspend candidate acceptance. |
+
+Apply the thresholds independently to Formulus and Desktop.
+
+A replacement is not ready merely because it has been uploaded.
+Confirm processing, required review, group availability and
+physical-device installation.
+
+Keep the previous approved working build available until its
+replacement has passed installation and first synchronization,
+where Apple availability and security requirements permit.
+
+Do not expire a working build prematurely or distribute a build
+that has failed required acceptance checks.
+
+### Fortnightly external testing
+
+Target one approved Formulus and Desktop build pair every two weeks
+when both distribution routes and the test environment are ready.
+
+For each cycle:
+
+- Select reviewed commits and approved builds.
+- Confirm internal installation and synchronization results.
+- Confirm external testing eligibility for both applications.
+- Invite the approved field-testing participants.
+- Assign the sample project and acceptance exercise.
+- Collect results and record unresolved blockers.
+- Decide whether to retain, replace or withdraw the build pair.
+
+If either application is unavailable, record the cycle as blocked
+or partially completed. Do not represent a single-platform test
+as successful paired acceptance.
+
+The cadence is a planning target, not authorization to bypass
+review, signing or distribution requirements.
+
+## Record and report test results
+
+Use the shared beta feedback process tracked in
+[issue #1156](https://github.com/OpenDataEnsemble/ode/issues/1156).
+
+Until the approved feedback form is available, coordinate reporting
+through the release tracking issue or the agreed private channel.
+
+Record the following for each application:
+
+| Field | Required evidence |
+|---|---|
+| Application | Formulus or ODE Desktop |
+| Source revision | Reviewed commit SHA |
+| Build | Marketing version and native build number |
+| Distribution | Internal or external group and approval status |
+| Expiration | Confirmed build expiration date |
+| Device | Model, architecture where relevant, and OS version |
+| Environment | Test run identifier and server release |
+| Installation | Passed, failed, blocked or not tested |
+| First synchronization | Passed, failed, blocked or not tested |
+| Integrity checks | Observation, attachment and persistence results |
+| Feedback | Sanitized report or issue reference |
+| Ownership | Assigned publisher, backup owner and tester |
+| Follow-up | Outstanding blocker, responsible owner and next check date |
+
+For failures, include reproducible steps, expected behavior,
+actual behavior and relevant sanitized diagnostic evidence.
+
+Never include invitation tokens, passwords, private server
+addresses, signing credentials or real participant data.
+
+A build pair is accepted only when the required physical-device
+checks pass and the responsible owners approve the recorded results.
+
 ## When access is unavailable
 
 Contact the testing coordinator with the application, intended build,
