@@ -1,16 +1,36 @@
 #!/usr/bin/env bash
 set -euo pipefail
 [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]] || exit 1
+sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:?Android SDK is missing}}"
+# The SDK used by Gradle can be installed without its tools being on PATH.
+export PATH="$sdk/cmdline-tools/latest/bin:$sdk/platform-tools:$sdk/emulator:$PATH"
+for tool in sdkmanager avdmanager adb pnpm node timeout curl; do
+  command -v "$tool" || { echo "::error::Cannot find $tool on the Android runner"; exit 1; }
+done
 image='system-images;android-35;google_apis;x86_64'
 sdkmanager 'platform-tools' 'emulator' "$image"
 avdmanager create avd -n ode -k "$image" <<< no
-sudo setfacl -m "u:$USER:rw" /dev/kvm
-"$ANDROID_HOME/emulator/emulator" -avd ode -port 5554 -no-window -no-audio -no-boot-anim \
+if [[ ! -c /dev/kvm ]]; then
+  echo "::error::Android emulator requires KVM on this runner"
+  exit 1
+fi
+if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
+  sudo chgrp "$(id -gn)" /dev/kvm
+  sudo chmod g+rw /dev/kvm
+fi
+"$sdk/emulator/emulator" -accel-check
+"$sdk/emulator/emulator" -avd ode -port 5554 -no-window -no-audio -no-boot-anim \
   -no-snapshot -gpu swiftshader_indirect -no-metrics > "$RUNNER_TEMP/emulator.log" 2>&1 &
 emulator=$!
 pnpm --dir formulus exec react-native start --port 8081 --no-interactive > "$RUNNER_TEMP/metro.log" 2>&1 &
 metro=$!
-trap 'kill "$metro" "$emulator" 2>/dev/null || true' EXIT
+cleanup() {
+  if [[ $? != 0 ]]; then
+    tail -n 30 "$RUNNER_TEMP/emulator.log" "$RUNNER_TEMP/metro.log" || true
+  fi
+  kill "$metro" "$emulator" 2>/dev/null || true
+}
+trap cleanup EXIT
 
 device=(adb -s emulator-5554)
 timeout 240 "${device[@]}" wait-for-device
