@@ -26,6 +26,46 @@ ACCOUNT_ROLES = {
 }
 
 
+def setup_retirement_started(directory):
+    """Prevent setup account recreation after retirement begins."""
+    return any(
+        path.exists() or path.is_symlink()
+        for path in (
+            directory / "setup-retirement.json",
+            directory / "administrator-retirement-attempt.json",
+        )
+    )
+
+
+def expected_roles(directory):
+    """Return the account inventory appropriate to the run lifecycle."""
+    return {
+        username: role
+        for username, role in ACCOUNT_ROLES.items()
+        if username != "release-setup"
+        or not setup_retirement_started(directory)
+    }
+
+
+def begin_setup_retirement(directory, run_id):
+    """Persist retirement intent before deleting the setup account."""
+    marker = directory / "setup-retirement.json"
+
+    require(
+        not marker.exists() and not marker.is_symlink(),
+        "Retirement already initiated; inspect the private journal.",
+    )
+
+    write_private(
+        marker,
+        json.dumps({
+            "run_id": run_id,
+            "setup_recreation_allowed": False,
+            "session_revocation_verified": False,
+        }, indent=2) + "\n",
+    )
+
+
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     """Prevent authenticated requests from following redirects."""
 
@@ -176,6 +216,12 @@ def connect(directory):
 
 def provision(directory, client, admin_token):
     """Create dedicated accounts using private, recoverable credentials."""
+    require(
+        not setup_retirement_started(directory),
+        "Setup administrator retirement has begun. "
+        "Provision a new isolated run instead.",
+    )
+
     path = directory / "accounts.json"
 
     if path.exists():
@@ -243,12 +289,19 @@ def provision(directory, client, admin_token):
     return accounts
 
 
-def verify_permissions(client, admin_token, accounts):
+def verify_permissions(client, admin_token, accounts, directory):
     """Verify role assignments and denied administrative access."""
     users = client.users(admin_token)
     results = []
+    roles = expected_roles(directory)
 
-    for username, role in ACCOUNT_ROLES.items():
+    if setup_retirement_started(directory):
+        require(
+            "release-setup" not in users,
+            "Retirement incomplete: setup administrator still exists.",
+        )
+
+    for username, role in roles.items():
         require(
             users.get(username) == role,
             f"Unexpected server role for {username}",
@@ -322,6 +375,8 @@ def retire_setup(client, admin_token, accounts):
         "setup_account_removed": True,
         "retired_login_status": status,
         "bootstrap_admin_preserved": True,
+        "session_revocation_verified": False,
+        "signing_key_rotation_required": True,
     }
 
 
@@ -358,11 +413,17 @@ def main():
             )
 
         if args.action == "retire-setup":
+            require(
+                not setup_retirement_started(directory),
+                "Retirement already initiated; inspect private journals.",
+            )
+
+            begin_setup_retirement(directory, metadata["run_id"])
             report = retire_setup(client, token, accounts)
         else:
             report = {
                 "checks": verify_permissions(
-                    client, token, accounts
+                    client, token, accounts, directory
                 ),
             }
 
@@ -371,8 +432,12 @@ def main():
 
         print(json.dumps(report, indent=2))
 
-    except (ValueError, KeyError, TypeError, OSError) as error:
-        parser.exit(1, f"Account operation failed: {error}\n")
+    except (ValueError, KeyError, TypeError, OSError):
+        parser.exit(
+            1,
+            "Account operation stopped. "
+            "Inspect private configuration and lifecycle journals.\n",
+        )
 
 
 if __name__ == "__main__":
