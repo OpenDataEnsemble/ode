@@ -50,6 +50,7 @@ jobs:
               - 'formulus/**'
             formulus-formplayer:
               - 'formulus-formplayer/**'
+              - '.github/workflows/ci.yml'
             synkronus:
               - 'synkronus/**'
               - 'Dockerfile'
@@ -143,7 +144,6 @@ jobs:
       - name: Run tests
         # Vitest: `run` subcommand = single CI pass (Jest's --watchAll=false does not apply).
         run: pnpm run test run
-        continue-on-error: true
 
       - name: Build
         run: pnpm run build
