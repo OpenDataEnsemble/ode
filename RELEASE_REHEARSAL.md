@@ -49,6 +49,18 @@ Independent libraries, shared packages, documentation packages and
 Formplayer retain their own versions. Avoid repository-wide version
 replacement.
 
+The reviewed independent versions are:
+
+| Package | Version to preserve |
+| --- | --- |
+| Documentation | 1.0.0 |
+| Formplayer | 0.0.3 |
+| Shared components | 1.0.0 |
+| Observation query | 1.0.0 |
+| Design tokens | 1.0.0 |
+
+Recheck these values at the approved source commit.
+
 ## Reconcile main and dev
 
 Record the exact upstream commits and inspect their differences:
@@ -140,8 +152,13 @@ For CLI binaries, verify platform, architecture, runtime version,
 Windows resource metadata where applicable, and published checksums.
 
 The GitHub CLI release build must report the intended release
-version. If compilation retains an older default runtime version,
-hold the candidate until the discrepancy is resolved.
+version. The reviewed release workflow generates tag-derived Windows
+resource metadata but does not inject the CLI runtime version into
+the Go build. The Docker build injects the release version separately.
+
+Hold the candidate until the GitHub release binaries report the
+approved version. Verify the actual binaries, not only their filenames
+or resource metadata.
 
 Verify software bills of materials against their corresponding
 artifacts where the release workflow requires them.
@@ -173,8 +190,11 @@ retrying or allocating another code.
 
 ## Desktop publishing safeguards
 
-Follow the existing platform-specific release documentation in
-desktop/docs before preparing a Store submission.
+Follow the platform-specific publishing guides before preparing
+a Store submission:
+
+- [macOS TestFlight](desktop/docs/TESTFLIGHT.md)
+- [Windows Store](desktop/docs/WINDOWS_STORE.md)
 
 Protected development workflows provide previews independently
 of stable GitHub releases. Keep the Desktop 1.4.1 development
