@@ -61,6 +61,41 @@ Use upstream base codes `40`, `44`, `48`, `52`, and so on. Each distinct APK/AAB
 - Do **not** apply per-ABI `versionCodeOverride` to the normal GitHub universal build.
 - Run `pnpm run validate:native-versions`; CI runs the same check and rejects a base that is not divisible by four or Android/iOS version drift.
 
+### Reconcile release branches before allocating a build number
+
+Build numbers are independent of marketing versions. Compare the reviewed
+main and dev commits before preparing a release candidate.
+
+Inspect the following sources on both branches:
+
+- `formulus/android/app/build.gradle`: versionCode and versionName.
+- `formulus/ios/Formulus.xcodeproj/project.pbxproj`: both build-number
+  and marketing-version configurations.
+- `formulus/package.json`: marketing version.
+- `.github/workflows/prepare-next-formulus-build-code.yml`: next-code
+  preparation and target branch configuration.
+
+A previous release may have reserved a newer block on main without
+returning that reservation to dev. Reconcile the reservation through
+a reviewed change before allocating another candidate.
+
+Change only the required version fields. Preserve unrelated Android
+and iOS configuration.
+
+From the formulus directory, run
+`node scripts/validateNativeVersions.js`.
+
+In an isolated source copy, run
+`node scripts/bumpNativeBuildCode.js` followed by
+`node scripts/validateNativeVersions.js`.
+
+The bump script advances the base by four by default. Its output is
+an arithmetic proposal, not confirmation of external availability.
+
+The preparation workflow supports dry-run execution for main and dev.
+Use an authorized invocation with `dry_run: true` when remote rehearsal
+is required. Verify that no reservation pull request is created.
+
 ### Migration from the old split APKs
 
 The `1.3.0` F-Droid builds used codes `35`–`38`, while old `1.3.1` GitHub split APKs could use codes `36`–`39`. Base `40` is therefore the first code that upgrades every old GitHub split and starts a non-overlapping F-Droid block. The already-tagged `v1.3.1` source remains unsuitable for a new F-Droid build at base `36`; F-Droid should resume from the next stable tag containing this corrected base.
