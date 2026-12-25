@@ -74,6 +74,32 @@ The one-off container uses the service's own volume mounts. This avoids guessing
 
 Confirm Synkronus restarted and the listing includes the expected bundle and attachment files. Discard incomplete backups. Encrypt the pair and copy it off the host. Listing the archives checks readability. Test recovery on a separate host before relying on them.
 
+### Record the recovery baseline
+
+For a recovery rehearsal, prepare synthetic observations with
+known attachment references and multiple application bundle versions.
+Activate one bundle explicitly.
+
+While writes are paused, record:
+
+- Observation identifiers, totals and attachment references.
+- Repository generation and synchronization version.
+- Attachment manifest entries and expected file sizes.
+- SHA-256 hashes of original and processed attachments, where both exist.
+- Active bundle version, version history and stored bundle archives.
+- Persistent file inventory under `/app/data`.
+- Database account counts by role.
+- Release image digest, volume mappings and required configuration.
+
+When image processing is enabled, originals may be stored under
+`/app/data/attachments_uncompressed`. Include this directory when
+present by preserving the complete `/app/data` volume.
+
+Generate SHA-256 checksums for both backup archives and retain them
+with the matching backup pair. Verify these checksums before restoration.
+Checksums detect accidental corruption but do not authenticate an
+untrusted backup.
+
 ## Restore on a clean host
 
 Use the same deployment configuration and image versions on an isolated host. Keep client traffic blocked. Start only the database service and wait for PostgreSQL to be ready. For the Compose example, [create the role and empty database](/docs/guides/deployment) first. Quickstart initializes both on a fresh volume. Keep Synkronus stopped and use a fresh data volume to avoid mixing files from different backups.
@@ -99,3 +125,68 @@ Once the database is ready, run the following. If either step fails, investigate
 ```
 
 Check `/health`, sign in, compare observation counts with the source, open a known attachment and verify the active bundle and its history. Only then reconnect clients. Keep the original deployment intact until recovery is confirmed.
+
+## Recovery acceptance checklist
+
+Restore only into an isolated destination. Verify that its database
+contains no existing Synkronus application tables and its application
+volume contains no persistent files. Empty directories initialized
+from the container image are acceptable.
+
+Never restore over the source database or application volume.
+
+| Check | Verification |
+|---|---|
+| Health | Confirm the expected release responds to `/health`. |
+| Authentication | Sign in using a restored account. |
+| Observations | Compare identifiers, totals and synchronized records. |
+| Synchronization | Compare repository generation and version. |
+| References | Resolve expected attachment references against the manifest. |
+| Attachments | Compare original and processed sizes and SHA-256 hashes. |
+| Bundles | Compare active version, history, archives and active form content. |
+| Persistent files | Compare the complete inventory and checksums. |
+| Permissions | Verify permitted operations and unauthorized request rejection. |
+| Source preservation | Confirm source health and baseline integrity. |
+
+A successful attachment download alone does not prove original-file
+recovery. An `original=true` request may return the processed
+representation when the original is unavailable. Verify the returned
+bytes against the expected original checksum.
+
+### Exercise a missing-file negative control
+
+Perform this exercise only on an isolated recovery destination
+containing synthetic data.
+
+1. Select an attachment with different original and processed hashes.
+2. Confirm both representations match the recovery baseline.
+3. Temporarily move the original outside the attachment lookup path.
+4. Confirm the integrity check detects the missing or mismatched original.
+5. Restore the file even if verification fails.
+6. Recheck both representations, persistent files, database counts and health.
+
+Retain the temporary file location for recovery after interruption.
+Never remove the only copy of an attachment.
+
+### Independent recovery sign-off
+
+A second tester should reproduce installation and restoration on
+a separate isolated server.
+
+Record the following in a redacted report:
+
+- Tester, date, release digest and runtime versions.
+- Installation, database startup and installer rerun results.
+- Backup duration, service interruption and full restoration duration.
+- Observation totals, references and attachment checksums.
+- Active bundle version and version history.
+- Account permission and negative-control results.
+- Source preservation and outstanding limitations.
+- Independent tester sign-off.
+
+Mark unperformed checks as not tested. Same-host rehearsals do not
+replace independent restoration on another server.
+
+Keep credentials, tokens, database dumps, password hashes and private
+configuration out of public reports. Reconnect clients only after
+the recovery acceptance checks pass.
