@@ -1,24 +1,16 @@
-jest.mock(
-  '../../profiles/ProfileActivity',
-  () => ({
-    profileActivity:
-      require('../../services/testUtils/profileMocks').createProfileActivityMock(),
-  }),
-  { virtual: true },
-);
-jest.mock(
-  '../../profiles/ProfileStorage',
-  () => ({ __esModule: true, default: { getItem: jest.fn(async () => '12') } }),
-  { virtual: true },
-);
-jest.mock(
-  '../../profiles/ProfilePaths',
-  () =>
-    require('../../services/testUtils/profileMocks').createProfilePathsMock(
-      '/documents/profiles/b',
-      '/cache/profiles/b',
-    ),
-  { virtual: true },
+jest.mock('../../profiles/ProfileActivity', () => ({
+  profileActivity:
+    require('../../services/testUtils/profileMocks').createProfileActivityMock(),
+}));
+jest.mock('../../profiles/ProfileStorage', () => ({
+  __esModule: true,
+  default: { getItem: jest.fn(async () => '12') },
+}));
+jest.mock('../../profiles/ProfilePaths', () =>
+  require('../../services/testUtils/profileMocks').createProfilePathsMock(
+    '/documents/profiles/b',
+    '/cache/profiles/b',
+  ),
 );
 jest.mock('@react-native-async-storage/async-storage', () => ({
   __esModule: true,
