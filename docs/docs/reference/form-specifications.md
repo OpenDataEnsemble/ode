@@ -775,13 +775,98 @@ The finalize summary shows a human-readable form (e.g. `2 min 5.3 sec`). Use `mi
 | `duration.allowManualEntry` | When `true`, shows a seconds input alongside stopwatch/countdown |
 | `duration.countdownFrom` | Starting seconds for `countdown` mode (required for countdown) |
 
+## Control options
+
+Form authors can tune presentation and behaviour per field via the `options` object on a `Control` in `ui.json`.
+
+### Choice display
+
+Plain `oneOf` / shared `$ref` single-select fields default to a **native HTML `<select>`** (keyboard-free, reliable in Formulus WebViews). Opt back into the searchable Autocomplete with `"autocomplete": true`.
+
+| Option | Values | Applies to |
+|--------|--------|------------|
+| `display` | `"radio"` \| `"buttons"` | Single-select |
+| `display` | `"checkboxes"` \| `"buttons"` | Multi-select (`type: array` with `uniqueItems`) |
+| `orientation` | `"vertical"` (default) \| `"horizontal"` \| `"flow"` | Radio, checkbox, and button modes |
+| `buttonGroup` | `"segmented"` (default) \| `"separated"` | Button modes |
+| `autocomplete` | `true` | Single-select — use searchable Autocomplete instead of native select |
+| `placeholder` | string | Placeholder for native select (e.g. `"Select…"`) |
+
+**Tap-to-clear:** In `radio` and `buttons` single-select modes, tapping the already-selected option clears the answer.
+
+**Example — horizontal Yes/No buttons:**
+
+```json
+{
+  "type": "Control",
+  "scope": "#/properties/consent",
+  "options": {
+    "display": "buttons",
+    "orientation": "horizontal"
+  }
+}
+```
+
+### Sticky fields
+
+Set `"sticky": true` to remember the last submitted scalar value for that field. Values are stored in device `localStorage`, keyed by form type + version + field path, and applied as the **lowest-precedence** default on **new** observations only (not edits, drafts, or sub-observation sessions).
+
+```json
+{
+  "type": "Control",
+  "scope": "#/properties/interviewer_id",
+  "options": { "sticky": true }
+}
+```
+
+### Dynamic schema defaults
+
+For new observations, Formplayer resolves a small set of **default tokens** in `schema.json` property `default` values (only when the field is still empty after params / `defaultData`):
+
+| Token | Resolves to |
+|-------|-------------|
+| `$today` | Local calendar date `YYYY-MM-DD` (`format: "date"`) |
+| `$now` | ISO 8601 date-time (`format: "date-time"`) |
+
+Static `default` literals are unchanged.
+
+### Deferred validation
+
+New observations start with validation errors hidden (`ValidateAndHide`). Errors appear after the user navigates forward or reaches Finalize. Edits and draft resumes show validation immediately. Override via `params.validationMode`: `"ValidateAndShow"`, `"ValidateAndHide"`, or `"NoValidation"`.
+
+**Draft picker:** On a new root form, Formplayer offers to resume local drafts when any exist. Custom apps pass `skipDraftSelection: true` in `openFormplayer` options to open directly (see [Formulus bridge API](./formulus.md#openformplayer-options)).
+### Number bounds
+
+`minimum` / `maximum` are **validation constraints**, not per-keystroke clamps. Users can type out-of-range values; AJV surfaces errors on blur and at finalize. Stepper +/- buttons still respect bounds.
+
 ## Form Versioning
 
-Forms support versioning to allow updates while maintaining compatibility:
+The authored form version is resolved from the **root of `schema.json`** in this order:
 
-- Each form has a `schemaType` and `schemaVersion`
-- When editing an observation, the form version used to create it is used
-- New observations use the latest form version
+1. `schemaVersion`, when it is a non-empty string.
+2. Otherwise, `version`, when it is a non-empty string (supported for legacy forms).
+3. Otherwise, `"1.0"`.
+
+Blank strings, whitespace-only strings, and non-string values are ignored and fall through to the next candidate. When both keys contain valid strings, `schemaVersion` takes precedence. Nested version-like fields, such as fields inside `properties`, do not define the form version.
+
+For example, this `schema.json` declares form version `"3"`:
+
+```json
+{
+  "schemaType": "person",
+  "schemaVersion": "3",
+  "type": "object",
+  "properties": {}
+}
+```
+
+Older forms using a root `"version": "3"` remain supported when no valid root `schemaVersion` is present.
+
+**New observations** record the resolved version in their `formVersion`. Formulus and ODE Desktop capture this value on the host when the form session opens. If the available form definition changes while that session remains open, the new observation still records the version of the opened session.
+
+**Edited observations** preserve their existing stored `formVersion`; editing does not replace it with the currently available schema version. This preserves the observation's version metadata without implying that a historical form definition is automatically loaded for editing.
+
+Formplayer uses the same resolved version to separate drafts and sticky-field values by form version.
 
 ## Complete Example
 

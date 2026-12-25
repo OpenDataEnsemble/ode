@@ -23,10 +23,18 @@ on:
   release:
     types: [published]
   workflow_dispatch:
+    inputs:
+      sign_macos:
+        description: Sign and notarize a test DMG from main or dev without publishing it
+        type: boolean
+        default: false
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}-${{ github.event_name }}
   cancel-in-progress: true
+
+permissions:
+  contents: read
 
 env:
   NODE_VERSION: '24'
@@ -36,7 +44,8 @@ env:
 jobs:
   desktop:
     name: Lint, test, and Rust checks
-    if: github.event_name != 'release'
+    outputs:
+      mac_mode: ${{ steps.mac-mode.outputs.mode }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -47,13 +56,24 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
+      - name: Choose Mac distribution mode
+        id: mac-mode
+        env:
+          ODE_MACOS_SIGNING: ${{ vars.ODE_MACOS_SIGNING }}
+          SIGN_MACOS: ${{ inputs.sign_macos }}
+        run: |
+          set -euo pipefail
+          mode=$(bash scripts/macos-signing-mode.sh)
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          echo "Mac distribution mode: $mode" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Setup pnpm
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
         with:
-          version: 11.22.0
+          version: 11.29.1
 
       - name: Set up Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
@@ -61,6 +81,9 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: Test Mac release safeguards without Apple credentials
+        run: bash scripts/test-macos-signing.sh
 
       - name: ESLint
         run: pnpm lint
@@ -97,7 +120,7 @@ jobs:
             xdg-utils
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           components: rustfmt, clippy
 
@@ -120,12 +143,12 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
         with:
-          version: 11.22.0
+          version: 11.29.1
 
       - name: Set up Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
@@ -153,7 +176,7 @@ jobs:
           cp -a formulus-formplayer/build/. desktop/public/formplayer_dist/
 
       - name: Upload formplayer dist
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: desktop-formplayer-dist
           path: desktop/public/formplayer_dist
@@ -162,7 +185,6 @@ jobs:
 
   build-desktop-bundles:
     name: Package ODE Desktop (${{ matrix.platform }})
-    if: github.event_name != 'release'
     needs: desktop-formplayer-dist
     runs-on: ${{ matrix.runner }}
     defaults:
@@ -174,8 +196,8 @@ jobs:
       matrix:
         include: ${{ fromJSON(
           github.event_name == 'pull_request'
-          && '[{"platform":"linux-amd64","runner":"ubuntu-24.04","rust_target":"x86_64-unknown-linux-gnu"}]'
-          || '[{"platform":"linux-amd64","runner":"ubuntu-24.04","rust_target":"x86_64-unknown-linux-gnu"},{"platform":"linux-arm64","runner":"ubuntu-24.04-arm","rust_target":"aarch64-unknown-linux-gnu"},{"platform":"windows-amd64","runner":"windows-latest","rust_target":"x86_64-pc-windows-msvc"},{"platform":"windows-arm64","runner":"windows-11-arm","rust_target":"aarch64-pc-windows-msvc"},{"platform":"darwin-amd64","runner":"macos-14","rust_target":"x86_64-apple-darwin"},{"platform":"darwin-arm64","runner":"macos-latest","rust_target":"aarch64-apple-darwin"}]'
+          && '[{"platform":"linux-amd64","runner":"ubuntu-24.04","rust_target":"x86_64-unknown-linux-gnu"},{"platform":"darwin-universal","runner":"macos-15-intel","rust_target":"universal-apple-darwin"}]'
+          || '[{"platform":"linux-amd64","runner":"ubuntu-24.04","rust_target":"x86_64-unknown-linux-gnu"},{"platform":"linux-arm64","runner":"ubuntu-24.04-arm","rust_target":"aarch64-unknown-linux-gnu"},{"platform":"windows-amd64","runner":"windows-latest","rust_target":"x86_64-pc-windows-msvc"},{"platform":"windows-arm64","runner":"windows-11-arm","rust_target":"aarch64-pc-windows-msvc"},{"platform":"darwin-universal","runner":"macos-15","rust_target":"universal-apple-darwin"}]'
           ) }}
 
     steps:
@@ -183,18 +205,18 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Download embedded formplayer
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: desktop-formplayer-dist
           path: desktop/public/formplayer_dist
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
         with:
-          version: 11.22.0
+          version: 11.29.1
 
       - name: Set up Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
@@ -220,12 +242,13 @@ jobs:
             xdg-utils
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
-          targets: ${{ matrix.rust_target }}
+          # Tauri combines these two real Rust targets with lipo.
+          targets: ${{ matrix.platform == 'darwin-universal' && 'x86_64-apple-darwin,aarch64-apple-darwin' || matrix.rust_target }}
 
       - name: Rust cache
-        uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: desktop/src-tauri
           shared-key: ode-desktop-${{ matrix.platform }}
@@ -239,27 +262,45 @@ jobs:
           CARGO_HTTP_MULTIPLEXING: 'false'
         run: |
           set -euo pipefail
-          if [[ "${RUNNER_OS}" == "macOS" ]]; then
-            hdiutil detach "/Volumes/ODE Desktop" 2>/dev/null || true
-            find "src-tauri/target/${RUST_TARGET}/release/bundle" -name 'rw.*.dmg' -delete 2>/dev/null || true
-          fi
+          test -s public/formplayer_dist/index.html
           build_tauri() {
             pnpm exec tauri build --verbose --target "${RUST_TARGET}" -c '${{ env.TAURI_BEFORE_BUILD }}' "$@"
           }
-          if ! build_tauri; then
-            if [[ "${RUNNER_OS}" == "macOS" ]]; then
-              echo "::warning::Tauri build failed; retrying DMG bundle on macOS"
-              hdiutil detach "/Volumes/ODE Desktop" 2>/dev/null || true
-              find "src-tauri/target/${RUST_TARGET}/release/bundle" -name 'rw.*.dmg' -delete 2>/dev/null || true
-              build_tauri --bundles dmg
-            else
-              echo "::warning::Tauri build failed; retrying after crates.io network glitch"
-              sleep 15
-              build_tauri
-            fi
+          if [[ "$RUNNER_OS" == "macOS" ]]; then
+            # Combine the companion CLI before Tauri copies both executables.
+            build_tauri --no-bundle
+          elif ! build_tauri; then
+            echo "::warning::Tauri build failed; retrying after crates.io network glitch"
+            sleep 15
+            build_tauri
+          fi
+          test -s dist/formplayer_dist/index.html
+
+      - name: Package universal Mac disk image
+        if: runner.os == 'macOS'
+        working-directory: desktop
+        run: bash scripts/package-macos.sh
+
+      - name: Verify isolated Mac sandbox preview
+        if: runner.os == 'macOS' && github.event_name == 'pull_request'
+        working-directory: desktop
+        run: |
+          set -euo pipefail
+          bash scripts/preview-macos-sandbox.sh
+          # Exercise the signing handoff without credentials. Ad-hoc signatures
+          # must pass the input checks and fail the final release checks.
+          source scripts/macos-dmg.sh
+          select_individual_notary_toolchain
+          xcrun --find notarytool
+          image="dist-ci/$(mac_image_name)"
+          bash scripts/verify-macos-dmg.sh "$image" --extract "$RUNNER_TEMP"
+          if bash scripts/verify-macos-dmg.sh "$image" --notarized ABCDEFGHIJ; then
+            echo "::error::The ad-hoc image passed notarization checks"
+            exit 1
           fi
 
-      - name: Collect installers for upload
+      - name: Collect Windows and Linux installers
+        if: runner.os != 'macOS'
         working-directory: desktop
         env:
           PLATFORM: ${{ matrix.platform }}
@@ -280,17 +321,8 @@ jobs:
             cp "$f" "dist-ci/ode-desktop-${PLATFORM}-${base}"
             count=$((count + 1))
           done < <(find "$bundle_dir" -type f \( \
-            -name '*.AppImage' -o -name '*.deb' -o -name '*.dmg' -o -name '*.msi' -o -name '*.exe' -o -name '*.rpm' -o -name '*.app.zip' \
+            -name '*.AppImage' -o -name '*.deb' -o -name '*.msi' -o -name '*.exe' -o -name '*.rpm' \
           \) -print0)
-          if [[ "$count" -eq 0 && "${RUNNER_OS}" == "macOS" ]]; then
-            app_path=$(find "$bundle_dir/macos" -maxdepth 1 -name '*.app' -print -quit)
-            if [[ -n "$app_path" ]]; then
-              zip_out="dist-ci/ode-desktop-${PLATFORM}-$(basename "$app_path").zip"
-              ditto -c -k --keepParent "$app_path" "$zip_out"
-              count=1
-              echo "::warning::DMG missing; uploaded .app zip fallback: $zip_out"
-            fi
-          fi
           if [[ "$count" -eq 0 ]]; then
             echo "::error::No bundle files matched in $bundle_dir"
             find "$bundle_dir" -type f || true
@@ -298,170 +330,104 @@ jobs:
           fi
 
       - name: Upload installer artifact
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: ode-desktop-${{ matrix.platform }}
+          # Keep the intermediate release DMG out of the publisher's wildcard.
+          name: ${{ github.event_name == 'release' && matrix.platform == 'darwin-universal' && 'macos-release-input' || format('ode-desktop-{0}', matrix.platform) }}
           path: desktop/dist-ci/*
           if-no-files-found: error
 
+  notarize-macos:
+    name: Sign and notarize the Mac download
+    needs: [desktop, build-desktop-bundles]
+    if: >-
+      needs.desktop.outputs.mac_mode == 'signed' &&
+      (github.event_name == 'release' ||
+       (github.event_name == 'workflow_dispatch' && inputs.sign_macos &&
+        (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')))
+    runs-on: macos-15
+    timeout-minutes: 45
+    environment: desktop-macos-signing
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout release scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            desktop/scripts
+            desktop/src-tauri/tauri.conf.json
+          sparse-checkout-cone-mode: false
+
+      - name: Download the Mac image from this run
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: ${{ github.event_name == 'release' && 'macos-release-input' || 'ode-desktop-darwin-universal' }}
+          path: desktop/dist-input
+
+      - name: Sign, notarize and check the stapled image
+        working-directory: desktop
+        env:
+          ODE_MAC_CERTIFICATE_BASE64: ${{ secrets.ODE_MAC_CERTIFICATE_BASE64 }}
+          ODE_MAC_CERTIFICATE_PASSWORD: ${{ secrets.ODE_MAC_CERTIFICATE_PASSWORD }}
+          ODE_MAC_TEAM_ID: ${{ secrets.ODE_MAC_TEAM_ID }}
+          ODE_MAC_KEY_BASE64: ${{ secrets.ODE_MAC_KEY_BASE64 }}
+          ODE_MAC_KEY_TYPE: ${{ vars.ODE_MAC_KEY_TYPE }}
+          ODE_MAC_KEY_ID: ${{ secrets.ODE_MAC_KEY_ID }}
+          ODE_MAC_ISSUER_ID: ${{ secrets.ODE_MAC_ISSUER_ID }}
+        run: bash scripts/notarize-macos.sh
+
+      - name: Upload only the verified image and final checksum
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: macos-notarized
+          path: desktop/dist-notarized/*
+          if-no-files-found: error
+
   release-desktop-bundles:
-    name: Publish ODE Desktop (${{ matrix.platform }})
-    if: github.event_name == 'release'
-    needs: desktop-formplayer-dist
-    runs-on: ${{ matrix.runner }}
+    name: Publish ODE Desktop installers
+    needs: [desktop, build-desktop-bundles, notarize-macos]
+    if: >-
+      github.event_name == 'release' && !cancelled() &&
+      needs.desktop.result == 'success' && needs.build-desktop-bundles.result == 'success' &&
+      ((needs.desktop.outputs.mac_mode == 'adhoc' && needs.notarize-macos.result == 'skipped') ||
+       (needs.desktop.outputs.mac_mode == 'signed' && needs.notarize-macos.result == 'success'))
+    runs-on: ubuntu-latest
     permissions:
       contents: write
-
-    defaults:
-      run:
-        shell: bash
-
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: linux-amd64
-            runner: ubuntu-24.04
-            rust_target: x86_64-unknown-linux-gnu
-          - platform: linux-arm64
-            runner: ubuntu-24.04-arm
-            rust_target: aarch64-unknown-linux-gnu
-          - platform: windows-amd64
-            runner: windows-latest
-            rust_target: x86_64-pc-windows-msvc
-          - platform: windows-arm64
-            runner: windows-11-arm
-            rust_target: aarch64-pc-windows-msvc
-          - platform: darwin-amd64
-            runner: macos-14
-            rust_target: x86_64-apple-darwin
-          - platform: darwin-arm64
-            runner: macos-latest
-            rust_target: aarch64-apple-darwin
-
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-
-      - name: Download embedded formplayer
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+      - name: Download Windows and Linux installers
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          name: desktop-formplayer-dist
-          path: desktop/public/formplayer_dist
+          pattern: ode-desktop-*
+          path: dist-release
+          merge-multiple: true
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6
+      - name: Download the selected Mac release image
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          version: 11.22.0
+          name: ${{ needs.desktop.outputs.mac_mode == 'signed' && 'macos-notarized' || 'macos-release-input' }}
+          path: dist-release
 
-      - name: Set up Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: pnpm
-          cache-dependency-path: desktop/pnpm-lock.yaml
-
-      - name: Install dependencies
-        working-directory: desktop
-        run: pnpm install --frozen-lockfile
-
-      - name: Install Linux dependencies (Tauri prerequisites)
-        if: ${{ startsWith(matrix.runner, 'ubuntu') }}
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            libglib2.0-dev \
-            libgtk-3-dev \
-            libwebkit2gtk-4.1-dev \
-            libappindicator3-dev \
-            librsvg2-dev \
-            patchelf \
-            libssl-dev \
-            pkg-config \
-            xdg-utils
-
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
-        with:
-          targets: ${{ matrix.rust_target }}
-
-      - name: Rust cache
-        uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
-        with:
-          workspaces: desktop/src-tauri
-          shared-key: ode-desktop-release-${{ matrix.platform }}
-
-      - name: Build Tauri bundles
-        working-directory: desktop
+      - name: Verify the staged Mac release asset
+        working-directory: dist-release
         env:
-          CI: 'true'
-          RUST_TARGET: ${{ matrix.rust_target }}
-          CARGO_NET_RETRY: '10'
-          CARGO_HTTP_MULTIPLEXING: 'false'
+          MAC_MODE: ${{ needs.desktop.outputs.mac_mode }}
         run: |
           set -euo pipefail
-          if [[ "${RUNNER_OS}" == "macOS" ]]; then
-            hdiutil detach "/Volumes/ODE Desktop" 2>/dev/null || true
-            find "src-tauri/target/${RUST_TARGET}/release/bundle" -name 'rw.*.dmg' -delete 2>/dev/null || true
-          fi
-          build_tauri() {
-            pnpm exec tauri build --verbose --target "${RUST_TARGET}" -c '${{ env.TAURI_BEFORE_BUILD }}' "$@"
-          }
-          if ! build_tauri; then
-            if [[ "${RUNNER_OS}" == "macOS" ]]; then
-              echo "::warning::Tauri build failed; retrying DMG bundle on macOS"
-              hdiutil detach "/Volumes/ODE Desktop" 2>/dev/null || true
-              find "src-tauri/target/${RUST_TARGET}/release/bundle" -name 'rw.*.dmg' -delete 2>/dev/null || true
-              build_tauri --bundles dmg
-            else
-              echo "::warning::Tauri build failed; retrying after crates.io network glitch"
-              sleep 15
-              build_tauri
-            fi
-          fi
-
-      - name: Collect installers for GitHub Release
-        working-directory: desktop
-        env:
-          PLATFORM: ${{ matrix.platform }}
-          RUST_TARGET: ${{ matrix.rust_target }}
-        run: |
-          set -euo pipefail
-          rm -rf dist-release
-          mkdir -p dist-release
-          bundle_dir="src-tauri/target/${RUST_TARGET}/release/bundle"
-          if [[ ! -d "$bundle_dir" ]]; then
-            echo "::error::Missing bundle dir: $bundle_dir"
-            find src-tauri/target -maxdepth 4 -type d 2>/dev/null || true
-            exit 1
-          fi
-          count=0
-          while IFS= read -r -d '' f; do
-            base=$(basename "$f")
-            cp "$f" "dist-release/ode-desktop-${PLATFORM}-${base}"
-            count=$((count + 1))
-          done < <(find "$bundle_dir" -type f \( \
-            -name '*.AppImage' -o -name '*.deb' -o -name '*.dmg' -o -name '*.msi' -o -name '*.exe' -o -name '*.rpm' -o -name '*.app.zip' \
-          \) -print0)
-          if [[ "$count" -eq 0 && "${RUNNER_OS}" == "macOS" ]]; then
-            app_path=$(find "$bundle_dir/macos" -maxdepth 1 -name '*.app' -print -quit)
-            if [[ -n "$app_path" ]]; then
-              zip_out="dist-release/ode-desktop-${PLATFORM}-$(basename "$app_path").zip"
-              ditto -c -k --keepParent "$app_path" "$zip_out"
-              count=1
-              echo "::warning::DMG missing; uploaded .app zip fallback: $zip_out"
-            fi
-          fi
-          if [[ "$count" -eq 0 ]]; then
-            echo "::error::No bundle files matched in $bundle_dir"
-            find "$bundle_dir" -type f || true
-            exit 1
-          fi
+          images=(ode-desktop-darwin-universal-*.dmg)
+          [[ ${#images[@]} -eq 1 && -f "${images[0]}" ]]
+          case "$MAC_MODE" in
+            signed) [[ "${images[0]}" == *-notarized.dmg ]] ;;
+            adhoc) [[ "${images[0]}" != *-notarized.dmg ]] ;;
+            *) echo "Unexpected Mac signing mode" >&2; exit 1 ;;
+          esac
+          sha256sum --check "${images[0]}.sha256"
 
       - name: Attach installers to Release
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3
         with:
           tag_name: ${{ github.event.release.tag_name }}
-          files: desktop/dist-release/*
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          files: dist-release/*
+          fail_on_unmatched_files: true

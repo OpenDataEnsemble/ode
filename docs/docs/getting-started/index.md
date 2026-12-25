@@ -50,8 +50,8 @@ Whether you're a researcher, developer, or data practitioner, these guides will 
         <h4>Installation</h4>
       </div>
       <div className="card__body">
-        <p>Step-by-step instructions to install ODE components.</p>
-        <a className="button button--primary button--sm button--block" href="/docs/getting-started/installation/installing-formulus">Install Now →</a>
+        <p>Find out which ODE components to install for your task.</p>
+        <a className="button button--primary button--sm button--block" href="/docs/getting-started/installation">Install Now →</a>
       </div>
     </div>
   </div>

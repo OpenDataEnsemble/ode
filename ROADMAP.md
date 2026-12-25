@@ -5,7 +5,7 @@
 - **Runtime flexibility** — tailored collection experiences (JSON Forms, custom apps).
 - **Data sovereignty** — data should **flow through** the system; **Synkronus** is a **clearinghouse**, not a warehouse. One **public API**; no privileged clients.
 
-Details: [architecture overview](https://opendataensemble.org/docs/getting-started/architecture-overview).
+Details: [architecture overview](https://docs.opendataensemble.org/docs/getting-started/architecture-overview).
 
 ---
 

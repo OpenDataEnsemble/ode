@@ -25,7 +25,7 @@ jobs:
       matrix:
         include: ${{ fromJSON(
           github.event_name == 'pull_request'
-          && '[{"goos":"linux","goarch":"amd64"}]'
+          && '[{"goos":"linux","goarch":"amd64"},{"goos":"windows","goarch":"amd64"},{"goos":"windows","goarch":"arm64"}]'
           || '[{"goos":"linux","goarch":"amd64"},{"goos":"linux","goarch":"arm64"},{"goos":"windows","goarch":"amd64"},{"goos":"windows","goarch":"arm64"},{"goos":"darwin","goarch":"amd64"},{"goos":"darwin","goarch":"arm64"}]'
           ) }}
 
@@ -37,10 +37,22 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Set up Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version: '1.25.x'
           cache-dependency-path: synkronus-cli/go.sum
+
+      - name: Generate Windows resources
+        if: matrix.goos == 'windows'
+        working-directory: synkronus-cli
+        run: |
+          case "${{ matrix.goarch }}" in
+            amd64) RESOURCE_FLAGS="-64" ;;
+            arm64) RESOURCE_FLAGS="-64 -arm" ;;
+            *) echo "Unsupported Windows architecture" >&2; exit 1 ;;
+          esac
+          go run github.com/josephspurrier/goversioninfo/cmd/goversioninfo@v1.5.0 \
+            ${RESOURCE_FLAGS} -o cmd/synkronus/resource_windows_${{ matrix.goarch }}.syso versioninfo.json
 
       - name: Build synkronus-cli
         working-directory: synkronus-cli
@@ -61,7 +73,7 @@ jobs:
           rm dist/${FILENAME}${EXT}
 
       - name: Upload build artifact
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: synkronus-cli-${{ matrix.goos }}-${{ matrix.goarch }}
           path: synkronus-cli/dist/synkronus-cli-${{ matrix.goos }}-${{ matrix.goarch }}*
@@ -87,10 +99,40 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Set up Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version: '1.25.x'
           cache-dependency-path: synkronus-cli/go.sum
+
+      - name: Generate Windows resources
+        if: matrix.goos == 'windows'
+        working-directory: synkronus-cli
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          RELEASE_VERSION="${RELEASE_TAG#v}"
+          if [[ ! "$RELEASE_VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)([-+][0-9A-Za-z.+-]+)?$ ]]; then
+            echo "Invalid release version: $RELEASE_VERSION" >&2; exit 1
+          fi
+          MAJOR="${BASH_REMATCH[1]}"
+          MINOR="${BASH_REMATCH[2]}"
+          PATCH="${BASH_REMATCH[3]}"
+          # Windows numeric version components are unsigned 16-bit integers.
+          for COMPONENT in "$MAJOR" "$MINOR" "$PATCH"; do
+            if (( ${#COMPONENT} > 5 )) || (( COMPONENT > 65535 )); then
+              echo "Release version exceeds Windows numeric limits" >&2; exit 1
+            fi
+          done
+          case "${{ matrix.goarch }}" in
+            amd64) RESOURCE_FLAGS="-64" ;;
+            arm64) RESOURCE_FLAGS="-64 -arm" ;;
+            *) echo "Unsupported Windows architecture" >&2; exit 1 ;;
+          esac
+          go run github.com/josephspurrier/goversioninfo/cmd/goversioninfo@v1.5.0 \
+            -file-version "$RELEASE_VERSION" -product-version "$RELEASE_VERSION" \
+            -ver-major "$MAJOR" -ver-minor "$MINOR" -ver-patch "$PATCH" -ver-build 0 \
+            -product-ver-major "$MAJOR" -product-ver-minor "$MINOR" -product-ver-patch "$PATCH" -product-ver-build 0 \
+            ${RESOURCE_FLAGS} -o cmd/synkronus/resource_windows_${{ matrix.goarch }}.syso versioninfo.json
 
       - name: Build synkronus-cli binaries
         working-directory: synkronus-cli

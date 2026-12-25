@@ -76,7 +76,7 @@ Two-phase synchronization protocol:
 1. **Observation Sync**: JSON metadata synchronization
 2. **Attachment Sync**: Binary file synchronization
 
-Pull and push unit sizes are **adaptive** (no enumerator preset). Fresh devices start at **32** observations per pull page and **4** per push batch, grow toward 500 / 100 on a fast link, and can shrink to **1** on very poor radio. Attachment downloads are serial. See [How Formulus sizes each request](/docs/using/synchronization#how-formulus-sizes-each-request).
+Pull and push unit sizes are **adaptive** (no enumerator preset). Fresh devices start at **32** observations per pull page and **4** per push batch, grow toward 500 / 100 on a fast link, and can shrink to **1** on very poor radio. Attachment downloads are serial. See [How Formulus sizes each request](/docs/explanation/how-sync-works#how-formulus-sizes-each-request).
 
 ### Form Rendering
 
@@ -419,34 +419,13 @@ pnpm run generate
 
 ## Troubleshooting
 
-### Common Issues
-
-#### Sync Failures
-
-- Check network connectivity
-- Verify server URL and credentials
-- Review sync logs for errors
-- Check server status
-
-#### App Crashes
-
-- Review crash logs
-- Check memory usage
-- Verify database integrity
-- Update to latest version
-
-#### Performance Issues
-
-- Clear app cache
-- Check database size
-- Review attachment storage
-- Optimize app bundle size
+For problems on the device, see [Troubleshooting](/docs/using/troubleshooting) and [Sync your data](/docs/using/synchronization#troubleshooting-sync-issues).
 
 ## API Reference
 
 For complete API documentation, see:
 
-- [Synkronus API Reference](/reference/api) - Server API endpoints
+- [Synkronus API Reference](/docs/reference/rest-api/overview) - Server API endpoints
 - [Custom Applications Guide](/guides/custom-applications) - Building custom apps
 - [Form Design Guide](/guides/form-design) - Creating forms
 

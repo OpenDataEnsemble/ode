@@ -8,7 +8,7 @@ description: Who can apply for an ODE council seat, how selection works, and the
 
 ODE is opening seats on four of its councils. You don't need to be an expert, and your contribution doesn't have to be code. We're interested in what you have contributed, what you care about, and how you would like to help the community grow.
 
-**[Open the application form →](https://opendataensemble.org/councils/apply.html)**
+**[Open the application form →](https://docs.opendataensemble.org/councils/apply.html)**
 
 ## Open seats
 
@@ -31,7 +31,7 @@ If you are new to ODE, start contributing first. The [first-time contributor gui
 
 ## How selection works
 
-1. **Apply** with the [application form](https://opendataensemble.org/councils/apply.html). When you finish, the form saves your answers as a text file and opens an email to hello@opendataensemble.org. Attach the file and send it.
+1. **Apply** with the [application form](https://docs.opendataensemble.org/councils/apply.html). When you finish, the form saves your answers as a text file and opens an email to hello@opendataensemble.org. Attach the file and send it.
 2. **Acknowledgement.** We confirm we have received your application.
 3. **Review.** Members of the council you applied to read your application. They may invite you to a short, informal conversation, or suggest a small contribution if your ODE history is short.
 4. **Vote.** The Governance Council votes on new members.

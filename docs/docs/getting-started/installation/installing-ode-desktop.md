@@ -6,12 +6,6 @@ sidebar_position: 3
 
 Complete guide for installing **ODE Desktop** on Windows, macOS, and Linux.
 
-:::info ODE v1.3.2
-
-ODE Desktop is part of the **ODE v1.3.2** release. Use the [Downloads](/downloads) page for direct, platform-matched installers or browse [GitHub Releases](https://github.com/OpenDataEnsemble/ode/releases).
-
-:::
-
 ## Overview
 
 ODE Desktop is a native desktop application (Tauri) for:
@@ -23,7 +17,7 @@ Choose the installation method that fits your role:
 
 | Method | Best for |
 |--------|----------|
-| **GitHub Release** | Data stewards and app authors who want a ready-to-run installer |
+| **Official downloads** | Data stewards and app authors who want a ready-to-run installer |
 | **Build from source** | Contributors and early adopters working from the ODE monorepo |
 
 ## System requirements
@@ -34,19 +28,38 @@ Choose the installation method that fits your role:
 | **macOS** | Recent macOS; Xcode command-line tools for source builds |
 | **Linux** | WebKitGTK and related packages per [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) |
 
-## Method 1: GitHub Releases (recommended)
+## Method 1: Download the application (recommended)
 
-1. Open [Downloads](/downloads) to download the installer matched to your platform, or open [OpenDataEnsemble/ode releases](https://github.com/OpenDataEnsemble/ode/releases).
-2. Select the **v1.3.2** release (or the latest stable tag).
-3. Download the artifact for your platform:
+Open [Downloads](/downloads#ode-desktop) and choose your platform.
 
-   | Platform | Typical artifact |
-   |----------|------------------|
-   | Windows | `.msi` installer |
-   | macOS | `.dmg` or `.app` bundle |
-   | Linux | AppImage, `.deb`, or similar |
+### Windows
 
-4. Run the installer or extract the bundle and launch **ODE Desktop**.
+1. Select **Download for Windows**. The official Microsoft Store Web Installer is downloaded directly.
+2. Open the downloaded installer. It selects the appropriate x64 or ARM64 package for your PC and installs ODE Desktop.
+3. Launch **ODE Desktop** from the Start menu. The Microsoft Store manages updates.
+
+If you have already installed an older standalone installer, back up your workspace and settings before changing distribution channels.
+
+### macOS
+
+1. Select **Download for Mac** when the notarized installer is available. The universal disk image supports both Intel and Apple silicon.
+2. Open the disk image and drag **ODE Desktop** into **Applications**.
+3. Eject the disk image and launch **ODE Desktop** from **Applications**. macOS may ask you to confirm opening an internet download.
+
+To verify the DMG checksum, save the DMG and its matching `.dmg.sha256` file from the same release into Downloads. In Terminal, replace `VERSION` with the version in the filename and run:
+
+```bash
+cd ~/Downloads
+shasum -a 256 -c ode-desktop-darwin-universal-VERSION-notarized.dmg.sha256
+```
+
+The result should end in `OK`. Stop if the checksum fails. A checksum confirms the file matches the supplied digest; it does not by itself establish the publisher's identity.
+
+If a notarized Mac download is not yet available, older releases remain accessible as alternative downloads, but may trigger Gatekeeper warnings. Do not bypass malware or damaged-app warnings. Contact [ODE support](/docs/community/getting-help) if a download is blocked. Leave security protections enabled.
+
+### Linux and alternative installers
+
+[GitHub Releases](https://github.com/OpenDataEnsemble/ode/releases) provides AppImage, DEB and RPM packages, and older standalone Windows and Mac installers. Choose the appropriate architecture. Standalone Windows installers may trigger SmartScreen warnings, including when newly signed; prefer the Store Web Installer where available.
 
 :::note Installer script
 

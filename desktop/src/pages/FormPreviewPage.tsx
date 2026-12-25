@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { confirm } from '@tauri-apps/plugin-dialog';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { FormFinalizeDialog } from '../components/FormFinalizeDialog';
 import { FormPreviewAdvancedParamsDialog } from '../components/FormPreviewAdvancedParamsDialog';
@@ -46,6 +47,8 @@ import {
   type UiLocalePreference,
 } from '../lib/uiLocale';
 
+import { resolveFormSchemaVersion } from '../lib/formSchemaVersion';
+
 const DEFAULT_JSON = '{}';
 
 type LocationState = {
@@ -63,7 +66,9 @@ type NestedSubObservationSession = {
   initData: FormInitData | null;
 };
 
-export function FormPreviewPage() {
+export function FormPreviewPage({
+  sandboxed = false,
+}: { sandboxed?: boolean } = {}) {
   const location = useLocation();
   const navigate = useNavigate();
   const { developerMode, devMirrorGeneration } = useDeveloperMode();
@@ -91,6 +96,7 @@ export function FormPreviewPage() {
     useState<FormLocalePreference>(() => getDesktopFormLocalePreference());
   const [scannedFormLocales, setScannedFormLocales] = useState<string[]>([]);
 
+  const sessionVersions = useRef(new WeakMap<FormInitData, string>());
   const [formInitData, setFormInitData] = useState<FormInitData | null>(null);
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [advancedDraftParams, setAdvancedDraftParams] = useState(DEFAULT_JSON);
@@ -187,6 +193,28 @@ export function FormPreviewPage() {
     void loadForms();
   }, [loadForms, devMirrorGeneration]);
 
+  // Both observation edits and nested forms can load workspace JavaScript.
+  const loadExtensions = useCallback(
+    async (formType: string) => {
+      const ext = await loadBundleFormplayerExtensions(formType, developerMode);
+      const hasScripts =
+        ext.customQuestionTypes ||
+        Object.keys(ext.extensions?.functions ?? {}).length > 0 ||
+        Object.keys(ext.extensions?.renderers ?? {}).length > 0;
+      if (sandboxed && hasScripts) {
+        const allowed = await confirm(
+          `“${formType}” uses scripts that can access your profile and workspace data. Only allow scripts from a trusted source.`,
+          { title: 'Allow form scripts?', kind: 'warning' },
+        );
+        if (!allowed) {
+          throw new Error('Form closed because its scripts were not allowed.');
+        }
+      }
+      return ext;
+    },
+    [developerMode, sandboxed],
+  );
+
   const buildInitFromSpec = useCallback(
     async (
       s: BundleFormSpec,
@@ -194,11 +222,9 @@ export function FormPreviewPage() {
       savedData: Record<string, unknown>,
       observationId: string | null,
     ) => {
-      const ext = await loadBundleFormplayerExtensions(
-        s.formType,
-        developerMode,
-      );
-      return buildFormPreviewInitFromBundleSpec({
+      const version = resolveFormSchemaVersion(s.formSchema);
+      const ext = await loadExtensions(s.formType);
+      const init = await buildFormPreviewInitFromBundleSpec({
         spec: s,
         observationId,
         params,
@@ -207,8 +233,10 @@ export function FormPreviewPage() {
         customQuestionTypes: ext.customQuestionTypes,
         loadLinkedFormSpec: ft => tauriClient.readBundleFormSpec(ft),
       });
+      sessionVersions.current.set(init, version);
+      return init;
     },
-    [developerMode],
+    [loadExtensions],
   );
 
   /** Re-read schema/ui/extensions from the (dev) bundle and remount formplayer. */
@@ -463,10 +491,8 @@ export function FormPreviewPage() {
       void (async () => {
         try {
           const s = await tauriClient.readBundleFormSpec(formType);
-          const ext = await loadBundleFormplayerExtensions(
-            formType,
-            developerMode,
-          );
+          const version = resolveFormSchemaVersion(s.formSchema);
+          const ext = await loadExtensions(formType);
           const observationId = inferObservationIdFromSavedData(savedData);
           const initData = await buildFormPreviewInitFromBundleSpec({
             spec: s,
@@ -480,6 +506,7 @@ export function FormPreviewPage() {
             skipDraftSelection,
             loadLinkedFormSpec: ft => tauriClient.readBundleFormSpec(ft),
           });
+          sessionVersions.current.set(initData, version);
           setNestedSessions(prev =>
             prev.map(sess =>
               sess.parentMessageId === messageId ? { ...sess, initData } : sess,
@@ -495,7 +522,7 @@ export function FormPreviewPage() {
         }
       })();
     },
-    [developerMode, finishNestedSession, resolveParentEmbed],
+    [loadExtensions, finishNestedSession, resolveParentEmbed],
   );
 
   const tryCompleteNestedSubObservationFinalize = useCallback(
@@ -587,6 +614,39 @@ export function FormPreviewPage() {
         iframe: iframeRef.current?.getIframe() ?? null,
         resolveReplyIframe,
         onFinalize,
+        getSessionFormVersion: formType => {
+          // A parent and nested child can open the same form at different versions.
+          if (
+            formInitData?.formType === formType &&
+            messageSourceMatchesIframe(
+              winSrc,
+              iframeRef.current?.getIframe() ?? null,
+              rootContentWindowRef.current,
+            )
+          )
+            return sessionVersions.current.get(formInitData);
+          const nested = [...nestedSessionsRef.current]
+            .reverse()
+            .find(
+              session =>
+                session.formType === formType &&
+                session.initData &&
+                messageSourceMatchesIframe(
+                  winSrc,
+                  nestedIframeByMessageIdRef.current.get(
+                    session.parentMessageId,
+                  ),
+                  nestedContentWindowByMessageIdRef.current.get(
+                    session.parentMessageId,
+                  ),
+                ),
+            );
+          if (nested?.initData)
+            return sessionVersions.current.get(nested.initData);
+          return formInitData?.formType === formType
+            ? sessionVersions.current.get(formInitData)
+            : undefined;
+        },
         onDeferOpenSubObservation: beginDeferredNestedOpen,
         tryCompleteNestedSubObservationFinalize,
       });
@@ -594,6 +654,7 @@ export function FormPreviewPage() {
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
   }, [
+    formInitData,
     beginDeferredNestedOpen,
     onFinalize,
     resolveReplyIframe,

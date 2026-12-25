@@ -1,0 +1,218 @@
+name: ODE Desktop TestFlight
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/desktop-testflight.yml'
+      - 'desktop/scripts/*apple*.py'
+      - 'desktop/scripts/*testflight*.sh'
+      - 'desktop/testflight-version.txt'
+      - 'desktop/src-tauri/Entitlements.sandbox.plist'
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Check signing credentials, build, validate with Apple, or upload to TestFlight
+        type: choice
+        required: true
+        default: build
+        options: [build, diagnose, validate, upload]
+      use_intel:
+        description: Use a hosted Intel Mac for this run (the app still supports both architectures)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# Keep releases and manual submissions in the same build number sequence.
+concurrency:
+  group: desktop-store-${{ github.event.pull_request.number || 'manual' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  BUILD_OFFSET: ${{ vars.DESKTOP_APPLE_BUILD_OFFSET || '0' }}
+
+defaults:
+  run:
+    shell: bash
+    working-directory: desktop
+
+jobs:
+  safeguards:
+    if: >-
+      github.event_name != 'release' ||
+      (github.repository == 'OpenDataEnsemble/ode' && github.run_attempt == '1' &&
+       !github.event.release.draft && !github.event.release.prerelease &&
+       startsWith(github.ref, 'refs/tags/v') && github.ref_name == github.event.release.tag_name)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: ${{ github.ref_type == 'tag' && '0' || '1' }}
+      - name: Test the version, profile and submission rules
+        run: |
+          bash -n scripts/submit-testflight.sh
+          python3 -m unittest discover -s scripts -p 'test_apple*.py' -v
+          python3 scripts/apple_version.py
+
+  diagnose:
+    name: Check signing identities and profile
+    needs: safeguards
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.run_attempt == '1' &&
+      github.repository == 'OpenDataEnsemble/ode' &&
+      github.ref == 'refs/heads/dev' && github.ref_protected &&
+      inputs.mode == 'diagnose'
+    runs-on: ${{ inputs.use_intel && 'macos-15-intel' || 'macos-15' }}
+    timeout-minutes: 10
+    environment: desktop-testflight
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Sign and verify a disposable app and installer
+        env:
+          ACTION_MODE: diagnose
+          STORE_TEAM_ID: ${{ vars.STORE_TEAM_ID }}
+          STORE_TEAM_ID_SECRET: ${{ secrets.STORE_TEAM_ID }}
+          STORE_APP_P12: ${{ secrets.STORE_APP_P12 }}
+          STORE_APP_PASSWORD: ${{ secrets.STORE_APP_PASSWORD }}
+          STORE_INSTALLER_P12: ${{ secrets.STORE_INSTALLER_P12 }}
+          STORE_INSTALLER_PASSWORD: ${{ secrets.STORE_INSTALLER_PASSWORD }}
+          STORE_PROFILE: ${{ secrets.STORE_PROFILE }}
+        run: bash scripts/submit-testflight.sh
+
+  build:
+    if: inputs.mode != 'diagnose'
+    needs: safeguards
+    runs-on: ${{ (github.event_name == 'release' || inputs.use_intel) && 'macos-15-intel' || 'macos-15' }}
+    timeout-minutes: 60
+    outputs:
+      digest: ${{ steps.stage.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: ${{ github.ref_type == 'tag' && '0' || '1' }}
+      - name: Test the submission rules and signing with macOS Bash and codesign
+        run: python3 -m unittest discover -s scripts -p 'test_apple*.py' -v
+      - name: Stage the Desktop version
+        run: python3 scripts/apple_version.py
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        with:
+          version: 11.29.1
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          targets: x86_64-apple-darwin,aarch64-apple-darwin
+      - name: Cache Mac compilation dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: desktop/src-tauri
+          shared-key: ode-desktop-darwin-universal
+          save-if: ${{ github.event_name == 'workflow_dispatch' }}
+      - name: Build and test the selected Desktop version
+        run: |
+          xcodebuild -version
+          pnpm --dir ../packages/tokens install --frozen-lockfile
+          pnpm --dir ../packages/tokens run build
+          pnpm --dir ../formulus-formplayer install --frozen-lockfile
+          pnpm install --frozen-lockfile
+          pnpm lint
+          pnpm format:check
+          pnpm typecheck
+          pnpm test
+          cargo test --locked --manifest-path src-tauri/Cargo.toml
+          pnpm exec tauri build --target universal-apple-darwin --no-bundle
+          test -s dist/formplayer_dist/index.html
+      - name: Assemble and verify the sandbox app without credentials
+        id: stage
+        run: |
+          target=src-tauri/target
+          release="$target/universal-apple-darwin/release"
+          lipo -create -output "$release/ode" \
+            "$target/aarch64-apple-darwin/release/ode" "$target/x86_64-apple-darwin/release/ode"
+          codesign --force --sign - "$release/ode"
+          pnpm exec tauri bundle --target universal-apple-darwin --bundles app
+          app="ODE Desktop.app"
+          ditto "$release/bundle/macos/$app" "$app"
+          rm "$app/Contents/MacOS/ode"
+          python3 scripts/apple_bundle.py stage
+          codesign --force --sign - --entitlements src-tauri/Entitlements.sandbox.plist "$app"
+          codesign --verify --deep --strict --all-architectures "$app"
+          python3 scripts/apple_bundle.py check
+          python3 scripts/apple_bundle.py check-permissions "$app"
+          productbuild --component "$app" /Applications "$RUNNER_TEMP/check.pkg"
+          ditto -c -k --keepParent "$app" desktop.zip
+          digest=$(shasum -a 256 desktop.zip | awk '{print $1}')
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "App archive SHA-256 $digest" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: desktop-store-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            desktop/desktop.zip
+            desktop/build-record.json
+          retention-days: 7
+          if-no-files-found: error
+
+  submit:
+    name: App Store Connect / ${{ github.event_name == 'release' && 'upload' || inputs.mode }}
+    needs: build
+    if: >-
+      github.repository == 'OpenDataEnsemble/ode' && github.run_attempt == '1' &&
+      ((github.event_name == 'release' && github.event.action == 'published' &&
+        !github.event.release.draft && !github.event.release.prerelease &&
+        startsWith(github.ref, 'refs/tags/v') && github.ref_name == github.event.release.tag_name) ||
+       (github.event_name == 'workflow_dispatch' &&
+        ((github.ref == 'refs/heads/dev' && github.ref_protected) || startsWith(github.ref, 'refs/tags/v')) &&
+        (inputs.mode == 'validate' || inputs.mode == 'upload')))
+    runs-on: ${{ (github.event_name == 'release' || inputs.use_intel) && 'macos-15-intel' || 'macos-15' }}
+    timeout-minutes: 40
+    environment: desktop-testflight
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: ${{ github.ref_type == 'tag' && '0' || '1' }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: desktop-store-${{ github.run_id }}-${{ github.run_attempt }}
+          path: desktop/input
+      - name: Match the build to this checkout and run
+        env:
+          EXPECTED: ${{ needs.build.outputs.digest }}
+        run: |
+          python3 scripts/apple_version.py
+          cmp build-record.json input/build-record.json
+          [[ "$EXPECTED" =~ ^[a-f0-9]{64}$ ]] || exit 1
+          echo "$EXPECTED  input/desktop.zip" | shasum -a 256 -c -
+          ditto -x -k input/desktop.zip .
+          python3 scripts/apple_bundle.py check
+          codesign --verify --deep --strict --all-architectures "ODE Desktop.app"
+      - name: Sign and validate before any upload
+        env:
+          ACTION_MODE: ${{ github.event_name == 'release' && 'upload' || inputs.mode }}
+          STORE_TEAM_ID: ${{ vars.STORE_TEAM_ID }}
+          STORE_TEAM_ID_SECRET: ${{ secrets.STORE_TEAM_ID }}
+          STORE_APP_P12: ${{ secrets.STORE_APP_P12 }}
+          STORE_APP_PASSWORD: ${{ secrets.STORE_APP_PASSWORD }}
+          STORE_INSTALLER_P12: ${{ secrets.STORE_INSTALLER_P12 }}
+          STORE_INSTALLER_PASSWORD: ${{ secrets.STORE_INSTALLER_PASSWORD }}
+          STORE_PROFILE: ${{ secrets.STORE_PROFILE }}
+          STORE_KEY_ID: ${{ secrets.STORE_KEY_ID }}
+          STORE_ISSUER_ID: ${{ secrets.STORE_ISSUER_ID }}
+          STORE_API_KEY: ${{ secrets.STORE_API_KEY }}
+        run: bash scripts/submit-testflight.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: desktop-store-record-${{ github.run_id }}
+          path: |
+            desktop/build-record.json
+            desktop/package.sha256
+          if-no-files-found: error

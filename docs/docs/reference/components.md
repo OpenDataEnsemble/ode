@@ -91,11 +91,11 @@ Configure using environment variables:
 - `PORT`: HTTP server port (default: 8080)
 - `LOG_LEVEL`: Logging level (default: info)
 
-See the [Configuration guide](/guides/configuration) for complete configuration options.
+See the [Configuration guide](/docs/reference/configuration/server) for complete configuration options.
 
 ### API
 
-See the [API Reference](/reference/api) for complete API documentation.
+See the [API Reference](/docs/reference/rest-api/overview) for complete API documentation.
 
 ## Synkronus CLI
 
@@ -207,6 +207,6 @@ All components work together to provide a complete data collection solution:
 ## Related Documentation
 
 - [Installation Guide](/docs/development/installation)
-- [API Reference](/reference/api)
+- [API Reference](/docs/reference/rest-api/overview)
 - [Form Design Guide](/guides/form-design)
 - [Custom Applications Guide](/guides/custom-applications)

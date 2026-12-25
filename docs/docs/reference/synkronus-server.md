@@ -45,7 +45,7 @@ Go `ReadTimeout` / `WriteTimeout` are **unset**. Those clocks start when the req
 | Keep-alive idle | 60s | Between requests |
 | Reverse proxy send/read | 600s | Reference `nginx.conf` in the Synkronus tree |
 
-Do not wrap `/sync`, attachments, or bundle download in a short handler timeout. Pull `limit` default is 50, maximum 500 (OpenAPI). Formulus requests smaller pages first — see [Synchronization — How Formulus sizes each request](/docs/using/synchronization#how-formulus-sizes-each-request).
+Do not wrap `/sync`, attachments, or bundle download in a short handler timeout. Pull `limit` default is 50, maximum 500 (OpenAPI). Formulus requests smaller pages first — see [Synchronization — How Formulus sizes each request](/docs/explanation/how-sync-works#how-formulus-sizes-each-request).
 
 ### Project Structure
 
@@ -180,84 +180,11 @@ volumes:
 
 ### Authentication
 
-#### POST /auth/login
-
-Authenticate user and receive JWT token.
-
-**Request:**
-```json
-{
-  "username": "user",
-  "password": "password"
-}
-```
-
-**Response:**
-```json
-{
-  "token": "eyJhbGciOiJIUzI1NiIs...",
-  "refreshToken": "eyJhbGciOiJIUzI1NiIs...",
-  "expiresIn": 3600
-}
-```
-
-#### POST /auth/refresh
-
-Refresh expired JWT token.
-
-**Request:**
-```json
-{
-  "refreshToken": "eyJhbGciOiJIUzI1NiIs..."
-}
-```
+Send `x-ode-version` with `POST /api/auth/login`. See the [login example](./rest-api/overview#getting-a-token) and [Authentication API](./rest-api/authentication).
 
 ### Synchronization
 
-#### POST /sync/pull
-
-Pull changes from server.
-
-**Request:**
-```json
-{
-  "clientId": "client-123",
-  "currentVersion": 100,
-  "schemaTypes": ["survey", "visit"]
-}
-```
-
-**Response:**
-```json
-{
-  "changes": {
-    "observations": [...]
-  },
-  "timestamp": 150
-}
-```
-
-#### POST /sync/push
-
-Push changes to server.
-
-**Request:**
-```json
-{
-  "clientId": "client-123",
-  "changes": {
-    "observations": [...]
-  }
-}
-```
-
-**Response:**
-```json
-{
-  "timestamp": 150,
-  "conflicts": []
-}
-```
+Use `POST /api/sync/pull` with `since.version` in the JSON body. Each `POST /api/sync/push` request carries one `transmission_id` for the batch. See the [Sync API](./rest-api/sync).
 
 ### App Bundles
 
@@ -336,25 +263,7 @@ Create form specification (admin only).
 
 ### Users
 
-#### GET /users
-
-List all users (admin only).
-
-#### POST /users/create
-
-Create new user (admin only).
-
-#### GET `/users/{username}`
-
-Get user details.
-
-#### PUT `/users/{username}`
-
-Update user (admin only).
-
-#### DELETE `/users/{username}`
-
-Delete user (admin only).
+See the [Authentication API](./rest-api/authentication) for user management, including `DELETE /api/users/delete/{username}` (admin only).
 
 ### Data Export
 
@@ -375,7 +284,6 @@ Export observations as Parquet ZIP.
 | `DB_CONNECTION` | PostgreSQL connection string | - | Yes |
 | `JWT_SECRET` | Secret for JWT signing | - | Yes |
 | `LOG_LEVEL` | Logging level (debug, info, warn, error) | `info` | No |
-| `APP_BUNDLE_PATH` | Directory for app bundles | `./data/app-bundles` | No |
 | `MAX_VERSIONS_KEPT` | Maximum bundle versions to keep | `5` | No |
 | `ADMIN_USERNAME` | Initial admin username | `admin` | No |
 | `ADMIN_PASSWORD` | Initial admin password | `admin` | No |
@@ -387,7 +295,6 @@ PORT=8080
 DB_CONNECTION=postgres://user:password@localhost:5432/synkronus?sslmode=disable
 JWT_SECRET=your-secret-key-change-this-in-production
 LOG_LEVEL=info
-APP_BUNDLE_PATH=./data/app-bundles
 MAX_VERSIONS_KEPT=5
 ADMIN_USERNAME=admin
 ADMIN_PASSWORD=admin
@@ -482,52 +389,7 @@ Resolution strategy:
 
 ## Deployment
 
-### Docker Deployment
-
-See [Deployment Guide](/guides/deployment) for complete deployment instructions.
-
-### Quick Start
-
-```bash
-docker compose up -d
-```
-
-### Production Setup
-
-1. Configure environment variables
-2. Set up PostgreSQL database
-3. Configure reverse proxy (Nginx)
-4. Set up SSL/TLS certificates
-5. Configure monitoring and logging
-
-## Monitoring
-
-### Health Check
-
-```bash
-curl http://localhost:8080/health
-```
-
-Returns `OK` if server is healthy.
-
-### Logging
-
-Structured logging with levels:
-
-- **Debug**: Detailed debugging information
-- **Info**: General informational messages
-- **Warn**: Warning messages
-- **Error**: Error messages
-
-### Metrics
-
-Key metrics to monitor:
-
-- Request rate
-- Response times
-- Error rates
-- Database connection pool
-- Active sync operations
+To deploy Synkronus with Docker, see the [Deployment guide](/docs/guides/deployment). To check its health and fix problems, see [Monitor and troubleshoot the server](/docs/guides/monitor-and-troubleshoot-server).
 
 ## Performance
 
@@ -545,26 +407,6 @@ Key metrics to monitor:
 - **Database Replication**: Read replicas for database
 - **CDN**: Serve static files via CDN
 
-## Troubleshooting
-
-### Common Issues
-
-**Database Connection Errors:**
-- Verify PostgreSQL is running
-- Check connection string format
-- Verify database exists
-- Check user permissions
-
-**Authentication Failures:**
-- Verify JWT_SECRET is set
-- Check token expiration
-- Verify user credentials
-
-**Sync Failures:**
-- Check database connectivity
-- Verify client version tracking
-- Review server logs
-
 ## API Versioning
 
 The API supports versioning via the `x-api-version` header:
@@ -577,8 +419,8 @@ Version negotiation allows clients to request specific API versions.
 
 ## Related Documentation
 
-- [API Reference](/reference/api) - Complete API documentation
+- [API Reference](/docs/reference/rest-api/overview) - Complete API documentation
 - [Deployment Guide](/guides/deployment) - Production deployment
-- [Configuration Guide](/guides/configuration) - Configuration options
+- [Configuration Guide](/docs/reference/configuration/server) - Configuration options
 - [Synkronus CLI Reference](/reference/synkronus-cli) - CLI tool
 

@@ -46,8 +46,8 @@ export function AboutPage() {
       <p>
         Open Data Ensemble is an offline-first ecosystem for field data
         collection, synchronization, and stewardship. ODE Desktop helps you
-        manage observations locally and develop app bundles before deploying to
-        Formulus in the field.
+        manage observations locally and synchronize them with Synkronus.
+        Workbench lets you test app bundles for Formulus.
       </p>
       <div className="page-about-links">
         {LINKS.map(l => (

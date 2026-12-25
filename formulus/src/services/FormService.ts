@@ -17,6 +17,10 @@ import type {
   ObservationListPage,
   ObservationListQuery,
 } from '../database/observationListQuery';
+import type {
+  ObservationMapQuery,
+  ObservationMapResult,
+} from '../database/observationMapQuery';
 
 /**
  * Interface representing a form type
@@ -29,6 +33,19 @@ export interface FormSpec {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   schema: any;
   uiSchema: unknown;
+}
+
+function resolveSchemaVersion(schema: unknown): string {
+  if (schema && typeof schema === 'object') {
+    const { schemaVersion, version } = schema as Record<string, unknown>;
+    for (const candidate of [schemaVersion, version]) {
+      const trimmed = typeof candidate === 'string' ? candidate.trim() : '';
+      if (trimmed) {
+        return trimmed;
+      }
+    }
+  }
+  return '1.0';
 }
 
 /**
@@ -172,7 +189,7 @@ export class FormService {
       id: formDir.name,
       name: formDir.name,
       description: 'Form for collecting ' + formDir.name + ' observations',
-      schemaVersion: '1.0', //TODO: Fix this
+      schemaVersion: resolveSchemaVersion(schema),
       schema: schema,
       uiSchema: uiSchema,
     };
@@ -366,6 +383,15 @@ export class FormService {
     });
   }
 
+  public async listObservationMapPoints(
+    query: ObservationMapQuery,
+  ): Promise<ObservationMapResult> {
+    return profileActivity.run('List observation map points', async () => {
+      const localRepo = databaseService.getLocalRepo();
+      return localRepo.listObservationMapPoints(query);
+    });
+  }
+
   /**
    * Get observations with optional WHERE clause filtering (for dynamic choice lists).
    * Filters by data.field = 'value' conditions. age_from_dob() is handled in formplayer.
@@ -442,7 +468,7 @@ export class FormService {
     const input: NewObservationInput = {
       formType,
       data,
-      formVersion: '1.0', // Default version
+      formVersion: this.getFormSpecById(formType)?.schemaVersion ?? '1.0',
     };
 
     if (input.formType === undefined) {

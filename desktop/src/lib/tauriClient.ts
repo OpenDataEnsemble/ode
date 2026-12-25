@@ -53,7 +53,14 @@ function invokeSafe<T>(command: string, payload?: Record<string, unknown>) {
 
 export { NOT_IN_TAURI_MESSAGE };
 
+export type DesktopStartup = {
+  sandboxed: boolean;
+  reconnectPath: string | null;
+};
+
 export const tauriClient = {
+  prepareDesktop: (reconnect = false) =>
+    invokeSafe<DesktopStartup>('prepare_desktop', { reconnect }),
   getSettings: () => invokeSafe<AppSettings>('get_settings'),
   getLocalToolsCliPath: () =>
     invokeSafe<string | null>('get_local_tools_cli_path'),
@@ -243,7 +250,7 @@ export const tauriClient = {
     }),
   getAppBundleState: () =>
     invokeSafe<AppBundleState | null>('get_app_bundle_state'),
-  /** Mirrors profile `customAppLocalFolder` into `bundles/dev-local/app/`. */
+  choosePreviewFolder: () => invokeSafe<string | null>('choose_preview_folder'),
   refreshCustomAppDevMirror: () =>
     invokeSafe<CustomAppDevMirrorResult>('refresh_custom_app_dev_mirror'),
   /** Native download + apply from Synkronus (no binary IPC). Progress via bundle/* events. */

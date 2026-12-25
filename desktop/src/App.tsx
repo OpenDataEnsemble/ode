@@ -43,7 +43,8 @@ import {
   ensureBundleApplyEventPipeline,
   installGlobalIndexRebuildListener,
 } from './lib/bundleTauriEvents';
-import { tauriClient } from './lib/tauriClient';
+import { tauriClient, type DesktopStartup } from './lib/tauriClient';
+import type { DefaultAppMode } from './types/domain';
 import './App.css';
 
 const DATA_NAV = [
@@ -105,35 +106,21 @@ function ModeSwitch() {
   const navigate = useNavigate();
   const location = useLocation();
   const isWorkbench = location.pathname.startsWith('/workbench');
-  const active = useCustodianStore(selectActiveProfileState);
-  const upsertProfileRemote = useCustodianStore(s => s.upsertProfileRemote);
-
-  async function goData() {
-    await guardedProfileNavigation(
-      navigate,
-      '/data/profiles',
+  function switchMode(mode: DefaultAppMode) {
+    const to = mode === 'workbench' ? '/workbench/bundles' : '/data/profiles';
+    return guardedProfileNavigation(
+      path => {
+        // Leaving Profiles may first save a new workspace or change the profile.
+        const state = useCustodianStore.getState();
+        const active = selectActiveProfileState(state);
+        navigate(path);
+        if (active && active.defaultAppMode !== mode) {
+          void state.upsertProfileRemote({ ...active, defaultAppMode: mode });
+        }
+      },
+      to,
       location.pathname,
     );
-    if (active) {
-      await upsertProfileRemote({
-        ...active,
-        defaultAppMode: 'data_management',
-      });
-    }
-  }
-
-  async function goWorkbench() {
-    await guardedProfileNavigation(
-      navigate,
-      '/workbench/bundles',
-      location.pathname,
-    );
-    if (active) {
-      await upsertProfileRemote({
-        ...active,
-        defaultAppMode: 'workbench',
-      });
-    }
   }
 
   return (
@@ -143,7 +130,7 @@ function ModeSwitch() {
         role="tab"
         className={`mode-switch-btn${!isWorkbench ? ' mode-switch-btn-active' : ''}`}
         aria-selected={!isWorkbench}
-        onClick={() => void goData()}>
+        onClick={() => void switchMode('data_management')}>
         Data
       </button>
       <button
@@ -151,7 +138,7 @@ function ModeSwitch() {
         role="tab"
         className={`mode-switch-btn${isWorkbench ? ' mode-switch-btn-active' : ''}`}
         aria-selected={isWorkbench}
-        onClick={() => void goWorkbench()}>
+        onClick={() => void switchMode('workbench')}>
         Workbench
       </button>
     </div>
@@ -188,7 +175,9 @@ function ProfileSwitchNavigation() {
 }
 
 function RootRedirect() {
+  const hydrated = useCustodianStore(s => s.settingsHydrated);
   const p = useCustodianStore(selectActiveProfileState);
+  if (!hydrated) return null;
   const mode = p?.defaultAppMode ?? 'data_management';
   const to = mode === 'workbench' ? '/workbench/bundles' : '/data/profiles';
   return <Navigate to={to} replace />;
@@ -234,10 +223,11 @@ function SidebarNavLink({
   );
 }
 
-function Shell() {
+function Shell({ sandboxed }: { sandboxed: boolean }) {
   const year = useMemo(() => new Date().getFullYear(), []);
   const location = useLocation();
   const isWorkbench = location.pathname.startsWith('/workbench');
+  const activeProfile = useCustodianStore(selectActiveProfileState);
   const navItems = isWorkbench ? WORKBENCH_NAV : DATA_NAV;
   const syncMessage = useCustodianStore(s => s.syncMessage);
   const syncDetailReport = useCustodianStore(s => s.syncDetailReport);
@@ -387,7 +377,7 @@ function Shell() {
 
         <main className="content">
           <ObservationIndexPrompt />
-          {isWorkbench ? <DeveloperModePanel /> : null}
+          {isWorkbench ? <DeveloperModePanel sandboxed={sandboxed} /> : null}
           <div className="content-body">
             {showActivityBanner ? (
               <div
@@ -496,7 +486,10 @@ function Shell() {
                 element={<Navigate to="/data/profiles" replace />}
               />
 
-              <Route path="/data/profiles" element={<ProfilesPage />} />
+              <Route
+                path="/data/profiles"
+                element={<ProfilesPage sandboxed={sandboxed} />}
+              />
               <Route path="/data/observations" element={<ObservationsPage />} />
               <Route path="/data/import" element={<ImportPage />} />
               <Route path="/data/export" element={<ExportPage />} />
@@ -509,11 +502,25 @@ function Shell() {
               />
               <Route
                 path="/workbench/form-preview"
-                element={<FormPreviewPage />}
+                element={
+                  <FormPreviewPage
+                    key={activeProfile?.id}
+                    sandboxed={sandboxed}
+                  />
+                }
               />
               <Route
                 path="/workbench/custom-app"
-                element={<WorkbenchCustomAppPage />}
+                element={
+                  sandboxed && bundleActivity ? (
+                    <p className="muted">Waiting for the bundle update…</p>
+                  ) : (
+                    <WorkbenchCustomAppPage
+                      key={activeProfile?.id}
+                      sandboxed={sandboxed}
+                    />
+                  )
+                }
               />
               <Route
                 path="/workbench"
@@ -549,15 +556,84 @@ function TauriRequiredScreen() {
   );
 }
 
-function App() {
-  if (!isTauri()) {
-    return <TauriRequiredScreen />;
+function DesktopStartupGate() {
+  const [startup, setStartup] = useState<DesktopStartup | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(true);
+
+  async function prepare(reconnect: boolean) {
+    setBusy(true);
+    setError(null);
+    try {
+      setStartup(await tauriClient.prepareDesktop(reconnect));
+    } catch (cause) {
+      setError(String(cause));
+    } finally {
+      setBusy(false);
+    }
   }
+
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    void prepare(false);
+  }, []);
+
+  if (startup && !startup.reconnectPath) {
+    return (
+      <HashRouter>
+        <Shell sandboxed={startup.sandboxed} />
+      </HashRouter>
+    );
+  }
+
   return (
-    <HashRouter>
-      <Shell />
-    </HashRouter>
+    <main className="tauri-required-screen">
+      <section className="tauri-required-card notice info" aria-busy={busy}>
+        <h1>
+          {startup?.reconnectPath ? 'Reconnect your workspace' : 'ODE Desktop'}
+        </h1>
+        {startup?.reconnectPath && (
+          <>
+            <p>
+              Connect the drive if needed, then select the original folder to
+              restore access to your observations and attachments.
+            </p>
+            <p className="path-value-wrap">
+              <code>{startup.reconnectPath}</code>
+            </p>
+            <p>
+              ODE Desktop will only reopen the existing database. It won’t
+              create a replacement here.
+            </p>
+          </>
+        )}
+        {error && <p role="alert">{error}</p>}
+        {busy ? (
+          <p role="status">Opening workspace…</p>
+        ) : (
+          <div className="button-row">
+            {startup?.reconnectPath && (
+              <button type="button" onClick={() => void prepare(true)}>
+                Choose original folder…
+              </button>
+            )}
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => void prepare(false)}>
+              Try again
+            </button>
+          </div>
+        )}
+      </section>
+    </main>
   );
+}
+
+function App() {
+  return isTauri() ? <DesktopStartupGate /> : <TauriRequiredScreen />;
 }
 
 export default App;
