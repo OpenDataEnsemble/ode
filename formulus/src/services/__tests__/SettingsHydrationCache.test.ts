@@ -1,25 +1,13 @@
-jest.mock(
-  '../../profiles/ProfileActivity',
-  () => ({
-    profileActivity:
-      require('../testUtils/profileMocks').createProfileActivityMock(),
-  }),
-  { virtual: true },
-);
-jest.mock(
-  '../../profiles/ProfileRuntime',
-  () => ({
-    getActiveProfile: jest.fn(() => ({ id: 'a' })),
-  }),
-  { virtual: true },
-);
-jest.mock(
-  '../../profiles/ProfileKeychain',
-  () => ({
-    getProfileCredentials: jest.fn(),
-  }),
-  { virtual: true },
-);
+jest.mock('../../profiles/ProfileActivity', () => ({
+  profileActivity:
+    require('../testUtils/profileMocks').createProfileActivityMock(),
+}));
+jest.mock('../../profiles/ProfileRuntime', () => ({
+  getActiveProfile: jest.fn(() => ({ id: 'a' })),
+}));
+jest.mock('../../profiles/ProfileKeychain', () => ({
+  getProfileCredentials: jest.fn(),
+}));
 jest.mock('../ServerConfigService', () => ({
   serverConfigService: { getServerUrl: jest.fn() },
 }));

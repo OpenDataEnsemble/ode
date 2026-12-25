@@ -1,3 +1,4 @@
+import { replaceFormExtensionBundle } from '../../services/FormExtensionSources';
 import {
   Configuration,
   DefaultApi,
@@ -359,8 +360,10 @@ class SynkronusApi {
         console.error(`Failed to remove files from ${path}: ${error}`);
       }
     };
-    await removeIfExists(profilePaths.app());
-    await removeIfExists(profilePaths.forms());
+    await replaceFormExtensionBundle(async () => {
+      await removeIfExists(profilePaths.app());
+      await removeIfExists(profilePaths.forms());
+    });
   }
 
   /**
@@ -547,12 +550,14 @@ class SynkronusApi {
       // Free zip space before commit; live bundle is still intact.
       if (await RNFS.exists(tempZipPath)) await RNFS.unlink(tempZipPath);
 
-      await commitBundleStagingAtomic({
-        stagingRoot,
-        appDir,
-        formsDir,
-        previousRoot,
-      });
+      await replaceFormExtensionBundle(() =>
+        commitBundleStagingAtomic({
+          stagingRoot,
+          appDir,
+          formsDir,
+          previousRoot,
+        }),
+      );
 
       progressCallback?.(100);
     } catch (error) {
