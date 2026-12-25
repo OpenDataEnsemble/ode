@@ -3,7 +3,9 @@ import { useDeveloperMode } from '../hooks/useDeveloperMode';
 import { useCustodianStore } from '../store/useCustodianStore';
 
 /** Always-visible Workbench bar: dev mode toggle + refresh when on. */
-export function DeveloperModePanel() {
+export function DeveloperModePanel({
+  sandboxed = false,
+}: { sandboxed?: boolean } = {}) {
   const {
     activeProfile,
     developerMode,
@@ -13,7 +15,7 @@ export function DeveloperModePanel() {
     setDeveloperMode,
     pickLocalFolder,
     refreshDevApp,
-  } = useDeveloperMode();
+  } = useDeveloperMode(sandboxed);
   const refreshDevMirror = useCustodianStore(s => s.refreshDevMirror);
   const setDevError = useCustodianStore(s => s.setDevError);
 
@@ -59,7 +61,10 @@ export function DeveloperModePanel() {
           className={`dev-mode-toggle-btn${developerMode ? ' dev-mode-toggle-btn-active dev-mode-toggle-btn-on' : ''}`}
           aria-pressed={developerMode}
           disabled={!activeProfile || devBusy}
-          onClick={() => void setDeveloperMode(true)}>
+          onClick={() => {
+            if (sandboxed && !localFolder) void pickLocalFolder();
+            else void setDeveloperMode(true);
+          }}>
           On
         </button>
       </div>
