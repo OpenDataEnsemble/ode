@@ -33,6 +33,7 @@ concurrency:
 
 env:
   BUILD_OFFSET: ${{ vars.DESKTOP_APPLE_BUILD_OFFSET || '0' }}
+  ODE_TESTFLIGHT_CANDIDATE: ${{ vars.ODE_TESTFLIGHT_CANDIDATE }}
 
 defaults:
   run:
@@ -44,7 +45,9 @@ jobs:
     if: >-
       github.event_name != 'release' ||
       (github.repository == 'OpenDataEnsemble/ode' && github.run_attempt == '1' &&
-       !github.event.release.draft && !github.event.release.prerelease &&
+       !github.event.release.draft &&
+       (!github.event.release.prerelease || (github.ref_protected &&
+        vars.ODE_TESTFLIGHT_CANDIDATE == format('{0}@{1}', github.ref_name, github.sha))) &&
        startsWith(github.ref, 'refs/tags/v') && github.ref_name == github.event.release.tag_name)
     runs-on: ubuntu-latest
     steps:
@@ -167,7 +170,9 @@ jobs:
     if: >-
       github.repository == 'OpenDataEnsemble/ode' && github.run_attempt == '1' &&
       ((github.event_name == 'release' && github.event.action == 'published' &&
-        !github.event.release.draft && !github.event.release.prerelease &&
+        !github.event.release.draft &&
+        (!github.event.release.prerelease || (github.ref_protected &&
+         vars.ODE_TESTFLIGHT_CANDIDATE == format('{0}@{1}', github.ref_name, github.sha))) &&
         startsWith(github.ref, 'refs/tags/v') && github.ref_name == github.event.release.tag_name) ||
        (github.event_name == 'workflow_dispatch' &&
         ((github.ref == 'refs/heads/dev' && github.ref_protected) || startsWith(github.ref, 'refs/tags/v')) &&

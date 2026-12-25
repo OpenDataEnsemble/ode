@@ -6,6 +6,7 @@ import re
 import subprocess
 
 BUNDLE = "org.opendataensemble.custodian"
+CANDIDATE = re.compile(r"refs/tags/v([0-9]+\.[0-9]+\.[0-9]+)-(?:alpha|beta|rc)\.[1-9][0-9]*")
 
 
 def semver(value):
@@ -25,7 +26,7 @@ def version_for(ref, source, beta):
 
 
 def check_source(root, env):
-    """Pin the checkout to the event and only accept release tags from main."""
+    """Keep stable tags on main and explicit testing candidates on dev."""
     ref, sha = env["GITHUB_REF"], env["GITHUB_SHA"]
 
     def resolve(name):
@@ -34,21 +35,29 @@ def check_source(root, env):
 
     if resolve("HEAD") != sha:
         raise ValueError("Wrong source checkout")
+    candidate = CANDIDATE.fullmatch(ref)
+    if candidate and env["GITHUB_EVENT_NAME"] != "release":
+        raise ValueError("A prerelease requires a published release event")
     if env["GITHUB_EVENT_NAME"] == "release":
         event = json.loads(Path(env["GITHUB_EVENT_PATH"]).read_text())
         release = event["release"]
-        if (event["action"] != "published" or release["draft"] or release["prerelease"]
+        if (event["action"] != "published" or release["draft"] or release["prerelease"] != bool(candidate)
                 or ref != "refs/tags/" + release["tag_name"] or env["GITHUB_RUN_ATTEMPT"] != "1"):
-            raise ValueError("Expected the first run of a published stable release")
+            raise ValueError("Expected the first run of a published release matching its tag")
+        if candidate and (env.get("GITHUB_REF_PROTECTED") != "true"
+                          or env.get("GITHUB_REPOSITORY") != "OpenDataEnsemble/ode"
+                          or env.get("ODE_TESTFLIGHT_CANDIDATE") != release["tag_name"] + "@" + sha):
+            raise ValueError("Expected the approved protected testing tag and commit")
     if ref.startswith("refs/tags/"):
         if not ref.startswith("refs/tags/v"):
             raise ValueError("Expected a vX.Y.Z tag")
-        semver(ref[len("refs/tags/v"):])
+        semver(candidate[1] if candidate else ref[len("refs/tags/v"):])
         if resolve(ref + "^{commit}") != sha:
             raise ValueError("Tag no longer points to the release commit")
+        branch = "dev" if candidate else "main"
         if subprocess.run(["git", "merge-base", "--is-ancestor", sha,
-                           "refs/remotes/origin/main"], cwd=root).returncode != 0:
-            raise ValueError("Desktop release tag must point to a commit on main")
+                           "refs/remotes/origin/" + branch], cwd=root).returncode != 0:
+            raise ValueError("Desktop release tag must point to a commit on " + branch)
     return sha
 
 
@@ -68,7 +77,10 @@ def prepare(root, ref, commit, run, offset):
     if settings["identifier"] != BUNDLE:
         raise ValueError("Unexpected bundle ID")
     source = settings["version"]
-    version = version_for(ref, source, (root / "testflight-version.txt").read_text().strip())
+    candidate = CANDIDATE.fullmatch(ref)
+    # Apple accepts the numeric marketing version. Preserve the full tag in the record.
+    version_ref = "refs/tags/v" + candidate[1] if candidate else ref
+    version = version_for(version_ref, source, (root / "testflight-version.txt").read_text().strip())
     build = build_number(run, offset)
     edits = {}
     # Keep the About screen, native crate and Synkronus client header aligned.
