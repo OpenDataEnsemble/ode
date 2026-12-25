@@ -44,6 +44,32 @@ Report setup findings against the
 [existing Quickstart issue](https://github.com/OpenDataEnsemble/synkronus-quickstart/issues/2).
 Keep credentials, tokens and private configuration out of public reports.
 
+## Record the recovery baseline
+
+For a recovery rehearsal, prepare synthetic observations with
+known attachment references and multiple application bundle versions.
+Activate one bundle explicitly.
+
+While writes are paused, record:
+
+- Observation identifiers, totals and attachment references.
+- Repository generation and synchronization version.
+- Attachment manifest entries and expected file sizes.
+- SHA-256 hashes of original and processed attachments, where both exist.
+- Active bundle version, version history and stored bundle archives.
+- Persistent file inventory under `/app/data`.
+- Database account counts by role.
+- Release image digest, volume mappings and required configuration.
+
+When image processing is enabled, originals may be stored under
+`/app/data/attachments_uncompressed`. Include this directory when
+present by preserving the complete `/app/data` volume.
+
+Generate SHA-256 checksums for both backup archives and retain them
+with the matching backup pair. Verify these checksums before restoration.
+Checksums detect accidental corruption but do not authenticate an
+untrusted backup.
+
 ## Back up during a maintenance window
 
 Pause other writers and keep PostgreSQL running. Set these variables for both backup and restore. Use `db_service=db` for Quickstart.
@@ -74,32 +100,6 @@ The one-off container uses the service's own volume mounts. This avoids guessing
 
 Confirm Synkronus restarted and the listing includes the expected bundle and attachment files. Discard incomplete backups. Encrypt the pair and copy it off the host. Listing the archives checks readability. Test recovery on a separate host before relying on them.
 
-### Record the recovery baseline
-
-For a recovery rehearsal, prepare synthetic observations with
-known attachment references and multiple application bundle versions.
-Activate one bundle explicitly.
-
-While writes are paused, record:
-
-- Observation identifiers, totals and attachment references.
-- Repository generation and synchronization version.
-- Attachment manifest entries and expected file sizes.
-- SHA-256 hashes of original and processed attachments, where both exist.
-- Active bundle version, version history and stored bundle archives.
-- Persistent file inventory under `/app/data`.
-- Database account counts by role.
-- Release image digest, volume mappings and required configuration.
-
-When image processing is enabled, originals may be stored under
-`/app/data/attachments_uncompressed`. Include this directory when
-present by preserving the complete `/app/data` volume.
-
-Generate SHA-256 checksums for both backup archives and retain them
-with the matching backup pair. Verify these checksums before restoration.
-Checksums detect accidental corruption but do not authenticate an
-untrusted backup.
-
 ## Restore on a clean host
 
 Use the same deployment configuration and image versions on an isolated host. Keep client traffic blocked. Start only the database service and wait for PostgreSQL to be ready. For the Compose example, [create the role and empty database](/docs/guides/deployment) first. Quickstart initializes both on a fresh volume. Keep Synkronus stopped and use a fresh data volume to avoid mixing files from different backups.
@@ -110,6 +110,13 @@ Set the variables above and point `backup` to the matching pair.
 backup=/path/to/backup-directory
 docker compose up -d "$db_service"
 ```
+
+Restore only into an isolated destination. Verify that its database
+contains no existing Synkronus application tables and its application
+volume contains no persistent files. Empty directories initialized
+from the container image are acceptable.
+
+Never restore over the source database or application volume.
 
 Once the database is ready, run the following. If either step fails, investigate and retry with fresh targets before starting the server.
 
@@ -124,16 +131,9 @@ Once the database is ready, run the following. If either step fails, investigate
 )
 ```
 
-Check `/health`, sign in, compare observation counts with the source, open a known attachment and verify the active bundle and its history. Only then reconnect clients. Keep the original deployment intact until recovery is confirmed.
+Keep client traffic blocked until the recovery acceptance checks pass. Preserve the original deployment until recovery is confirmed.
 
 ## Recovery acceptance checklist
-
-Restore only into an isolated destination. Verify that its database
-contains no existing Synkronus application tables and its application
-volume contains no persistent files. Empty directories initialized
-from the container image are acceptable.
-
-Never restore over the source database or application volume.
 
 | Check | Verification |
 |---|---|
@@ -190,3 +190,83 @@ replace independent restoration on another server.
 Keep credentials, tokens, database dumps, password hashes and private
 configuration out of public reports. Reconnect clients only after
 the recovery acceptance checks pass.
+
+## Local rehearsal evidence
+
+On 25 December 2026, a preliminary rehearsal used Synkronus
+`v1.4.0`, PostgreSQL 17 and rootless Podman. Two isolated stacks
+on one physical host used separate containers, databases,
+persistent volumes and loopback endpoints.
+
+These results establish a local baseline for
+[issue #1144](https://github.com/OpenDataEnsemble/ode/issues/1144),
+not certification of the upcoming release.
+
+| Verification | Source | Restored destination |
+|---|---|---|
+| Observations | 3 | 3 |
+| Attachment manifest entries | 2 | 2 |
+| Original attachment hashes | 2 | Both matched |
+| Processed attachment hashes | 2 | Both matched |
+| Persistent file checksums | 20 | All matched |
+| Missing attachment references | 0 | 0 |
+| Repository generation | 1 | 1 |
+| Synchronization version | 10 | 10 |
+| Bundle history | `0001`, `0002` | Both preserved |
+| Active bundle | `0002` | `0002` |
+| Administrator accounts | 1 | 1 |
+| Server health | Passed | Passed |
+
+### Installation results
+
+| Check | Result |
+|---|---|
+| Installer configuration generation | Passed |
+| Database initialization and role | Passed |
+| Database readiness before application startup | Passed |
+| Isolated proxy health endpoint | Passed |
+| Initial administrator authentication | Passed |
+| Installer rerun protection | Passed |
+| Original administrator login after rerun | Passed |
+| Persistent storage after container recreation | Passed |
+| Unmodified public HTTPS deployment | Not tested |
+| Independent installation | Pending |
+
+The installer rejected a repeat installation without changing
+configuration. The original administrator could still authenticate.
+
+### Recovery results
+
+- Backup completed in approximately six seconds, including
+  approximately three seconds of service interruption.
+- A missing-original negative control returned the processed
+  fallback. Original checksum verification detected the mismatch.
+- Restoring the missing original recovered the expected checksum.
+- All 23 authorization assertions passed.
+- Temporary read-only and read-write accounts were removed.
+- Both servers remained healthy, with unchanged persistent file
+  checksums and database inventory counts.
+
+The destination initially contained empty directories initialized
+from the image. Restoration resumed after confirming that no
+persistent files existed. The restored database was preserved.
+
+### Limitations and outstanding verification
+
+- Both stacks ran on the same physical host.
+- Independent installation and restoration remain outstanding.
+- Only the administrator account was restored from backup.
+  Other roles were created after restoration.
+- Read-write authorization was verified using an empty sync push.
+  Persistence of new records under that role was not tested.
+- Synthetic observation persistence was verified through the API,
+  not through Formulus UI or complete form-schema validation.
+- The resumed restoration stage took approximately two seconds.
+  Full end-to-end restoration duration was not measured.
+- Matching database counts do not establish byte-for-byte equality.
+  Authentication and sync may update operational metadata.
+- The one-line system installer, public HTTPS deployment and
+  automated backup scheduling were not exercised.
+
+Repeat the checklist against the approved release candidate and
+obtain independent tester sign-off before declaring recovery ready.
