@@ -8,6 +8,28 @@ import (
 	"github.com/OpenDataEnsemble/ode/synkronus-cli/pkg/client/generated"
 )
 
+func TestDeleteUserRequest(t *testing.T) {
+	const version = "1.5.0"
+	for _, tc := range []struct{ username, path string }{
+		{"fixture", "/api/users/delete/fixture"},
+		{"field user", "/api/users/delete/field%20user"},
+	} {
+		t.Run(tc.username, func(t *testing.T) {
+			req, err := generated.NewDeleteUserRequest("https://example.invalid", tc.username,
+				&generated.DeleteUserParams{XOdeVersion: version})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if req.Method != http.MethodDelete || req.URL.RequestURI() != tc.path {
+				t.Errorf("got %s %s, want DELETE %s", req.Method, req.URL.RequestURI(), tc.path)
+			}
+			if got := req.Header.Get("x-ode-version"); got != version {
+				t.Errorf("x-ode-version = %q, want %q", got, version)
+			}
+		})
+	}
+}
+
 func TestListUsersParsesSuccessfulJSONResponse(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {

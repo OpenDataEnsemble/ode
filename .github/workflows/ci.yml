@@ -55,6 +55,7 @@ jobs:
               - 'Dockerfile'
             synkronus-cli:
               - 'synkronus-cli/**'
+              - 'synkronus/openapi/synkronus.yaml'
 
   formulus:
     name: Formulus (React Native)
@@ -219,6 +220,11 @@ jobs:
         with:
           go-version: ${{ env.GO_VERSION }}
           cache-dependency-path: synkronus-cli/go.sum
+
+      - name: Verify the CLI client matches the OpenAPI specification
+        run: |
+          go generate ./pkg/client
+          git diff --exit-code -- pkg/client/generated/client.gen.go
 
       - name: Verify dependencies
         run: go mod verify

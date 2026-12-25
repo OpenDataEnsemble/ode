@@ -230,16 +230,20 @@ files are ignored and must not be committed. Regenerate them after changing
 The Go API client in `pkg/client/generated/client.gen.go` is generated from:
 
 - Spec: `../synkronus/openapi/synkronus.yaml`
-- Tool: `github.com/oapi-codegen/oapi-codegen/v2` (pinned in `tools.go`)
+- Tool: `github.com/oapi-codegen/oapi-codegen/v2` (version pinned in `go.mod`)
 - Config: `oapi-codegen.yaml`
 
 Use:
 
 ```bash
 go generate ./pkg/client
+git diff -- pkg/client/generated/client.gen.go
 ```
 
-Then verify:
+Run generation from `synkronus-cli/` with the command above. The generator
+resolves the output relative to `pkg/client/`. The older top-level
+`generated/` package is separate and is not used by the CLI.
+Commit the regenerated client alongside any API changes, then verify:
 
 ```bash
 go test ./...
