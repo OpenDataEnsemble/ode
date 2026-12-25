@@ -219,7 +219,133 @@ def manifest(client, token, client_id, generation):
     return body
 
 
-def seed(directory, fixture, profile, generation):
+def replay_records(directory, metadata, rows, profile,
+                   generation, source_generation):
+    """Recover the original synthetic identities from a private journal."""
+    require(
+        1 <= source_generation < generation,
+        "Replay requires an earlier repository generation.",
+    )
+
+    journal = json.loads(
+        read_private(
+            directory / f"seed-generation-{source_generation}.json"
+        )
+    )
+
+    require(
+        journal["run_id"] == metadata["run_id"]
+        and journal["profile"] == profile
+        and journal["generation"] == source_generation,
+        "Replay journal identity mismatch.",
+    )
+
+    records = journal["records"]
+    originals = journal["originals"]
+
+    require(
+        isinstance(records, list)
+        and len(records) == 5
+        and isinstance(originals, dict)
+        and len(originals) == 3,
+        "Invalid replay journal inventory.",
+    )
+
+    fixture_rows = {row["key"]: row for row in rows}
+
+    require(
+        {record["data"]["key"] for record in records}
+        == set(fixture_rows),
+        "Replay fixture keys do not match.",
+    )
+
+    ids = [record["observation_id"] for record in records]
+
+    require(
+        len(set(ids)) == 5,
+        "Duplicate observation identities in replay journal.",
+    )
+
+    for observation_id in ids:
+        require(
+            str(uuid.UUID(observation_id)) == observation_id,
+            "Invalid observation identity.",
+        )
+
+    expected_references = set()
+
+    client_id = str(
+        uuid.uuid5(
+            uuid.NAMESPACE_URL,
+            f"ode-release:{metadata['run_id']}",
+        )
+    )
+
+    for record in records:
+        row = fixture_rows[record["data"]["key"]]
+
+        expected_data = {
+            key: row[key]
+            for key in (
+                "key", "profile", "device", "name", "value"
+            )
+        }
+
+        if row.get("gps"):
+            expected_data["gps"] = row["gps"]
+
+        if row.get("original"):
+            original = row["original"]
+            reference = record["data"][original["kind"]]
+
+            suffix = Path(original["file"]).suffix
+
+            require(
+                reference.endswith(suffix)
+                and str(uuid.UUID(reference[:-len(suffix)]))
+                == reference[:-len(suffix)],
+                "Invalid replay attachment reference.",
+            )
+
+            require(
+                reference not in expected_references,
+                "Duplicate replay attachment reference.",
+            )
+
+            expected_references.add(reference)
+
+            require(
+                originals.get(reference) == {
+                    "key": row["key"],
+                    "file": original["file"],
+                    "bytes": original["bytes"],
+                    "sha256": original["sha256"],
+                },
+                "Replay attachment metadata mismatch.",
+            )
+
+            expected_data[original["kind"]] = reference
+
+        require(
+            record["data"] == expected_data
+            and record["form_type"] == FORM_TYPE
+            and record["form_version"] == FORM_VERSION
+            and record["deleted"] is False
+            and record["author"] == f"release-field-{profile.lower()}"
+            and record["device_id"] == client_id,
+            "Replay observation content mismatch.",
+        )
+
+    require(
+        set(originals) == expected_references,
+        "Unexpected replay attachment inventory.",
+    )
+
+    return records, originals
+
+
+def seed(directory, fixture, profile, generation,
+         source_generation=None):
     metadata = load_run(directory)
 
     client, admin_token = connect(directory)
@@ -269,53 +395,59 @@ def seed(directory, fixture, profile, generation):
         "Observation statistics are not empty.",
     )
 
-    timestamp = datetime.now(
-        timezone.utc
-    ).isoformat().replace("+00:00", "Z")
+    if source_generation is None:
+        timestamp = datetime.now(
+            timezone.utc
+        ).isoformat().replace("+00:00", "Z")
 
-    records = []
-    originals = {}
+        records = []
+        originals = {}
 
-    for row in rows:
-        observation_id = str(uuid.uuid4())
+        for row in rows:
+            observation_id = str(uuid.uuid4())
 
-        data = {
-            "key": row["key"],
-            "profile": row["profile"],
-            "device": row["device"],
-            "name": row["name"],
-            "value": row["value"],
-        }
-
-        if row.get("gps"):
-            data["gps"] = row["gps"]
-
-        if row.get("original"):
-            original = row["original"]
-
-            suffix = Path(original["file"]).suffix
-            reference = f"{uuid.uuid4()}{suffix}"
-
-            data[original["kind"]] = reference
-
-            originals[reference] = {
+            data = {
                 "key": row["key"],
-                "file": original["file"],
-                "bytes": original["bytes"],
-                "sha256": original["sha256"],
+                "profile": row["profile"],
+                "device": row["device"],
+                "name": row["name"],
+                "value": row["value"],
             }
 
-        records.append({
-            "observation_id": observation_id,
-            "form_type": FORM_TYPE,
-            "form_version": FORM_VERSION,
-            "data": data,
-            "created_at": timestamp,
-            "updated_at": timestamp,
-            "deleted": False,
-            "author": username,
-            "device_id": client_id,
-        })
+            if row.get("gps"):
+                data["gps"] = row["gps"]
+
+            if row.get("original"):
+                original = row["original"]
+
+                suffix = Path(original["file"]).suffix
+                reference = f"{uuid.uuid4()}{suffix}"
+
+                data[original["kind"]] = reference
+
+                originals[reference] = {
+                    "key": row["key"],
+                    "file": original["file"],
+                    "bytes": original["bytes"],
+                    "sha256": original["sha256"],
+                }
+
+            records.append({
+                "observation_id": observation_id,
+                "form_type": FORM_TYPE,
+                "form_version": FORM_VERSION,
+                "data": data,
+                "created_at": timestamp,
+                "updated_at": timestamp,
+                "deleted": False,
+                "author": username,
+                "device_id": client_id,
+            })
+    else:
+        records, originals = replay_records(
+            directory, metadata, rows, profile,
+            generation, source_generation,
+        )
 
     # Persist the expected mapping before making changes.
     # A partial failure must not silently generate duplicate IDs.
@@ -473,6 +605,7 @@ def main():
     parser.add_argument("--profile", required=True, choices=("A", "B"))
     parser.add_argument("--generation", required=True, type=int)
     parser.add_argument("--confirm-run", required=True)
+    parser.add_argument("--replay-generation", type=int)
 
     args = parser.parse_args()
 
@@ -495,6 +628,7 @@ def main():
             args.fixture.resolve(),
             args.profile,
             args.generation,
+            args.replay_generation,
         )
 
         print(json.dumps(report, indent=2))
