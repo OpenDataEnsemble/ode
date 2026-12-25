@@ -1,0 +1,64 @@
+name: Formulus UI
+
+on:
+  pull_request:
+    branches: [dev, main]
+    paths:
+      - 'formulus/**'
+      - 'formulus-formplayer/**'
+      - 'packages/**'
+      - 'e2e/formulus-android/**'
+      - '.github/workflows/formulus-ui.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: formulus-ui-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  draft:
+    name: Recover a draft in Formulus on Android
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        with:
+          version: 11.29.1
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '24'
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Build Formplayer and the Android debug app
+        run: |
+          node --test e2e/formulus-android/screen.test.mjs
+          pnpm --dir packages/tokens install --frozen-lockfile
+          pnpm --dir packages/tokens run build
+          pnpm --dir formulus-formplayer install --frozen-lockfile
+          pnpm --dir formulus-formplayer run build:copy
+          pnpm --dir packages/components install --frozen-lockfile
+          pnpm --dir formulus install --frozen-lockfile
+          pnpm --dir formulus run vendor:notifee
+          pnpm --dir formulus run generate
+          cd formulus/android
+          chmod +x gradlew
+          ./gradlew assembleDebug -PabiFilters=x86_64 -PreactNativeArchitectures=x86_64 --max-workers=4
+      - name: Start a fresh emulator and test the embedded WebView
+        shell: bash
+        run: bash e2e/formulus-android/run.sh
+      - name: Save screenshots for review
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: formulus-android-${{ github.sha }}-${{ github.run_attempt }}
+          path: ui-evidence/*.png
+          retention-days: 7
+          if-no-files-found: error

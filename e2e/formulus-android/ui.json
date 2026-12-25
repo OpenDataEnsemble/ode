@@ -1,0 +1,12 @@
+{
+  "type": "SwipeLayout",
+  "elements": [
+    {
+      "type": "Group",
+      "label": "Site visit",
+      "elements": [
+        { "type": "Control", "scope": "#/properties/visit", "label": "Visit code" }
+      ]
+    }
+  ]
+}

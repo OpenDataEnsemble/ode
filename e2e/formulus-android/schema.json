@@ -1,0 +1,7 @@
+{
+  "type": "object",
+  "properties": {
+    "visit": { "type": "string", "title": "Visit code" }
+  },
+  "required": ["visit"]
+}
