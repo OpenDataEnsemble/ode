@@ -48,14 +48,24 @@ jobs:
           pnpm --dir formulus install --frozen-lockfile
           pnpm --dir formulus run vendor:notifee
           pnpm --dir formulus run generate
+          # Keep run-as available for the fixture, but run the app without a Metro server.
+          mkdir -p formulus/android/app/src/debug/{assets,res}
+          pnpm --dir formulus exec react-native bundle --platform android --dev false \
+            --entry-file index.js --max-workers 2 \
+            --bundle-output android/app/src/debug/assets/index.android.bundle \
+            --assets-dest android/app/src/debug/res
+          test -s formulus/android/app/src/debug/assets/index.android.bundle
           cd formulus/android
           chmod +x gradlew
           ./gradlew assembleDebug -PabiFilters=x86_64 -PreactNativeArchitectures=x86_64 --max-workers=4
+          unzip -Z1 app/build/outputs/apk/debug/*.apk > "$RUNNER_TEMP/apk-files.txt"
+          grep -Fx 'assets/index.android.bundle' "$RUNNER_TEMP/apk-files.txt"
+          grep -Fx 'assets/formplayer_dist/index.html' "$RUNNER_TEMP/apk-files.txt"
       - name: Start a fresh emulator and test the embedded WebView
         shell: bash
         run: bash e2e/formulus-android/run.sh
       - name: Save screenshots for review
-        if: always()
+        if: ${{ !cancelled() && hashFiles('ui-evidence/*.png') != '' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: formulus-android-${{ github.sha }}-${{ github.run_attempt }}

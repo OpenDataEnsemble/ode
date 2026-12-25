@@ -4,7 +4,7 @@ set -euo pipefail
 sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:?Android SDK is missing}}"
 # The SDK used by Gradle can be installed without its tools being on PATH.
 export PATH="$sdk/cmdline-tools/latest/bin:$sdk/platform-tools:$sdk/emulator:$PATH"
-for tool in sdkmanager avdmanager adb pnpm node timeout curl; do
+for tool in sdkmanager avdmanager adb node timeout; do
   command -v "$tool" || { echo "::error::Cannot find $tool on the Android runner"; exit 1; }
 done
 image='system-images;android-35;google_apis;x86_64'
@@ -19,30 +19,41 @@ if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
   sudo chmod g+rw /dev/kvm
 fi
 "$sdk/emulator/emulator" -accel-check
+adb start-server
+device=(adb -s emulator-5554)
 "$sdk/emulator/emulator" -avd ode -port 5554 -no-window -no-audio -no-boot-anim \
-  -no-snapshot -gpu swiftshader_indirect -no-metrics > "$RUNNER_TEMP/emulator.log" 2>&1 &
+  -no-snapshot -gpu swiftshader -accel on -cores 2 -memory 2048 \
+  > "$RUNNER_TEMP/emulator.log" 2>&1 &
 emulator=$!
-pnpm --dir formulus exec react-native start --port 8081 --no-interactive > "$RUNNER_TEMP/metro.log" 2>&1 &
-metro=$!
 cleanup() {
   if [[ $? != 0 ]]; then
-    tail -n 30 "$RUNNER_TEMP/emulator.log" "$RUNNER_TEMP/metro.log" || true
+    timeout 10 adb devices -l || true
+    df -h "$HOME" || true
+    tail -n 80 "$RUNNER_TEMP/emulator.log" || true
   fi
-  kill "$metro" "$emulator" 2>/dev/null || true
+  kill "$emulator" 2>/dev/null || true
 }
 trap cleanup EXIT
 
-device=(adb -s emulator-5554)
-timeout 240 "${device[@]}" wait-for-device
-for attempt in {1..90}; do
-  if [[ $("${device[@]}" shell getprop sys.boot_completed | tr -d '\r') == 1 ]]; then break; fi
+deadline=$((SECONDS + 300))
+while true; do
+  if ! kill -0 "$emulator" 2>/dev/null; then
+    echo "::error::The emulator exited before Android finished starting."
+    exit 1
+  fi
+  state=$(timeout 5 "${device[@]}" get-state 2>/dev/null || true)
+  if [[ "$state" == device ]]; then
+    boot=$(timeout 5 "${device[@]}" shell getprop sys.boot_completed 2>/dev/null || true)
+    if [[ "${boot%$'\r'}" == 1 ]]; then break; fi
+  fi
+  if (( SECONDS >= deadline )); then
+    echo "::error::Android did not finish booting within five minutes. Last ADB state: ${state:-disconnected}."
+    exit 1
+  fi
   sleep 2
 done
-[[ $("${device[@]}" shell getprop sys.boot_completed | tr -d '\r') == 1 ]]
-curl -fsS --retry 15 --retry-delay 2 --retry-connrefused --max-time 5 http://127.0.0.1:8081/status | grep -q 'packager-status:running'
 "${device[@]}" shell input keyevent KEYCODE_WAKEUP
 "${device[@]}" shell wm dismiss-keyguard
-"${device[@]}" reverse tcp:8081 tcp:8081
 "${device[@]}" install -g formulus/android/app/build/outputs/apk/debug/*.apk
 
 # Seed only the new debug install. First launch migrates these into its default profile.
@@ -55,4 +66,7 @@ seed index.html app/index.html
 seed schema.json forms/smoke/schema.json
 seed ui.json forms/smoke/ui.json
 node e2e/formulus-android/draft.mjs
+for image in 01-form 02-entered 03-draft 04-resumed; do
+  test -s "ui-evidence/$image.png" || { echo "::error::Missing screenshot $image.png"; exit 1; }
+done
 echo "Recovered ODE150 after restarting Formulus on Android API 35 at $GITHUB_SHA." >> "$GITHUB_STEP_SUMMARY"
