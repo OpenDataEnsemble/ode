@@ -94,6 +94,11 @@ The one-off container uses the service's own volume mounts. This avoids guessing
   docker compose run --rm --no-deps -T --entrypoint tar synkronus -C /app/data -czf - . > "$backup/data.tar.gz"
   docker compose exec -T "$db_service" pg_restore --list < "$backup/database.dump" > /dev/null
   tar -tzf "$backup/data.tar.gz"
+  (
+    cd "$backup"
+    sha256sum database.dump data.tar.gz > SHA256SUMS
+  )
+
   echo "Backup saved in $backup"
 )
 ```
@@ -117,6 +122,18 @@ volume contains no persistent files. Empty directories initialized
 from the container image are acceptable.
 
 Never restore over the source database or application volume.
+
+Verify the backup archives before restoring either one:
+
+```bash
+(
+  set -eu
+  cd "$backup"
+  sha256sum -c SHA256SUMS
+)
+```
+
+Stop if either checksum fails. For older backups without a checksum manifest, archive readability alone cannot establish integrity against the original backup.
 
 Once the database is ready, run the following. If either step fails, investigate and retry with fresh targets before starting the server.
 
@@ -190,83 +207,3 @@ replace independent restoration on another server.
 Keep credentials, tokens, database dumps, password hashes and private
 configuration out of public reports. Reconnect clients only after
 the recovery acceptance checks pass.
-
-## Local rehearsal evidence
-
-On 25 December 2026, a preliminary rehearsal used Synkronus
-`v1.4.0`, PostgreSQL 17 and rootless Podman. Two isolated stacks
-on one physical host used separate containers, databases,
-persistent volumes and loopback endpoints.
-
-These results establish a local baseline for
-[issue #1144](https://github.com/OpenDataEnsemble/ode/issues/1144),
-not certification of the upcoming release.
-
-| Verification | Source | Restored destination |
-|---|---|---|
-| Observations | 3 | 3 |
-| Attachment manifest entries | 2 | 2 |
-| Original attachment hashes | 2 | Both matched |
-| Processed attachment hashes | 2 | Both matched |
-| Persistent file checksums | 20 | All matched |
-| Missing attachment references | 0 | 0 |
-| Repository generation | 1 | 1 |
-| Synchronization version | 10 | 10 |
-| Bundle history | `0001`, `0002` | Both preserved |
-| Active bundle | `0002` | `0002` |
-| Administrator accounts | 1 | 1 |
-| Server health | Passed | Passed |
-
-### Installation results
-
-| Check | Result |
-|---|---|
-| Installer configuration generation | Passed |
-| Database initialization and role | Passed |
-| Database readiness before application startup | Passed |
-| Isolated proxy health endpoint | Passed |
-| Initial administrator authentication | Passed |
-| Installer rerun protection | Passed |
-| Original administrator login after rerun | Passed |
-| Persistent storage after container recreation | Passed |
-| Unmodified public HTTPS deployment | Not tested |
-| Independent installation | Pending |
-
-The installer rejected a repeat installation without changing
-configuration. The original administrator could still authenticate.
-
-### Recovery results
-
-- Backup completed in approximately six seconds, including
-  approximately three seconds of service interruption.
-- A missing-original negative control returned the processed
-  fallback. Original checksum verification detected the mismatch.
-- Restoring the missing original recovered the expected checksum.
-- All 23 authorization assertions passed.
-- Temporary read-only and read-write accounts were removed.
-- Both servers remained healthy, with unchanged persistent file
-  checksums and database inventory counts.
-
-The destination initially contained empty directories initialized
-from the image. Restoration resumed after confirming that no
-persistent files existed. The restored database was preserved.
-
-### Limitations and outstanding verification
-
-- Both stacks ran on the same physical host.
-- Independent installation and restoration remain outstanding.
-- Only the administrator account was restored from backup.
-  Other roles were created after restoration.
-- Read-write authorization was verified using an empty sync push.
-  Persistence of new records under that role was not tested.
-- Synthetic observation persistence was verified through the API,
-  not through Formulus UI or complete form-schema validation.
-- The resumed restoration stage took approximately two seconds.
-  Full end-to-end restoration duration was not measured.
-- Matching database counts do not establish byte-for-byte equality.
-  Authentication and sync may update operational metadata.
-- The one-line system installer, public HTTPS deployment and
-  automated backup scheduling were not exercised.
-
-Repeat the checklist against the approved release candidate and
-obtain independent tester sign-off before declaring recovery ready.
