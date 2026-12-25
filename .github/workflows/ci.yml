@@ -35,6 +35,7 @@ jobs:
       formulus-formplayer: ${{ steps.filter.outputs.formulus-formplayer }}
       synkronus: ${{ steps.filter.outputs.synkronus }}
       synkronus-cli: ${{ steps.filter.outputs.synkronus-cli }}
+      synkronus-portal: ${{ steps.filter.outputs.synkronus-portal }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -55,6 +56,12 @@ jobs:
               - 'Dockerfile'
             synkronus-cli:
               - 'synkronus-cli/**'
+            synkronus-portal:
+              - 'synkronus-portal/**'
+              - 'synkronus/openapi/**'
+              - 'packages/components/**'
+              - 'packages/tokens/**'
+              - '.github/workflows/ci.yml'
 
   formulus:
     name: Formulus (React Native)
