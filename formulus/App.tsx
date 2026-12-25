@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import {
   NavigationContainer,
   DefaultTheme,
@@ -11,22 +11,26 @@ import {
 } from 'react-native-safe-area-context';
 import { I18nextProvider } from 'react-i18next';
 import 'react-native-url-polyfill/auto';
+import { FormplayerOpenings } from './src/services/FormplayerOpenings';
 import { FormService } from './src/services/FormService';
 import { runAttachmentLayoutMigrationV2 } from './src/services/attachmentStorage';
+import { formOpeningTraces } from './src/diagnostics/FormOpeningTrace';
 import { profileActivity } from './src/profiles/ProfileActivity';
 import { SyncProvider } from './src/contexts/SyncContext';
 import { AppThemeProvider, useAppTheme } from './src/contexts/AppThemeContext';
 import { ConfirmModalProvider } from './src/contexts/ConfirmModalContext';
-import { appEvents, Listener } from './src/webview/FormulusMessageHandlers.ts';
+import {
+  appEvents,
+  Listener,
+  resolveFormOperation,
+} from './src/webview/FormulusMessageHandlers.ts';
 import FormplayerModal, {
   FormplayerModalHandle,
 } from './src/components/FormplayerModal';
 import QRScannerModal from './src/components/QRScannerModal';
-import { qrcodeRequestCoordinator } from './src/services/QrcodeRequestCoordinator';
 import SignatureCaptureModal from './src/components/SignatureCaptureModal';
 import MainAppNavigator from './src/navigation/MainAppNavigator';
 import { FormInitData } from './src/webview/FormulusInterfaceDefinition.ts';
-import { FormSpec } from './src/services';
 import { initFormulusI18n, i18n } from './src/i18n';
 import { DirtyExitGate } from './src/diagnostics/DirtyExitGate';
 
@@ -68,13 +72,15 @@ function AppInner(): React.JSX.Element {
     onResult: (result: unknown) => void;
   } | null>(null);
 
+  const qrOwner = React.useRef<typeof qrScannerData>(null);
+  const signatureOwner = React.useRef<typeof signatureCaptureData>(null);
+
   type FormplayerStackEntry = {
     id: string;
-    formSpec: FormSpec;
+    formType: string;
     params: Record<string, unknown> | null;
     observationId: string | null;
     savedData: Record<string, unknown> | null;
-    operationId: string | null;
     subObservationMode?: boolean;
     skipFinalize?: boolean;
     skipDraftSelection?: boolean;
@@ -95,45 +101,20 @@ function AppInner(): React.JSX.Element {
     return () => profileActivity.setBlocker('open-native-form', false);
   }, [formplayerStack.length, qrScannerVisible, signatureCaptureVisible]);
 
-  const initializeStackEntry = React.useCallback(
-    (entry: FormplayerStackEntry) => {
-      let attempt = 0;
-
-      const tryInitialize = () => {
-        const modalHandle = formplayerModalRefs.current.get(entry.id);
-        if (!modalHandle) {
-          if (attempt < 20) {
-            attempt += 1;
-            setTimeout(tryInitialize, 100);
-          }
-          return;
-        }
-
-        setTimeout(() => {
-          modalHandle.initializeForm(
-            entry.formSpec,
-            entry.params,
-            entry.observationId,
-            entry.savedData,
-            entry.operationId,
-            entry.subObservationMode,
-            entry.skipFinalize,
-            entry.skipDraftSelection,
-          );
-        }, 200);
-      };
-
-      tryInitialize();
-    },
-    [],
+  const [formplayerOpenings] = useState(
+    () => new FormplayerOpenings(resolveFormOperation),
   );
 
-  const closeFormplayerEntry = React.useCallback((entryId: string) => {
-    formplayerModalRefs.current.delete(entryId);
-    setFormplayerStack(current =>
-      current.filter(entry => entry.id !== entryId),
-    );
-  }, []);
+  const closeFormplayerEntry = React.useCallback(
+    (entryId: string) => {
+      formplayerOpenings.close(entryId);
+      formplayerModalRefs.current.delete(entryId);
+      setFormplayerStack(current =>
+        current.filter(entry => entry.id !== entryId),
+      );
+    },
+    [formplayerOpenings],
+  );
 
   useEffect(() => {
     FormService.getInstance();
@@ -147,9 +128,18 @@ function AppInner(): React.JSX.Element {
       fieldId: string;
       onResult: (result: unknown) => void;
     }) => {
+      if (qrOwner.current) {
+        data.onResult({
+          fieldId: data.fieldId,
+          status: 'error',
+          message: 'QR scanner is already open',
+        });
+        return;
+      }
       formplayerModalRefs.current.forEach(handle => {
         handle?.flushDraft();
       });
+      qrOwner.current = data;
       setQrScannerData(data);
       setQrScannerVisible(true);
     };
@@ -158,6 +148,15 @@ function AppInner(): React.JSX.Element {
       fieldId: string;
       onResult: (result: unknown) => void;
     }) => {
+      if (signatureOwner.current) {
+        data.onResult({
+          fieldId: data.fieldId,
+          status: 'error',
+          message: 'Signature capture is already open',
+        });
+        return;
+      }
+      signatureOwner.current = data;
       setSignatureCaptureData(data);
       setSignatureCaptureVisible(true);
     };
@@ -168,90 +167,6 @@ function AppInner(): React.JSX.Element {
       handleOpenSignatureCapture as Listener,
     );
 
-    const handleOpenFormplayer = async (config: FormInitData) => {
-      const {
-        formType,
-        observationId,
-        params,
-        savedData,
-        operationId,
-        subObservationMode: subObservationModeField,
-        skipFinalize: skipFinalizeField,
-        skipDraftSelection: skipDraftSelectionField,
-      } = config;
-      const legacy = config as FormInitData & { returnOnly?: boolean };
-      const subObservationMode =
-        Boolean(subObservationModeField) || Boolean(legacy.returnOnly);
-      const skipFinalize = Boolean(skipFinalizeField);
-      const skipDraftSelection = Boolean(skipDraftSelectionField);
-
-      try {
-        const formService = await FormService.getInstance();
-        const forms = formService.getFormSpecs();
-
-        if (forms.length === 0) {
-          Alert.alert(
-            'No Forms Available',
-            'No forms are available. Please sync forms first.',
-          );
-          return;
-        }
-
-        const formSpec = forms.find(form => form.id === formType);
-        if (!formSpec) {
-          Alert.alert(
-            'Form Not Found',
-            `Form "${formType}" not found. Please sync forms first.`,
-          );
-          return;
-        }
-
-        const entryId =
-          operationId ||
-          `${formType}_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
-        const entry: FormplayerStackEntry = {
-          id: entryId,
-          formSpec,
-          params: params || null,
-          observationId: observationId || null,
-          savedData: savedData || null,
-          operationId: operationId || null,
-          subObservationMode,
-          skipFinalize,
-          skipDraftSelection,
-        };
-
-        setFormplayerStack(current => [...current, entry]);
-        initializeStackEntry(entry);
-      } catch (error) {
-        console.error('[App] Error opening formplayer:', error);
-        Alert.alert(
-          'Error',
-          `Failed to open form: ${
-            error instanceof Error ? error.message : 'Unknown error'
-          }`,
-        );
-      }
-    };
-
-    const handleCloseFormplayer = () => {
-      setFormplayerStack(current => {
-        if (current.length === 0) {
-          return current;
-        }
-        const next = current.slice(0, -1);
-        const removed = current[current.length - 1];
-        formplayerModalRefs.current.delete(removed.id);
-        return next;
-      });
-    };
-
-    appEvents.addListener(
-      'openFormplayerRequested',
-      handleOpenFormplayer as Listener,
-    );
-    appEvents.addListener('closeFormplayer', handleCloseFormplayer);
-
     return () => {
       appEvents.removeListener(
         'openQRScanner',
@@ -261,13 +176,71 @@ function AppInner(): React.JSX.Element {
         'openSignatureCapture',
         handleOpenSignatureCapture as Listener,
       );
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    const handleOpenFormplayer = (config: FormInitData) => {
+      const { operationId, formType } = config;
+      // All open requests originate in startFormplayerOperation.
+      if (!operationId) return;
+
+      const legacy = config as FormInitData & { returnOnly?: boolean };
+      let entry: FormplayerStackEntry | undefined;
+      void formplayerOpenings.open(operationId, formType, {
+        loadSpecs: async () => (await FormService.getInstance()).getFormSpecs(),
+        mount: () => {
+          formOpeningTraces.mark(operationId, 'spec');
+          const mountedEntry: FormplayerStackEntry = {
+            id: operationId,
+            formType,
+            params: config.params || null,
+            observationId: config.observationId || null,
+            savedData: config.savedData || null,
+            subObservationMode: Boolean(
+              config.subObservationMode || legacy.returnOnly,
+            ),
+            skipFinalize: Boolean(config.skipFinalize),
+            skipDraftSelection: Boolean(config.skipDraftSelection),
+          };
+          entry = mountedEntry;
+          setFormplayerStack(current => [...current, mountedEntry]);
+        },
+        getInitializer: isLive => {
+          const currentEntry = entry;
+          const modal = formplayerModalRefs.current.get(operationId);
+          if (!modal || !currentEntry) return undefined;
+          return () =>
+            modal.initializeForm(
+              currentEntry.formType,
+              currentEntry.params,
+              currentEntry.observationId,
+              currentEntry.savedData,
+              currentEntry.subObservationMode,
+              currentEntry.skipFinalize,
+              currentEntry.skipDraftSelection,
+              isLive,
+            );
+        },
+        showFailure: (title, message) => {
+          if (entry) closeFormplayerEntry(operationId);
+          Alert.alert(title, message);
+        },
+      });
+    };
+
+    appEvents.addListener(
+      'openFormplayerRequested',
+      handleOpenFormplayer as Listener,
+    );
+    return () => {
       appEvents.removeListener(
         'openFormplayerRequested',
         handleOpenFormplayer as Listener,
       );
-      appEvents.removeListener('closeFormplayer', handleCloseFormplayer);
+      formplayerOpenings.dispose();
     };
-  }, [closeFormplayerEntry, initializeStackEntry]);
+  }, [closeFormplayerEntry, formplayerOpenings]);
 
   return (
     <>
@@ -282,12 +255,14 @@ function AppInner(): React.JSX.Element {
           <FormplayerModal
             key={entry.id}
             ref={instance => {
-              if (instance) {
+              if (instance && formplayerOpenings.isLive(entry.id)) {
+                formOpeningTraces.mark(entry.id, 'modal');
                 formplayerModalRefs.current.set(entry.id, instance);
               } else {
                 formplayerModalRefs.current.delete(entry.id);
               }
             }}
+            operationId={entry.id}
             visible={true}
             isActive={index === formplayerStack.length - 1}
             onClose={() => {
@@ -300,7 +275,13 @@ function AppInner(): React.JSX.Element {
       <QRScannerModal
         visible={qrScannerVisible}
         onClose={() => {
-          qrcodeRequestCoordinator.cancel(qrScannerData?.fieldId);
+          if (qrOwner.current !== qrScannerData) return;
+          qrOwner.current = null;
+          qrScannerData?.onResult({
+            fieldId: qrScannerData.fieldId,
+            status: 'cancelled',
+            message: 'QR scan cancelled',
+          });
           setQrScannerVisible(false);
           setQrScannerData(null);
         }}
@@ -311,12 +292,16 @@ function AppInner(): React.JSX.Element {
       <SignatureCaptureModal
         visible={signatureCaptureVisible}
         onClose={() => {
+          if (signatureOwner.current !== signatureCaptureData) return;
+          signatureOwner.current = null;
           setSignatureCaptureVisible(false);
           setSignatureCaptureData(null);
         }}
         fieldId={signatureCaptureData?.fieldId || ''}
         onSignatureCapture={(result: unknown) => {
-          signatureCaptureData?.onResult?.(result);
+          if (signatureOwner.current === signatureCaptureData) {
+            signatureCaptureData?.onResult(result);
+          }
         }}
       />
     </>

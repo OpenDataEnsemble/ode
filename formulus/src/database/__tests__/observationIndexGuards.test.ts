@@ -6,14 +6,10 @@
  * never built, was emptied by a database wipe, or cannot represent the value,
  * every predicate simply matches nothing.
  */
-jest.mock(
-  '../../profiles/ProfileActivity',
-  () => ({
-    profileActivity:
-      require('../../services/testUtils/profileMocks').createProfileActivityMock(),
-  }),
-  { virtual: true },
-);
+jest.mock('../../profiles/ProfileActivity', () => ({
+  profileActivity:
+    require('../../services/testUtils/profileMocks').createProfileActivityMock(),
+}));
 
 const configIndexes: Array<Record<string, unknown>> = [];
 

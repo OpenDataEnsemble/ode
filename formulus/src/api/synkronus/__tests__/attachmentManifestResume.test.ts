@@ -8,27 +8,18 @@ jest.mock('../../../diagnostics/logger', () => ({
     breadcrumb: jest.fn(async () => {}),
   },
 }));
-jest.mock(
-  '../../../profiles/ProfileRuntime',
-  () => ({ getActiveProfile: () => ({ serverUrl: 'https://example.test' }) }),
-  { virtual: true },
-);
+jest.mock('../../../profiles/ProfileRuntime', () => ({
+  getActiveProfile: () => ({ serverUrl: 'https://example.test' }),
+}));
 
-jest.mock(
-  '../../../profiles/ProfileActivity',
-  () => ({
-    profileActivity:
-      require('../../../services/testUtils/profileMocks').createProfileActivityMock(),
-  }),
-  { virtual: true },
-);
-jest.mock(
-  '../../../profiles/ProfilePaths',
-  () =>
-    require('../../../services/testUtils/profileMocks').createProfilePathsMock(
-      '/profiles/test',
-    ),
-  { virtual: true },
+jest.mock('../../../profiles/ProfileActivity', () => ({
+  profileActivity:
+    require('../../../services/testUtils/profileMocks').createProfileActivityMock(),
+}));
+jest.mock('../../../profiles/ProfilePaths', () =>
+  require('../../../services/testUtils/profileMocks').createProfilePathsMock(
+    '/profiles/test',
+  ),
 );
 jest.mock('../../../services/ServerConfigService', () => ({
   serverConfigService: { getServerUrl: async () => 'https://example.test' },
