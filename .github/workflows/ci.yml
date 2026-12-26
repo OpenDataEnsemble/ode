@@ -35,6 +35,7 @@ jobs:
       formulus-formplayer: ${{ steps.filter.outputs.formulus-formplayer }}
       synkronus: ${{ steps.filter.outputs.synkronus }}
       synkronus-cli: ${{ steps.filter.outputs.synkronus-cli }}
+      winget: ${{ steps.filter.outputs.winget }}
       synkronus-portal: ${{ steps.filter.outputs.synkronus-portal }}
     steps:
       - name: Checkout repository
@@ -56,6 +57,10 @@ jobs:
               - 'Dockerfile'
             synkronus-cli:
               - 'synkronus-cli/**'
+            winget:
+              - 'scripts/generate-synkronus-winget.py'
+              - 'scripts/test-generate-synkronus-winget.py'
+              - '.github/workflows/ci.yml'
             synkronus-portal:
               - 'synkronus-portal/**'
               - 'synkronus/openapi/**'
@@ -310,10 +315,23 @@ jobs:
       - name: Build
         run: pnpm run build
 
+  winget:
+    name: Synkronus CLI (WinGet)
+    runs-on: ubuntu-latest
+    needs: changes
+    if: ${{ needs.changes.outputs.winget == 'true' || github.event_name == 'workflow_dispatch' }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Run WinGet manifest tests
+        run: python3 scripts/test-generate-synkronus-winget.py -v
+
   ci-summary:
     name: CI Summary
     runs-on: ubuntu-latest
-    needs: [formulus, formulus-formplayer, synkronus, synkronus-cli, synkronus-portal]
+    needs: [formulus, formulus-formplayer, synkronus, synkronus-cli, synkronus-portal, winget]
     if: always()
 
     steps:
@@ -326,6 +344,7 @@ jobs:
           echo "| Formulus Formplayer | ${{ needs.formulus-formplayer.result }} |" >> $GITHUB_STEP_SUMMARY
           echo "| Synkronus | ${{ needs.synkronus.result }} |" >> $GITHUB_STEP_SUMMARY
           echo "| Synkronus CLI | ${{ needs.synkronus-cli.result }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Synkronus CLI (WinGet) | ${{ needs.winget.result }} |" >> $GITHUB_STEP_SUMMARY
           echo "| Synkronus Portal | ${{ needs.synkronus-portal.result }} |" >> $GITHUB_STEP_SUMMARY
           if [ "${{ needs.formulus.result }}" == "failure" ]; then exit 1; fi
           if [ "${{ needs.formulus-formplayer.result }}" == "failure" ]; then exit 1; fi
@@ -333,4 +352,6 @@ jobs:
           if [ "${{ needs.synkronus-cli.result }}" == "failure" ]; then exit 1; fi
           if [ "${{ needs.synkronus-portal.result }}" == "failure" ]; then exit 1; fi
           if [ "${{ needs.synkronus-portal.result }}" == "cancelled" ]; then exit 1; fi
+          if [ "${{ needs.winget.result }}" == "failure" ]; then exit 1; fi
+          if [ "${{ needs.winget.result }}" == "cancelled" ]; then exit 1; fi
           echo "✅ All CI checks passed!"
