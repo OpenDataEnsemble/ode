@@ -44,10 +44,10 @@ func (h *Handler) CreateUserHandler(w http.ResponseWriter, r *http.Request) {
 		SendErrorResponse(w, http.StatusBadRequest, err, err.Error())
 		return
 	}
-	w.WriteHeader(http.StatusCreated)
-	if err := json.NewEncoder(w).Encode(UserResponse{Username: newUser.Username, Role: newUser.Role}); err != nil {
-		h.log.Error("Failed to encode user response", "error", err)
-	}
+	SendJSONResponse(w, http.StatusCreated, UserResponse{
+		Username: newUser.Username,
+		Role:     newUser.Role,
+	})
 }
 
 // DeleteUserHandler handles DELETE /users/delete/{username} (admin only)
