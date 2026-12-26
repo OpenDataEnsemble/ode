@@ -17,6 +17,14 @@ import { useScreenShellStyle } from '../hooks/useScreenShellStyle';
 
 import { useProfiles } from '../navigation/useProfiles';
 import { transitionToProfiles } from '../navigation/ProfileNavigationIntent';
+import { profileActivity } from '../profiles/ProfileActivity';
+import { getActiveProfile } from '../profiles/ProfileRuntime';
+import {
+  isRateLimitedError,
+  isVersionMismatchError,
+  login,
+} from '../api/synkronus/Auth';
+import { serverConfigService } from '../services/ServerConfigService';
 import { profileRegistry } from '../profiles/ProfileRegistry';
 import { switchProfile, deleteProfile } from '../profiles/ProfileTransitions';
 import { ToastService } from '../services/ToastService';
@@ -109,6 +117,7 @@ const ProfilesScreen = () => {
     serverUrl: string;
     username: string;
     password: string;
+    signInFromQR: boolean;
   }) => {
     if (!editor || !editor.label.trim()) return;
     const created = await profileRegistry.add(editor.label.trim(), {
@@ -132,6 +141,37 @@ const ProfilesScreen = () => {
       await transitionToProfiles(() => switchProfile(created.id), created.id);
     } catch {
       throw new ProfileUIError('profiles.addSwitchFailed');
+    }
+    const isCreatedConnectionActive = () => {
+      const active = getActiveProfile();
+      return (
+        active.id === created.id && active.serverUrl === connection.serverUrl
+      );
+    };
+    if (!connection.signInFromQR || !isCreatedConnectionActive()) return;
+
+    ToastService.showShort(t('settings.loggingIn'));
+    try {
+      await profileActivity.run('Sign in to new profile', async () => {
+        const healthy = await serverConfigService.isHealthEndpointOk(
+          connection.serverUrl,
+        );
+        if (!isCreatedConnectionActive()) return;
+        if (!healthy) throw new ProfileUIError('profiles.healthFailed');
+        await login(connection.username, connection.password);
+        if (isCreatedConnectionActive()) {
+          ToastService.showShort(t('settings.loginSuccess'));
+        }
+      });
+    } catch (error) {
+      if (isCreatedConnectionActive()) {
+        const fallbackKey = isVersionMismatchError(error)
+          ? 'profiles.versionMismatch'
+          : isRateLimitedError(error)
+            ? 'settings.loginThrottled'
+            : 'profiles.loginFailed';
+        ToastService.showLong(t(profileErrorKey(error, fallbackKey)));
+      }
     }
   };
 
