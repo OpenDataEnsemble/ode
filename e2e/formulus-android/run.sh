@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]] || exit 1
+apk="$RUNNER_TEMP/formulus-debug.apk"
+[[ -s "$apk" ]] || { echo "::error::Missing the Formulus debug APK from the build job."; exit 1; }
 sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:?Android SDK is missing}}"
 # The SDK used by Gradle can be installed without its tools being on PATH.
 export PATH="$sdk/cmdline-tools/latest/bin:$sdk/platform-tools:$sdk/emulator:$PATH"
@@ -38,7 +40,10 @@ trap cleanup EXIT
 deadline=$((SECONDS + 300))
 while true; do
   if ! kill -0 "$emulator" 2>/dev/null; then
-    echo "::error::The emulator exited before Android finished starting."
+    status=0
+    wait "$emulator" || status=$?
+    reason=$(grep -Ei 'PANIC|FATAL|ERROR' "$RUNNER_TEMP/emulator.log" | tail -n 1 || true)
+    echo "::error::The emulator exited before Android finished starting (exit $status). ${reason:-Check the emulator log.}"
     exit 1
   fi
   state=$(timeout 5 "${device[@]}" get-state 2>/dev/null || true)
@@ -54,7 +59,7 @@ while true; do
 done
 "${device[@]}" shell input keyevent KEYCODE_WAKEUP
 "${device[@]}" shell wm dismiss-keyguard
-"${device[@]}" install -g formulus/android/app/build/outputs/apk/debug/*.apk
+"${device[@]}" install -g "$apk"
 
 # Seed only the new debug install. First launch migrates these into its default profile.
 app=org.opendataensemble.formulus

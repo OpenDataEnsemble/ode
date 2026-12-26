@@ -2,6 +2,8 @@
 
 Open the **Formulus UI** check on a pull request or run it on a selected branch. It packages Formulus and the checked-out Formplayer in a debug APK and verifies that both are present before starting a fresh Android 35 emulator. The app runs without a Metro server. First launch moves a synthetic offline app and form into the default profile. The button opens the form through the injected Formulus API.
 
+The emulator runs on a separate machine so the native build and Gradle caches do not compete with the Android device for disk space. Re-running just the failed emulator job uses the same debug APK from that workflow run. If the APK has expired, re-run both jobs.
+
 If Android fails to start, check the emulator log, available disk space and ADB device list at the end of the failed step. Screenshots are available only once the test reaches the app. A passing run requires all four images.
 
 Review the artifact for the tested commit within seven days. Record the run link, commit and result in the release checklist.
