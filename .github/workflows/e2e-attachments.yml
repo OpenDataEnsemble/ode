@@ -1,106 +1,82 @@
-# E2E attachment-sync harness (skeleton).
-#
-# Intentionally runs on `workflow_dispatch` ONLY. The jobs below stand
-# up the Compose rig and the language runtimes the eventual tests will
-# need, then exit 0. They pin the shape of the CI integration so that
-# wiring in real tests is a drop-in change.
-#
-# See e2e/README.md for the three-layer test design.
-
-name: E2E — attachments
+name: E2E - attachments
 
 on:
   workflow_dispatch:
-  # When the layer 1 contract tests land, enable this:
-  # pull_request:
-  #   paths:
-  #     - 'synkronus/**'
-  #     - 'synkronus-cli/**'
-  #     - 'e2e/**'
-  #     - '.github/workflows/e2e-attachments.yml'
+  workflow_call:
+  push:
+    branches: ['release/**']
+    tags: ['v*']
 
 permissions:
   contents: read
 
-concurrency:
-  group: e2e-attachments-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
-  contract:
-    name: Layer 1 — Synkronus contract
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
-        with:
-          go-version-file: synkronus/go.mod
-          cache: true
-
-      - name: Start Compose (postgres + synkronus)
-        run: |
-          docker compose \
-            -f docker-compose.yml \
-            -f e2e/docker-compose.e2e.yml \
-            --profile e2e up --build --wait
-
-      - name: Smoke — /health responds
-        env:
-          SYNKRONUS_HOST_PORT: 18080
-        run: |
-          curl --fail --retry 10 --retry-delay 2 --retry-connrefused \
-            "http://127.0.0.1:${SYNKRONUS_HOST_PORT}/health"
-
-      # TODO: replace with `go test ./e2e/contracts/... -tags=e2e` once
-      # the contract package lands.
-      - name: Contract tests (placeholder)
-        run: echo "No contract tests wired yet — see e2e/README.md"
-
-      - name: Tear down Compose
-        if: always()
-        run: |
-          docker compose \
-            -f docker-compose.yml \
-            -f e2e/docker-compose.e2e.yml \
-            --profile e2e down -v
-
-  headless:
-    name: Layer 2 — Formulus headless
+  attachments:
+    name: Synkronus API and Formulus upload recovery
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    needs: contract
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: ode_e2e
+          POSTGRES_PASSWORD: disposable-ci-only
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U postgres -d ode_e2e"
+          --health-interval 2s --health-timeout 5s --health-retries 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: synkronus/go.mod
+          cache-dependency-path: synkronus/go.sum
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
         with:
           version: 11.29.1
 
-      - name: Set up Node
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: 20
+          node-version: '24'
+          cache: pnpm
+          cache-dependency-path: formulus/pnpm-lock.yaml
 
-      - name: Start Compose (postgres + synkronus)
+      - name: Prepare the mobile service tests
         run: |
-          docker compose \
-            -f docker-compose.yml \
-            -f e2e/docker-compose.e2e.yml \
-            --profile e2e up --build --wait
+          pnpm --dir packages/tokens install --frozen-lockfile
+          pnpm --dir packages/tokens run build
+          pnpm --dir formulus install --frozen-lockfile
 
-      # TODO: replace with `pnpm --dir e2e/headless test` once the
-      # headless harness lands.
-      - name: Headless tests (placeholder)
-        run: echo "No headless tests wired yet — see e2e/README.md"
-
-      - name: Tear down Compose
-        if: always()
+      - name: Run both suites against the checked-out server
+        env:
+          PGPORT: ${{ job.services.postgres.ports[5432] }}
         run: |
-          docker compose \
-            -f docker-compose.yml \
-            -f e2e/docker-compose.e2e.yml \
-            --profile e2e down -v
+          set -euo pipefail
+          bin="$RUNNER_TEMP/ode-e2e"
+          mkdir "$bin"
+          (cd synkronus && go build -o "$bin/synkronus" ./cmd/synkronus)
+          export ODE_E2E_PASSWORD="$(openssl rand -hex 24)"
+          DB_CONNECTION="postgres://postgres:disposable-ci-only@127.0.0.1:$PGPORT/ode_e2e?sslmode=disable" \
+            ADMIN_USERNAME=ode_e2e ADMIN_PASSWORD="$ODE_E2E_PASSWORD" \
+            PORT=18080 JWT_SECRET="$(openssl rand -hex 32)" \
+            "$bin/synkronus" > "$bin/server.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; wait "$pid" || true' EXIT
+          curl -fsS --retry 15 --retry-delay 2 --retry-connrefused --max-time 5 \
+            http://127.0.0.1:18080/health > /dev/null
+          kill -0 "$pid"
+          echo "Attachment checks for $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          node --test --test-reporter=tap e2e/contracts/attachments.test.mjs | tee "$bin/contract.tap"
+          grep -Eq '^# pass [1-9][0-9]*$' "$bin/contract.tap"
+          grep -qx '# todo 0' "$bin/contract.tap"
+          grep -qx '# skipped 0' "$bin/contract.tap"
+          grep '^# pass ' "$bin/contract.tap" | sed 's/^# pass /Server tests passed: /' >> "$GITHUB_STEP_SUMMARY"
+          pnpm --dir formulus exec jest --ci --runInBand --testMatch '**/e2e/attachmentQueue.js' \
+            --json --outputFile="$bin/client.json"
+          jq -e '.success and .numPassedTests > 0 and .numPendingTests == 0 and .numTodoTests == 0' "$bin/client.json"
+          jq -r '"Client tests passed: \(.numPassedTests)"' "$bin/client.json" >> "$GITHUB_STEP_SUMMARY"
