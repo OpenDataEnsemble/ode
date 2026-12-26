@@ -129,14 +129,45 @@ def verify_snapshots(journal, before, updated, restored,
     }
 
 
+def export_type(value):
+    # Synkronus writes homogeneous numeric columns as Parquet Float64.
+    return float if type(value) in (int, float) else type(value)
+
+
+def matches_export_value(expected, actual, column_types):
+    if expected is None:
+        return actual is None
+    if isinstance(expected, (dict, list)):
+        if not isinstance(actual, str):
+            return False
+        try:
+            decoded = json.loads(actual)
+        except ValueError:
+            return False
+        return json.dumps(decoded, sort_keys=True) == json.dumps(
+            expected, sort_keys=True
+        )
+    if len(column_types) > 1 and not isinstance(expected, str):
+        # Mixed JSON types in a form column are exported as PostgreSQL text.
+        return isinstance(actual, str) and actual == json.dumps(expected)
+    return export_type(actual) is export_type(expected) and actual == expected
+
+
 def verify_export_rows(journal, rows):
-    """Verify exported IDs, form versions and attachment ownership."""
+    """Verify exported observation fields and attachment ownership."""
     expected = record_index(journal["records"])
     originals = set(journal["originals"])
     seen = set()
     references = set()
 
-    for row in rows:
+    column_types = {}
+    for record in expected.values():
+        for key, value in record["data"].items():
+            column_types.setdefault((record["form_type"], key), set()).add(
+                export_type(value)
+            )
+
+    for row_number, row in enumerate(rows, start=1):
         identifier = str(row["observation_id"])
 
         require(
@@ -185,6 +216,19 @@ def verify_export_rows(journal, rows):
                     row.get(f"data_{key}") == value,
                     "Exported attachment field changed.",
                 )
+
+        for key, value in record["data"].items():
+            column = f"data_{key}"
+            require(
+                column in row,
+                f"Exported row {row_number} is missing field {key!r}.",
+            )
+            require(
+                matches_export_value(
+                    value, row[column], column_types[(record["form_type"], key)]
+                ),
+                f"Exported row {row_number} changed value or type for field {key!r}.",
+            )
 
         references.update(actual_refs)
 

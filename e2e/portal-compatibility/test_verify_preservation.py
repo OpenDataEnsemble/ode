@@ -18,6 +18,9 @@ class PreservationTests(unittest.TestCase):
             "data": {
                 "profile": "A",
                 "photo": "attachment-a",
+                "rating": 4,
+                "notes": None,
+                "details": {"complete": True},
             },
             "deleted": False,
         }
@@ -63,6 +66,9 @@ class PreservationTests(unittest.TestCase):
             "form_version": 1,
             "data_profile": "A",
             "data_photo": "attachment-a",
+            "data_rating": 4.0,
+            "data_notes": None,
+            "data_details": '{"complete": true}',
         }
 
     def verify(self):
@@ -121,6 +127,26 @@ class PreservationTests(unittest.TestCase):
     def test_accepts_matching_export(self):
         result = verify_export_rows(self.journal, [self.row])
         self.assertTrue(result["export_contents_verified"])
+
+    def test_rejects_changed_exported_field_value(self):
+        for changed in (5.0, "4", True):
+            with self.subTest(changed=changed):
+                self.row["data_rating"] = changed
+                with self.assertRaisesRegex(ValueError, "value or type.*rating"):
+                    verify_export_rows(self.journal, [self.row])
+
+    def test_rejects_missing_exported_field(self):
+        for column in ("data_rating", "data_notes"):
+            with self.subTest(column=column):
+                row = self.row.copy()
+                del row[column]
+                with self.assertRaisesRegex(ValueError, f"missing.*{column[5:]}"):
+                    verify_export_rows(self.journal, [row])
+
+    def test_rejects_changed_nested_exported_field_type(self):
+        self.row["data_details"] = '{"complete": 1}'
+        with self.assertRaisesRegex(ValueError, "value or type.*details"):
+            verify_export_rows(self.journal, [self.row])
 
     def test_rejects_duplicate_export_rows(self):
         with self.assertRaisesRegex(ValueError, "Duplicate"):

@@ -65,8 +65,10 @@ Example:
       --updated-version 0002
 
 Add --parquet /private/export.parquet to verify exported
-observation identities, form versions, profile markers and
-attachment references. ZIP exports containing Parquet tables
+observation identities, form versions, profile markers,
+attachment references and expected field values. An expected null field
+must still have a column; the verifier accounts for Parquet numeric
+columns and JSON values exported as text. ZIP exports containing Parquet tables
 are also supported. PyArrow is required for this optional check.
 
 The verifier makes no network requests and does not mutate the
