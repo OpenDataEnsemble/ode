@@ -243,3 +243,5 @@ Copy the table into the tracking issue for each release. Keep the names, dates, 
 6. Require 72 hours of active testing after the last material change. Record open risks and two maintainers' decisions. Hold for data loss, missing evidence or unresolved critical or high severity regressions. For example, if an upload retry changes a hash, preserve the sample, link the fix, prepare a new candidate and rerun the checks and testing window before reconsidering.
 7. Verify the public docs, privacy links, store screenshots and signed downloads. Record each store, beta and direct download separately. Warn operators following moving tags before publication.
 8. At launch, 24 hours, 72 hours and one week, check installs, crashes, sign-in, sync and pending uploads. Record incidents and owners. Merge release corrections back into `dev`.
+
+Use the [candidate build record](documentation/release-candidate-build-record.md) to collect the exact build list and check the recorded attachment results.
