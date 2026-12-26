@@ -198,3 +198,16 @@ unchanged.
 
 See [Apple build uploads](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds/)
 and [Tauri App Store distribution](https://v2.tauri.app/distribute/app-store/).
+
+## Tester onboarding and acceptance
+
+The shared [TestFlight tester guide](../../docs/docs/community/testflight-testing.md)
+covers Formulus on iOS and ODE Desktop on macOS, including
+separate invitations, sample synchronization, physical-device
+acceptance, build expiry and structured feedback.
+
+Use that guide for tester-facing instructions. Keep signing,
+packaging and publisher procedures in this document.
+
+Formulus device distribution remains subject to the authorized
+distribution route tracked in issue #1142.
