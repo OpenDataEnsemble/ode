@@ -28,3 +28,31 @@ exercise installation, the `synk` alias, upgrade and removal in a disposable
 environment. See [Microsoft's manifest and validation guidance](https://learn.microsoft.com/en-us/windows/package-manager/package/winget-validation).
 Generation does not publish anything. The [manual CLI installation](../synkronus-cli/README.md)
 remains available while ownership and native validation are pending.
+
+## Continuous integration
+
+The `Synkronus CLI (WinGet)` job in the main CI workflow runs the
+manifest regression tests when the generator, its tests, or the
+workflow changes. Manual CI runs also execute these tests.
+
+The CI Summary reports the WinGet job result and fails when that
+job fails or is cancelled.
+
+These tests use synthetic release metadata and do not require
+network access or a Windows runner. Native WinGet validation and
+installation testing remain separate acceptance requirements.
+
+## Publication follow-up
+
+Actual package publication is a separate step under
+[issue #518](https://github.com/OpenDataEnsemble/ode/issues/518).
+
+Before submitting manifests to a shared WinGet source:
+
+- Confirm the package identifier and publisher ownership.
+- Agree on the public or private publication destination.
+- Verify stable release assets and their SHA-256 digests.
+- Complete native Windows validation for x64 and arm64.
+- Agree on the release automation and maintenance responsibilities.
+
+Automatic publication is not enabled by this workflow.
