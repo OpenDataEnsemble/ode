@@ -4,6 +4,7 @@ Tools for creating, managing, seeding and validating isolated Synkronus release-
 
 ## Requirements
 
+- Linux with POSIX file permissions
 - Python 3
 - Podman and podman-compose
 - Access to required container images
@@ -58,6 +59,11 @@ Ambiguous reset outcomes must be investigated. Never automatically retry a destr
     PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s e2e/release-testing -p "test_*.py" -v
 
 ## Security and limitations
+
+The workflow and permission assertions are verified on Linux. Run them on a
+filesystem that enforces POSIX owner-only modes. Native Windows has not been
+validated, and Windows ACLs do not provide the same mode-bit check. On Windows,
+use a Linux VM with the run directories on its Linux filesystem.
 
 - Use synthetic data only.
 - Keep credentials and private run configurations outside Git.
