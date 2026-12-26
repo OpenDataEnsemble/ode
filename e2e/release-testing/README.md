@@ -26,14 +26,26 @@ Each environment has independent PostgreSQL and application-data volumes.
     python3 e2e/release-testing/manage.py --run-dir /path/to/release-a status
     python3 e2e/release-testing/manage.py --run-dir /path/to/release-a verify
 
-## 4. Seed synthetic data
+## 4. Provision and verify test accounts
+
+After both environments are healthy, provision their separate accounts. The tool
+authenticates with each run's bootstrap administrator, creates the test accounts
+and verifies their permissions. Seeding signs in with the field account from
+that run's private `accounts.json`.
+
+    python3 e2e/release-testing/accounts.py provision --run-dir /path/to/release-a --confirm-run release-a
+    python3 e2e/release-testing/accounts.py provision --run-dir /path/to/release-b --confirm-run release-b
+
+Proceed when both commands pass. Keep `accounts.json` in its private run directory.
+
+## 5. Seed synthetic data
 
 Prepare a validated fixture directory containing sample.json and its originals directory.
 
     python3 e2e/release-testing/seed.py --run-dir /path/to/release-a --fixture /path/to/fixture --profile A --generation 1 --confirm-run release-a
     python3 e2e/release-testing/seed.py --run-dir /path/to/release-b --fixture /path/to/fixture --profile B --generation 1 --confirm-run release-b
 
-## 5. Rehearse a protected reset
+## 6. Rehearse a protected reset
 
     python3 e2e/release-testing/reset.py --target /path/to/release-a --control /path/to/release-b --fixture /path/to/fixture --generation 1 --confirm-run release-a
 
@@ -41,7 +53,7 @@ The reset procedure verifies environment identities, records the original state,
 
 Ambiguous reset outcomes must be investigated. Never automatically retry a destructive reset.
 
-## 6. Run regression tests
+## 7. Run regression tests
 
     PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s e2e/release-testing -p "test_*.py" -v
 
