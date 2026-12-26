@@ -17,7 +17,7 @@ Choose the installation method that fits your role:
 
 | Method | Best for |
 |--------|----------|
-| **GitHub Release** | Data stewards and app authors who want a ready-to-run installer |
+| **Official downloads** | Data stewards and app authors who want a ready-to-run installer |
 | **Build from source** | Contributors and early adopters working from the ODE monorepo |
 
 ## System requirements
@@ -28,40 +28,38 @@ Choose the installation method that fits your role:
 | **macOS** | Recent macOS; Xcode command-line tools for source builds |
 | **Linux** | WebKitGTK and related packages per [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) |
 
-## Method 1: GitHub Releases (recommended)
+## Method 1: Download the application (recommended)
 
-1. Open [Downloads](/downloads) to download the installer matched to your platform, or open [OpenDataEnsemble/ode releases](https://github.com/OpenDataEnsemble/ode/releases).
-2. Select the latest stable release.
-3. Download the artifact for your platform:
+Open [Downloads](/downloads#ode-desktop) and choose your platform.
 
-   | Platform | Typical artifact |
-   |----------|------------------|
-   | Windows | `.msi` installer |
-   | macOS | Universal `.dmg` for Intel and Apple silicon |
-   | Linux | AppImage, `.deb`, or similar |
+### Windows
 
-4. On macOS, follow the steps below. On Windows or Linux, run the installer or extract the bundle and launch **ODE Desktop**.
+1. Select **Download for Windows**. The official Microsoft Store Web Installer is downloaded directly.
+2. Open the downloaded installer. It selects the appropriate x64 or ARM64 package for your PC and installs ODE Desktop.
+3. Launch **ODE Desktop** from the Start menu. The Microsoft Store manages updates.
 
-### Installing on a Mac
+If you have already installed an older standalone installer, back up your workspace and settings before changing distribution channels.
 
-1. Choose **macOS — Universal**. Older releases may have separate downloads. In **Apple menu → About This Mac**, choose the Apple silicon download for a Mac with an Apple chip or the Intel download for an Intel processor.
+### macOS
+
+1. Select **Download for Mac** when the notarized installer is available. The universal disk image supports both Intel and Apple silicon.
 2. Open the disk image and drag **ODE Desktop** into **Applications**.
-3. Eject the disk image and launch **ODE Desktop** from **Applications**.
+3. Eject the disk image and launch **ODE Desktop** from **Applications**. macOS may ask you to confirm opening an internet download.
 
-To check a universal download, save the DMG and its matching `.dmg.sha256` file from the same GitHub release into Downloads. In Terminal, replace `VERSION` with the version in the filename and run
+To verify the DMG checksum, save the DMG and its matching `.dmg.sha256` file from the same release into Downloads. In Terminal, replace `VERSION` with the version in the filename and run:
 
 ```bash
 cd ~/Downloads
-shasum -a 256 -c ode-desktop-darwin-universal-VERSION.dmg.sha256
+shasum -a 256 -c ode-desktop-darwin-universal-VERSION-notarized.dmg.sha256
 ```
 
-The result should end in `OK`. Stop if the checksum fails. A matching checksum verifies the file against the supplied digest. It does not establish the publisher's identity.
+The result should end in `OK`. Stop if the checksum fails. A checksum confirms the file matches the supplied digest; it does not by itself establish the publisher's identity.
 
-### If macOS blocks the app
+If a notarized Mac download is not yet available, older releases remain accessible as alternative downloads, but may trigger Gatekeeper warnings. Do not bypass malware or damaged-app warnings. Contact [ODE support](/docs/community/getting-help) if a download is blocked. Leave security protections enabled.
 
-Ad-hoc builds can trigger an alert that Apple could not verify the app. Only if you trust the source and have verified the download, try opening the app once, then use **System Settings → Privacy & Security → Open Anyway** for ODE Desktop. On a managed Mac, contact your IT team if that option is unavailable.
+### Linux and alternative installers
 
-If macOS reports damage or malware, stop and contact [ODE support](/docs/community/getting-help). Leave Gatekeeper enabled. See [Apple's guidance for opening downloaded apps](https://support.apple.com/102445).
+[GitHub Releases](https://github.com/OpenDataEnsemble/ode/releases) provides AppImage, DEB and RPM packages, and older standalone Windows and Mac installers. Choose the appropriate architecture. Standalone Windows installers may trigger SmartScreen warnings, including when newly signed; prefer the Store Web Installer where available.
 
 :::note Installer script
 
@@ -131,3 +129,9 @@ pnpm tauri dev
 | Sync authentication fails | Verify server URL and credentials on **Profiles**; check server reachability on **Sync** |
 
 For more help, see [Getting Help](/docs/community/getting-help) or the [forum](https://forum.opendataensemble.org).
+
+## TestFlight beta testing
+
+Approved macOS beta builds are distributed separately from stable Desktop downloads.
+
+See [Testing with TestFlight](../../community/testflight-testing.md) for eligibility, installation, sample synchronization and feedback procedures.

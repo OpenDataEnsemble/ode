@@ -35,6 +35,7 @@ jobs:
       formulus-formplayer: ${{ steps.filter.outputs.formulus-formplayer }}
       synkronus: ${{ steps.filter.outputs.synkronus }}
       synkronus-cli: ${{ steps.filter.outputs.synkronus-cli }}
+      synkronus-portal: ${{ steps.filter.outputs.synkronus-portal }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -55,6 +56,12 @@ jobs:
               - 'Dockerfile'
             synkronus-cli:
               - 'synkronus-cli/**'
+            synkronus-portal:
+              - 'synkronus-portal/**'
+              - 'synkronus/openapi/**'
+              - 'packages/components/**'
+              - 'packages/tokens/**'
+              - '.github/workflows/ci.yml'
 
   formulus:
     name: Formulus (React Native)
@@ -71,9 +78,9 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
         with:
-          version: 11.22.0
+          version: 11.29.1
 
       - name: Set up Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -114,9 +121,9 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
         with:
-          version: 11.22.0
+          version: 11.29.1
 
       - name: Set up Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -163,7 +170,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Setup Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version: ${{ env.GO_VERSION }}
           cache-dependency-path: synkronus/go.sum
@@ -215,7 +222,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Setup Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version: ${{ env.GO_VERSION }}
           cache-dependency-path: synkronus-cli/go.sum
@@ -243,10 +250,70 @@ jobs:
       - name: Build
         run: go build -v ./cmd/synkronus
 
+  synkronus-portal:
+    name: Synkronus Portal (React Web)
+    runs-on: ubuntu-latest
+    needs: changes
+    if: ${{ needs.changes.outputs.synkronus-portal == 'true' || github.event_name == 'workflow_dispatch' }}
+
+    defaults:
+      run:
+        working-directory: ./synkronus-portal
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        with:
+          version: 11.29.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+          cache-dependency-path: |
+            packages/tokens/pnpm-lock.yaml
+            packages/components/pnpm-lock.yaml
+            synkronus-portal/pnpm-lock.yaml
+
+      - name: Set up Java
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install and build @ode/tokens
+        working-directory: packages/tokens
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm run build
+
+      - name: Install shared components
+        working-directory: packages/components
+        run: pnpm install --frozen-lockfile
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Generate API client
+        run: pnpm run generate:api
+
+      - name: Run linter
+        run: pnpm run lint
+
+      - name: Run tests
+        run: pnpm run test
+
+      - name: Build
+        run: pnpm run build
+
   ci-summary:
     name: CI Summary
     runs-on: ubuntu-latest
-    needs: [formulus, formulus-formplayer, synkronus, synkronus-cli]
+    needs: [formulus, formulus-formplayer, synkronus, synkronus-cli, synkronus-portal]
     if: always()
 
     steps:
@@ -259,8 +326,11 @@ jobs:
           echo "| Formulus Formplayer | ${{ needs.formulus-formplayer.result }} |" >> $GITHUB_STEP_SUMMARY
           echo "| Synkronus | ${{ needs.synkronus.result }} |" >> $GITHUB_STEP_SUMMARY
           echo "| Synkronus CLI | ${{ needs.synkronus-cli.result }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Synkronus Portal | ${{ needs.synkronus-portal.result }} |" >> $GITHUB_STEP_SUMMARY
           if [ "${{ needs.formulus.result }}" == "failure" ]; then exit 1; fi
           if [ "${{ needs.formulus-formplayer.result }}" == "failure" ]; then exit 1; fi
           if [ "${{ needs.synkronus.result }}" == "failure" ]; then exit 1; fi
           if [ "${{ needs.synkronus-cli.result }}" == "failure" ]; then exit 1; fi
+          if [ "${{ needs.synkronus-portal.result }}" == "failure" ]; then exit 1; fi
+          if [ "${{ needs.synkronus-portal.result }}" == "cancelled" ]; then exit 1; fi
           echo "✅ All CI checks passed!"

@@ -61,3 +61,25 @@ func TestListUsersParsesSuccessfulJSONResponse(t *testing.T) {
 		t.Errorf("expected role admin, got %s", users[0].Role)
 	}
 }
+
+func TestDeleteUserRequest(t *testing.T) {
+	for _, tc := range []struct{ username, path string }{
+		{"fixture", "/api/users/delete/fixture"},
+		{"fixture name", "/api/users/delete/fixture%20name"},
+	} {
+		req, err := generated.NewDeleteUserRequest("https://example.invalid", tc.username,
+			&generated.DeleteUserParams{XOdeVersion: "1.0.0"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if req.Method != http.MethodDelete {
+			t.Errorf("expected DELETE, got %s", req.Method)
+		}
+		if got := req.URL.EscapedPath(); got != tc.path {
+			t.Errorf("expected path %s, got %s", tc.path, got)
+		}
+		if got := req.Header.Get("x-ode-version"); got != "1.0.0" {
+			t.Errorf("expected x-ode-version 1.0.0, got %q", got)
+		}
+	}
+}

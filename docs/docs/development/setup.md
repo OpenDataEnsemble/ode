@@ -10,8 +10,8 @@ Complete guide to setting up a development environment for ODE.
 
 Before setting up the development environment, ensure you have:
 
-- **Node.js** 20.0 or higher
-- **pnpm** 10.33.2 (ODE pins this via `packageManager` in each package; enable with [Corepack](https://nodejs.org/api/corepack.html): `corepack enable && corepack prepare pnpm@10.33.2 --activate`)
+- **Node.js** 22.13 or higher for the pinned pnpm version
+- **pnpm** 11.29.1, as pinned in the `packageManager` field of the JavaScript package manifests. Install [Corepack](https://github.com/nodejs/corepack) if it is not already available, then run `corepack enable`.
 - **Go** 1.24 or higher (for server and CLI development)
 - **PostgreSQL** 13.0 or higher (for server development)
 - **Git** for version control
@@ -28,14 +28,31 @@ ode/
 ├── synkronus/            # Go backend server
 ├── synkronus-cli/        # Go command-line utility
 ├── synkronus-portal/     # React web portal
+├── desktop/              # ODE desktop client (Tauri + React + Rust)
+├── docs/                 # Docusaurus documentation site
 └── packages/
     ├── tokens/           # Design tokens package
     └── components/       # Shared UI components
 ```
 
+For component-specific setup instructions, see:
+
+- [ODE Desktop README](https://github.com/OpenDataEnsemble/ode/blob/dev/desktop/README.md) — desktop client prerequisites, development, and build commands.
+- [Documentation site README](https://github.com/OpenDataEnsemble/ode/blob/dev/docs/README.md) — documentation structure, local development, and validation.
+
 ## Package manager (pnpm)
 
-ODE JavaScript/TypeScript packages use **pnpm** (`pnpm@10.33.2` via Corepack) with a **per-package** `pnpm-lock.yaml` (there is no root workspace install). Run `pnpm install` inside each component directory you work on.
+ODE JavaScript/TypeScript packages use **pnpm** with a **per-package** `pnpm-lock.yaml` (there is no root workspace install). Run `pnpm install` inside each component directory you work on.
+
+From the repository root, verify which version Corepack selected for the documentation package:
+
+```bash
+cd docs
+node -p "require('./package.json').packageManager" # pnpm@11.29.1
+pnpm --version                                  # 11.29.1
+```
+
+The version reported by pnpm should match the version after `pnpm@` in the package's `packageManager` field. Check that field in the package you are working on when the pin changes.
 
 **Recommended install order** when setting up several components:
 

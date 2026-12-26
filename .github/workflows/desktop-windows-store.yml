@@ -1,0 +1,205 @@
+name: ODE Desktop
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/desktop-windows-store.yml'
+      - 'desktop/windows/**'
+      - 'desktop/windows-store-version.txt'
+      - 'desktop/scripts/*windows-store.ps1'
+      - 'desktop/scripts/*windows-store.mjs'
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-msix-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    name: Check Windows release
+    if: github.event_name != 'release' || (!github.event.release.prerelease && startsWith(github.event.release.tag_name, 'v'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: ${{ github.event_name == 'release' && '0' || '1' }}
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: node --test desktop/scripts/test-windows-store.mjs
+      - name: Check the stable tag against main and the Desktop version
+        if: github.event_name == 'release'
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+          node --input-type=module <<'JS'
+          import { releaseVersion } from './desktop/scripts/submit-windows-store.mjs';
+          import pkg from './desktop/package.json' with { type: 'json' };
+          if (releaseVersion(process.env.RELEASE_TAG) !== pkg.version + '.0') {
+            throw new Error('Release tag must match the Desktop version.');
+          }
+          JS
+
+  build:
+    needs: check
+    name: Package ODE Desktop (${{ matrix.platform }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows-amd64
+            arch: x64
+            runner: windows-latest
+            target: x86_64-pc-windows-msvc
+          - platform: windows-arm64
+            arch: arm64
+            runner: windows-11-arm
+            target: aarch64-pc-windows-msvc
+    defaults:
+      run:
+        shell: bash
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        with:
+          version: 11.29.1
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Stage the Windows Store version before compilation
+        run: node scripts/prepare-windows-store.mjs
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: desktop/src-tauri
+          shared-key: ode-desktop-msix-${{ matrix.arch }}
+          save-if: ${{ github.event_name == 'workflow_dispatch' }}
+      - name: Build ODE Desktop and the local tools CLI
+        env:
+          RUST_TARGET: ${{ matrix.target }}
+          CARGO_NET_RETRY: '10'
+          CARGO_HTTP_MULTIPLEXING: 'false'
+        run: |
+          set -euo pipefail
+          pnpm --dir ../packages/tokens install --frozen-lockfile
+          pnpm --dir ../packages/tokens run build
+          pnpm --dir ../formulus-formplayer install --frozen-lockfile
+          pnpm install --frozen-lockfile
+          pnpm exec tauri build --target "$RUST_TARGET" --no-bundle
+          test -s dist/formplayer_dist/index.html
+          test -s "src-tauri/target/$RUST_TARGET/release/odedesktop.exe"
+          test -s "src-tauri/target/$RUST_TARGET/release/ode.exe"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: msix-input-${{ matrix.arch }}
+          path: |
+            desktop/src-tauri/target/${{ matrix.target }}/release/odedesktop.exe
+            desktop/src-tauri/target/${{ matrix.target }}/release/ode.exe
+          if-no-files-found: error
+          retention-days: 1
+
+  package:
+    needs: build
+    outputs:
+      sha256: ${{ steps.verify.outputs.sha256 }}
+    name: Package ODE Desktop (windows-msix)
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Stage the same Windows Store version for MSIX packaging
+        run: node desktop/scripts/prepare-windows-store.mjs
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: msix-input-*
+          path: inputs
+      - name: Build and check the Store package
+        id: verify
+        shell: pwsh
+        run: |
+          $inputs = @{
+            X64Directory = 'inputs/msix-input-x64'
+            Arm64Directory = 'inputs/msix-input-arm64'
+            OutputDirectory = 'store'
+          }
+          ./desktop/scripts/package-windows-store.ps1 @inputs
+          ./desktop/scripts/test-windows-store.ps1 @inputs
+          $bundle = Get-Item store/*.msixbundle
+          $hash = (Get-FileHash -LiteralPath $bundle.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          "sha256=$hash" >> $env:GITHUB_OUTPUT
+          "$hash  $($bundle.Name)" | Set-Content "$($bundle.FullName).sha256" -Encoding ascii
+          "Unsigned bundle for commit ${{ github.sha }}. SHA-256: $hash" >> $env:GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: windows-store-unsigned
+          path: store/*
+          if-no-files-found: error
+          retention-days: 14
+
+  submit:
+    name: Submit Windows update for certification
+    needs: package
+    if: >-
+      github.event_name == 'release' && !github.event.release.prerelease &&
+      (vars.WINDOWS_STORE_PUBLISH_MODE == 'Manual' || vars.WINDOWS_STORE_PUBLISH_MODE == 'Immediate')
+    environment: microsoft-store
+    concurrency:
+      group: ode-desktop-store-submission
+      cancel-in-progress: false
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      RELEASE_TAG: ${{ github.event.release.tag_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: windows-store-unsigned
+          path: store
+      - name: Verify and archive only the release bundle
+        shell: pwsh
+        env:
+          EXPECTED_HASH: ${{ needs.package.outputs.sha256 }}
+        run: |
+          $version = $env:RELEASE_TAG.Substring(1) + '.0'
+          $bundle = Get-Item -LiteralPath "store/ODEDesktop_${version}_x64_arm64.msixbundle"
+          if ((Get-FileHash -LiteralPath $bundle.FullName -Algorithm SHA256).Hash -ne $env:EXPECTED_HASH) {
+            throw 'The artifact differs from the verified Windows bundle.'
+          }
+          Compress-Archive -LiteralPath $bundle.FullName -DestinationPath submission.zip -CompressionLevel NoCompression
+      - name: Submit the package update
+        env:
+          STORE_MODE: ${{ vars.WINDOWS_STORE_PUBLISH_MODE }}
+          PARTNER_CENTER_TENANT_ID: ${{ secrets.PARTNER_CENTER_TENANT_ID }}
+          PARTNER_CENTER_CLIENT_ID: ${{ secrets.PARTNER_CENTER_CLIENT_ID }}
+          PARTNER_CENTER_CLIENT_SECRET: ${{ secrets.PARTNER_CENTER_CLIENT_SECRET }}
+        run: node desktop/scripts/submit-windows-store.mjs

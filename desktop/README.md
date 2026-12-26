@@ -31,7 +31,7 @@ The Export page also shows copyable load snippets with variables named after eac
 
 ## Install
 
-CI publishes Desktop installers on [GitHub Releases](https://github.com/OpenDataEnsemble/ode/releases). For the universal Mac disk image, see [macOS distribution](docs/MACOS_DISTRIBUTION.md).
+CI publishes Desktop installers on [GitHub Releases](https://github.com/OpenDataEnsemble/ode/releases). For the universal Mac disk image, see [macOS distribution](docs/MACOS_DISTRIBUTION.md). For the Windows Store bundle, see [Microsoft Store packaging](docs/WINDOWS_STORE.md).
 
 **Prerequisites**
 

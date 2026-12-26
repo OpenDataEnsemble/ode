@@ -5,7 +5,11 @@ title: Legal information
 
 # Legal information
 
-Public pages for **Formulus** on Google Play, F-Droid, and the Open Data Ensemble website.
+Privacy and terms for Open Data Ensemble applications.
+
+## ODE Desktop (Windows and macOS)
+
+[Privacy policy for ODE Desktop](./ode-desktop-privacy-policy)
 
 ## Formulus (mobile app)
 

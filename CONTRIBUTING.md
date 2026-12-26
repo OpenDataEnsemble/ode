@@ -64,7 +64,7 @@ This is a monorepo, so the setup depends on the project you're touching. The ful
 - **synkronus-cli** - Go command-line client. See `synkronus-cli/README.md`; pre-flight is `cd synkronus-cli && go build ./cmd/synkronus`.
 - **synkronus-portal** - web admin UI (React). See `synkronus-portal/README.md` for both Docker and Dockerless setups.
 - **desktop** - Tauri app. See `desktop/README.md` (Quick start).
-- **docs** - public Docusaurus site under `docs/`. It is an independent **npm** project (`cd docs && npm install && npm start`); do not use pnpm there. See `docs/README.md`.
+- **docs** - public Docusaurus site under `docs/`. From the repository root, run `cd docs && pnpm install && pnpm start` to preview documentation changes. From `docs/`, run `pnpm run validate` before opening a PR. See the [documentation README](docs/README.md) and [first documentation contribution walkthrough](https://docs.opendataensemble.org/docs/development/contributing#documentation). Documentation-only changes do not require building the applications.
 - **packages/tokens** and **packages/components** - see `packages/tokens/CONTRIBUTING.md` and `packages/components/CONTRIBUTING.md`.
 
 The quickest cheat sheet for any package is its `AGENTS.md` file - it lists the day-to-day commands and exactly what to run before a pull request.

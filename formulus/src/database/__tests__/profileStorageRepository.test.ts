@@ -1,23 +1,14 @@
-jest.mock(
-  '../../profiles/ProfileActivity',
-  () => ({
-    profileActivity:
-      require('../../services/testUtils/profileMocks').createProfileActivityMock(),
-  }),
-  { virtual: true },
-);
-jest.mock(
-  '../../profiles/ProfileStorage',
-  () => ({
-    __esModule: true,
-    default: { getItem: jest.fn(), setItem: jest.fn(), removeItem: jest.fn() },
-  }),
-  { virtual: true },
-);
+jest.mock('../../profiles/ProfileActivity', () => ({
+  profileActivity:
+    require('../../services/testUtils/profileMocks').createProfileActivityMock(),
+}));
+jest.mock('../../profiles/ProfileStorage', () => ({
+  __esModule: true,
+  default: { getItem: jest.fn(), setItem: jest.fn(), removeItem: jest.fn() },
+}));
 jest.mock('../../services/GeolocationService', () => ({
   geolocationService: {
-    getCachedLocation: () => null,
-    getCurrentLocationForObservation: async () => null,
+    locationForSave: async () => null,
   },
 }));
 jest.mock('../../services/ToastService', () => ({

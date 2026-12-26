@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import plistlib
 import re
+import stat
 import subprocess
 import sys
 
@@ -45,6 +46,18 @@ def entitlements(profile, team, fingerprint):
     return result
 
 
+def check_permissions(app):
+    # The runner owns the bundle. Check the installed mode bits, since a
+    # successful read by the runner says nothing about other Mac users.
+    for path in (app, *app.rglob("*")):
+        mode = path.lstat().st_mode
+        require(stat.S_ISREG(mode) or stat.S_ISDIR(mode), f"Unexpected bundle entry: {path}")
+        executable = stat.S_ISDIR(mode) or path.parent == app / "Contents/MacOS"
+        required = 0o555 if executable else 0o444
+        require(mode & required == required,
+                f"Insufficient bundle permissions {stat.S_IMODE(mode):04o} on {path}")
+
+
 def inspect(stage):
     record = json.loads(Path("build-record.json").read_text())
     info = APP / "Info.plist"
@@ -72,9 +85,11 @@ if __name__ == "__main__":
         inspect(True)
     elif sys.argv[1:] == ["check"]:
         inspect(False)
+    elif len(sys.argv) == 3 and sys.argv[1] == "check-permissions":
+        check_permissions(Path(sys.argv[2]))
     elif sys.argv[1] == "profile":
         _, _, profile_path, team, identity, output = sys.argv
         profile = plistlib.loads(Path(profile_path).read_bytes())
         Path(output).write_bytes(plistlib.dumps(entitlements(profile, team, identity)))
     else:
-        raise SystemExit("Expected stage, check or profile")
+        raise SystemExit("Expected stage, check, check-permissions or profile")

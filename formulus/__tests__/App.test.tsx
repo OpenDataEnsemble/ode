@@ -25,9 +25,8 @@ describe('App', () => {
     expect(App).toBeDefined();
   });
 
-  test('renders correctly with mocked implementation', () => {
-    const { getByTestId } = render(<App />);
-    // Our mock returns null, so we shouldn't find any elements
+  test('renders correctly with mocked implementation', async () => {
+    const { getByTestId } = await render(<App />);
     expect(getByTestId('mocked-app')).toBeTruthy();
   });
 });

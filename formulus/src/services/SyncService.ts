@@ -217,6 +217,30 @@ export class SyncService {
     }
   }
 
+  public async restoreObservationLocations(
+    signal: AbortSignal,
+    onChecked: (total: number) => void,
+  ): Promise<number> {
+    return profileActivity.run('Restore GPS', async () => {
+      if (this.isSyncing) throw new Error('Sync already in progress');
+      this.isSyncing = true;
+      this.autoLoginRetryCount = 0;
+      try {
+        return await this.withAutoLoginRetry(
+          () =>
+            synkronusApi.restoreObservationLocations({
+              isCancelled: () => signal.aborted,
+              signal,
+              onChecked,
+            }),
+          'restore observation locations',
+        );
+      } finally {
+        this.isSyncing = false;
+      }
+    });
+  }
+
   public async syncObservations(includeAttachments = false): Promise<number> {
     return profileActivity.run('Sync observations', () =>
       this.syncObservationsImpl(includeAttachments),

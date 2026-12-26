@@ -127,9 +127,7 @@ function fileUrlToPath(url: string): string {
   return url;
 }
 
-export function ObservationsPage({
-  sandboxed = false,
-}: { sandboxed?: boolean } = {}) {
+export function ObservationsPage() {
   const navigate = useNavigate();
   const pushToast = useToastStore(s => s.pushToast);
   const activeProfile = useCustodianStore(selectActiveProfileState);
@@ -780,18 +778,16 @@ export function ObservationsPage({
             </span>
             Delete
           </button>
-          {!sandboxed && (
-            <button
-              type="button"
-              className="secondary btn-icon"
-              disabled={!ft}
-              onClick={() => editInFormplayer(id)}>
-              <span className="material-symbols-outlined" aria-hidden>
-                edit
-              </span>
-              Edit in formplayer
-            </button>
-          )}
+          <button
+            type="button"
+            className="secondary btn-icon"
+            disabled={!ft}
+            onClick={() => editInFormplayer(id)}>
+            <span className="material-symbols-outlined" aria-hidden>
+              edit
+            </span>
+            Edit in formplayer
+          </button>
         </div>
 
         {draft.validationSummary ? (

@@ -1,29 +1,18 @@
-jest.mock(
-  '../../../profiles/ProfileActivity',
-  () => ({
-    profileActivity:
-      require('../../../services/testUtils/profileMocks').createProfileActivityMock(),
-  }),
-  { virtual: true },
-);
-jest.mock(
-  '../../../profiles/ProfileRuntime',
-  () => ({
-    getActiveProfile: jest.fn(() => ({
-      id: 'profile-a',
-      serverUrl: 'https://bound.example',
-    })),
-  }),
-  { virtual: true },
-);
-jest.mock(
-  '../../../profiles/ProfilePaths',
-  () =>
-    require('../../../services/testUtils/profileMocks').createProfilePathsMock(
-      '/documents/profiles/b',
-      '/cache/profiles/b',
-    ),
-  { virtual: true },
+jest.mock('../../../profiles/ProfileActivity', () => ({
+  profileActivity:
+    require('../../../services/testUtils/profileMocks').createProfileActivityMock(),
+}));
+jest.mock('../../../profiles/ProfileRuntime', () => ({
+  getActiveProfile: jest.fn(() => ({
+    id: 'profile-a',
+    serverUrl: 'https://bound.example',
+  })),
+}));
+jest.mock('../../../profiles/ProfilePaths', () =>
+  require('../../../services/testUtils/profileMocks').createProfilePathsMock(
+    '/documents/profiles/b',
+    '/cache/profiles/b',
+  ),
 );
 jest.mock('react-native-fs', () => ({
   __esModule: true,

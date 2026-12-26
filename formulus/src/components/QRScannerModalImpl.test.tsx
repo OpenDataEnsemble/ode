@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
+import { fireEvent, render } from '@testing-library/react-native';
 
 import QRScannerModalImpl from './QRScannerModalImpl';
 import { resetCameraReopenGate } from '../services/cameraReopenGate';
@@ -23,7 +23,10 @@ jest.mock('react-native', () => {
 });
 
 jest.mock('react-native-camera-kit-no-google', () => ({
-  Camera: 'MockCamera',
+  Camera: (props: object) =>
+    jest
+      .requireActual<typeof import('react')>('react')
+      .createElement('MockCamera', { ...props, testID: 'camera' }),
   CameraType: { Back: 'back' },
 }));
 jest.mock('react-native-permissions', () => ({
@@ -47,7 +50,7 @@ beforeEach(() => resetCameraReopenGate());
 test('native camera errors stop scanning; retry remounts, cancel reports cancellation', async () => {
   const onResult = jest.fn();
   const onClose = jest.fn();
-  const screen = render(
+  const screen = await render(
     <QRScannerModalImpl
       visible
       fieldId="code"
@@ -56,22 +59,17 @@ test('native camera errors stop scanning; retry remounts, cancel reports cancell
     />,
   );
 
-  await waitFor(() =>
-    expect(screen.UNSAFE_queryByType('MockCamera')).not.toBeNull(),
-  );
-  const camera = screen.UNSAFE_getByType('MockCamera');
-  act(() => {
-    camera.props.onError({ nativeEvent: { errorMessage: 'Camera in use' } });
+  const camera = await screen.findByTestId('camera');
+  await fireEvent(camera, 'error', {
+    nativeEvent: { errorMessage: 'Camera in use' },
   });
   expect(screen.getByText('Camera error: Camera in use')).toBeTruthy();
-  expect(screen.UNSAFE_queryByType('MockCamera')).toBeNull();
+  expect(screen.queryByTestId('camera')).toBeNull();
   expect(onResult).not.toHaveBeenCalled();
 
-  fireEvent.press(screen.getByText('Retry'));
-  await waitFor(() =>
-    expect(screen.UNSAFE_queryByType('MockCamera')).not.toBeNull(),
-  );
-  fireEvent.press(screen.getByText('Cancel'));
+  await fireEvent.press(screen.getByText('Retry'));
+  await screen.findByTestId('camera');
+  await fireEvent.press(screen.getByText('Cancel'));
   expect(onResult).toHaveBeenCalledWith({
     fieldId: 'code',
     status: 'cancelled',

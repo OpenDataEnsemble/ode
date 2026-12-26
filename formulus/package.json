@@ -1,7 +1,7 @@
 {
   "name": "formulus-app",
   "version": "1.4.0",
-  "packageManager": "pnpm@11.22.0",
+  "packageManager": "pnpm@11.29.1",
   "type": "module",
   "private": true,
   "license": "MIT",
@@ -27,6 +27,7 @@
     "prebuild": "pnpm run sync:version && pnpm run generate"
   },
   "dependencies": {
+    "@maplibre/maplibre-react-native": "11.5.1",
     "@notifee/react-native": "^9.1.8",
     "@nozbe/simdjson": "3.9.4",
     "@nozbe/sqlite": "3.46.0",
@@ -88,12 +89,12 @@
     "@react-native/gradle-plugin": "0.83.1",
     "@react-native/metro-config": "0.83.1",
     "@react-native/typescript-config": "0.86.0",
-    "@testing-library/react-native": "^13.3.3",
+    "@testing-library/react-native": "^14.1.1",
     "@types/fs-extra": "^11.0.4",
+    "@types/geojson": "7946.0.16",
     "@types/jest": "~30.0.0",
     "@types/node": "^24.13.3",
     "@types/react": "^19.2.18",
-    "@types/react-test-renderer": "^19.1.0",
     "baseline-browser-mapping": "^2.11.18",
     "eslint": "^9.39.5",
     "eslint-config-prettier": "10.1.8",
@@ -104,7 +105,7 @@
     "globals": "^16.5.0",
     "jest": "30.3.0",
     "prettier": "3.8.1",
-    "react-test-renderer": "19.2.4",
+    "test-renderer": "1.2.0",
     "tsx": "^4.23.12",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.67.0"

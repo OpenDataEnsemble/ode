@@ -9,48 +9,20 @@ import {
 import { convertFileSrc } from '@tauri-apps/api/core';
 import { dirname, join } from '@tauri-apps/api/path';
 import { patchWorkspaceAppBundleAbsolutePaths } from '../lib/patchWorkspaceAppBundleAbsolutePaths';
-import { buildDevicePixelRatioInjectionScript } from '../lib/devicePixelRatioStub';
 import {
   rewriteEmbeddedBundleHtml,
   stripOdeDesktopInjection,
 } from '../lib/rewriteEmbeddedBundleHtml';
 import { tauriClient } from '../lib/tauriClient';
 import { WORKSPACE_BUNDLE_DEV_APP_INDEX } from '../lib/workspacePaths';
-import { buildProfileStorageInjection } from '../lib/profileStorageInjection';
+import {
+  buildProfileStorageInjection,
+  desktopScript,
+} from '../lib/profileStorageInjection';
 import { useCustodianStore } from '../store/useCustodianStore';
 
 /** Matches Formulus: custom app entry under the extracted bundle (see `HomeScreen.tsx`). */
 export const CUSTOM_APP_BUNDLE_INDEX_REL = 'bundles/active/app/index.html';
-
-/** Shell app origin (Vite / Tauri window), not the asset protocol — required so `formulus-injection.js` loads from `public/`. */
-function shellFormulusInjectionUrl(): string {
-  const base = import.meta.env.BASE_URL;
-  const baseUrl = base.endsWith('/')
-    ? `${window.location.origin}${base}`
-    : `${window.location.origin}${base}/`;
-  return new URL('formulus-injection.js', baseUrl).href;
-}
-
-/**
- * Injects `ReactNativeWebView` + `formulus-injection.js` (same contract as Formulus mobile).
- * Custom apps do not receive `FormInitData` via `onFormInit` (unlike embedded formplayer).
- */
-function buildHostStub(devicePixelRatio = 1): string {
-  const injectionUrl = shellFormulusInjectionUrl();
-  const esc = injectionUrl.replace(/"/g, '&quot;');
-  const dprStub = buildDevicePixelRatioInjectionScript(devicePixelRatio);
-  return (
-    dprStub +
-    '<script>' +
-    '(function(){' +
-    'window.ReactNativeWebView={postMessage:function(m){' +
-    'var raw=typeof m==="string"?m:JSON.stringify(m);' +
-    'if(window.parent&&window.parent!==window){window.parent.postMessage(raw,"*");}' +
-    '}};})();' +
-    '</script>' +
-    `<script src="${esc}"></script>`
-  );
-}
 
 function injectIntoHead(
   html: string,
@@ -74,6 +46,7 @@ export type CustomAppEmbedProps = {
   /** Change when the active source (bundle, dev mirror, or profile) changes to reload the iframe. */
   mountKey: string;
   mode: CustomAppEmbedMode;
+  sandboxed?: boolean;
   /** Workspace-relative path to `index.html`; defaults from {@link mode}. */
   indexRelativePath?: string;
   loadingLabel?: string;
@@ -107,6 +80,7 @@ export const CustomAppEmbed = forwardRef<
   {
     mountKey,
     mode,
+    sandboxed,
     indexRelativePath,
     loadingLabel,
     onContentWindowReady,
@@ -117,7 +91,6 @@ export const CustomAppEmbed = forwardRef<
 ) {
   const innerRef = useRef<HTMLIFrameElement | null>(null);
   const profileId = useCustodianStore(s => s.activeProfileId);
-  const mountGeneration = useRef(0);
   const onContentWindowReadyRef = useRef(onContentWindowReady);
   onContentWindowReadyRef.current = onContentWindowReady;
   const setRefs = useCallback(
@@ -137,67 +110,77 @@ export const CustomAppEmbed = forwardRef<
 
   const indexRel = indexRelativePath ?? defaultIndexRelativePath(mode);
 
-  const mountBlob = useCallback(async () => {
+  useEffect(() => {
     const el = innerRef.current;
     if (!el) {
       return;
     }
-    const generation = ++mountGeneration.current;
-    const isCurrent = () => generation === mountGeneration.current;
-    setLoading(true);
-    setError(null);
-    try {
-      const settings = await tauriClient.getSettings();
-      if (!isCurrent()) return;
-      if (settings.activeProfileId !== profileId)
-        throw new Error('Active profile changed while loading custom app');
-      const profileStub = buildProfileStorageInjection(settings);
-      const workspace = await tauriClient.getWorkspace();
-      if (!workspace) {
-        throw new Error('No workspace configured for the active profile.');
-      }
-      const indexPath = await join(workspace, ...indexRel.split('/'));
-      const appDirPath = await dirname(indexPath);
-      if (mode === 'bundle') {
-        await patchWorkspaceAppBundleAbsolutePaths();
-      }
-      let html = await tauriClient.readWorkspaceTextFile(indexRel);
-      html = stripOdeDesktopInjection(html);
-      html = rewriteEmbeddedBundleHtml(html);
-      const indexAssetUrl = convertFileSrc(indexPath);
-      // `new URL('./', convertFileSrc(…/index.html))` resolves to `asset://localhost/`
-      // (WHATWG URL + encoded path); relative script URLs then hit the wrong origin path.
-      const appDirAssetUrl = convertFileSrc(appDirPath);
-      const baseHref = appDirAssetUrl.endsWith('/')
-        ? appDirAssetUrl
-        : `${appDirAssetUrl}/`;
-      if (!isCurrent()) return;
-      const stub = profileStub + buildHostStub(devicePixelRatio);
-      const doc = injectIntoHead(html, stub, baseHref);
-      const enc = new TextEncoder();
-      await tauriClient.writeWorkspaceFile(indexRel, enc.encode(doc));
-      if (!isCurrent()) return;
-      // Query busts document cache. Do not use a `#fragment` here: many SPAs use the
-      // hash for routing (HashRouter or path), so `#ode-…` would break the initial route.
-      const url = `${indexAssetUrl}?ode=${Date.now()}`;
-      el.onload = () => {
-        onContentWindowReadyRef.current?.(el.contentWindow);
+    let cancelled = false;
+    const loadApp = async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const settings = await tauriClient.getSettings();
+        if (cancelled) return;
+        if (settings.activeProfileId !== profileId)
+          throw new Error('Active profile changed while loading custom app');
+        const profileStub = buildProfileStorageInjection(
+          settings,
+          devicePixelRatio,
+          true,
+        );
+        const workspace = await tauriClient.getWorkspace();
+        if (cancelled) return;
+        if (!workspace) {
+          throw new Error('No workspace configured for the active profile.');
+        }
+        const indexPath = await join(workspace, ...indexRel.split('/'));
+        const appDirPath = await dirname(indexPath);
+        if (cancelled) return;
+        if (mode === 'bundle') {
+          await patchWorkspaceAppBundleAbsolutePaths();
+          if (cancelled) return;
+        }
+        let html = await tauriClient.readWorkspaceTextFile(indexRel);
+        html = stripOdeDesktopInjection(html);
+        html = rewriteEmbeddedBundleHtml(html);
+        const indexAssetUrl = convertFileSrc(indexPath);
+        // `new URL('./', convertFileSrc(…/index.html))` resolves to `asset://localhost/`
+        // (WHATWG URL + encoded path); relative script URLs then hit the wrong origin path.
+        const appDirAssetUrl = convertFileSrc(appDirPath);
+        const baseHref = appDirAssetUrl.endsWith('/')
+          ? appDirAssetUrl
+          : `${appDirAssetUrl}/`;
+        if (cancelled) return;
+        const stub =
+          profileStub +
+          desktopScript('desktop-bootstrap.js') +
+          desktopScript('formulus-injection.js');
+        const doc = injectIntoHead(html, stub, baseHref);
+        const enc = new TextEncoder();
+        await tauriClient.writeWorkspaceFile(indexRel, enc.encode(doc));
+        if (cancelled) return;
+        // Query busts document cache. Do not use a `#fragment` here: many SPAs use the
+        // hash for routing (HashRouter or path), so `#ode-…` would break the initial route.
+        const url = `${indexAssetUrl}?ode=${Date.now()}`;
+        el.onload = () => {
+          if (cancelled) return;
+          onContentWindowReadyRef.current?.(el.contentWindow);
+          setLoading(false);
+        };
+        el.src = url;
+      } catch (e) {
+        if (cancelled) return;
+        setError(e instanceof Error ? e.message : String(e));
         setLoading(false);
-      };
-      el.src = url;
-    } catch (e) {
-      if (!isCurrent()) return;
-      setError(e instanceof Error ? e.message : String(e));
-      setLoading(false);
-    }
-  }, [indexRel, mode, devicePixelRatio, profileId]);
-
-  useEffect(() => {
-    void mountBlob();
-    return () => {
-      mountGeneration.current++;
+      }
     };
-  }, [mountKey, mountBlob]);
+    void loadApp();
+    return () => {
+      cancelled = true;
+      el.onload = null;
+    };
+  }, [mountKey, indexRel, mode, devicePixelRatio, profileId]);
 
   const defaultLoadingLabel =
     mode === 'developer'
@@ -215,6 +198,9 @@ export const CustomAppEmbed = forwardRef<
         key={profileId}
         ref={setRefs}
         title="Custom app"
+        sandbox={
+          sandboxed ? 'allow-scripts allow-forms allow-same-origin' : undefined
+        }
         className="formplayer-embed-frame custom-app-embed-frame"
       />
     </div>

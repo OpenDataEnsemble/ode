@@ -1,3 +1,4 @@
+import type { FormSessionBridge } from '../webview/FormulusMessageHandlers';
 import React, {
   useRef,
   useEffect,
@@ -18,6 +19,7 @@ import { appEvents, Listener } from '../webview/FormulusMessageHandlers';
 import { FormInitData } from '../webview/FormulusInterfaceDefinition';
 import { colors } from '../theme/colors';
 import { loadSettingsHydrationFromStorage } from '../services/SettingsHydrationCache';
+import { formOpeningTraces } from '../diagnostics/FormOpeningTrace';
 import { logger } from '../diagnostics/logger';
 import { getActiveProfile } from '../profiles/ProfileRuntime';
 import { profileRegistry } from '../profiles/ProfileRegistry';
@@ -36,6 +38,8 @@ export interface CustomAppWebViewHandle {
 
 interface CustomAppWebViewProps {
   appUrl: string;
+  timingOperationId?: string;
+  formSession?: FormSessionBridge;
   appName?: string; // To identify the source of logs
   onLoadEndProp?: () => void; // Propagate WebView's onLoadEnd event
   onCanGoBackChange?: (canGoBack: boolean) => void; // Notify parent when WebView back-navigability changes
@@ -184,6 +188,8 @@ const CustomAppWebView = forwardRef<
   (
     {
       appUrl,
+      timingOperationId,
+      formSession,
       appName,
       onLoadEndProp,
       onCanGoBackChange,
@@ -265,11 +271,17 @@ const CustomAppWebView = forwardRef<
     }, [profileInjection]);
 
     const messageManager = useMemo(() => {
-      const manager = new FormulusWebViewMessageManager(webViewRef, appName);
+      const manager = new FormulusWebViewMessageManager(
+        webViewRef,
+        appName,
+        timingOperationId,
+        formSession,
+      );
 
       // Extend the message manager to handle API recovery requests
       const originalHandleMessage = manager.handleWebViewMessage;
       manager.handleWebViewMessage = event => {
+        if (!manager.isSessionLive()) return;
         try {
           const eventData = JSON.parse(event.nativeEvent.data);
 
@@ -350,16 +362,22 @@ const CustomAppWebView = forwardRef<
       };
 
       return manager;
-    }, [appName]);
+    }, [appName, formSession, timingOperationId]);
 
     useEffect(() => () => messageManager.reset(), [messageManager]);
 
     useEffect(() => {
       const onLocationUpdate = (payload: {
+        owner?: symbol;
         fieldId: string;
         location: Record<string, unknown>;
       }) => {
-        if (!webViewRef.current) return;
+        if (
+          payload.owner !== messageManager.locationOwner ||
+          !messageManager.isSessionLive() ||
+          !webViewRef.current
+        )
+          return;
         webViewRef.current.postMessage(
           JSON.stringify({
             type: 'locationWatchUpdate',
@@ -382,7 +400,7 @@ const CustomAppWebView = forwardRef<
           onLocationUpdate as Listener,
         );
       };
-    }, []);
+    }, [messageManager]);
 
     const handleNavigationStateChange = useCallback(
       (navState: WebViewNavigation) => {
@@ -415,6 +433,7 @@ const CustomAppWebView = forwardRef<
     );
 
     const handleError = (syntheticEvent: SyntheticEvent) => {
+      formOpeningTraces.recordLoad(timingOperationId, false);
       const { nativeEvent } = syntheticEvent;
       console.error(
         '[CustomAppWebView] WebView error',
@@ -508,6 +527,7 @@ const CustomAppWebView = forwardRef<
         onNavigationStateChange={handleNavigationStateChange}
         onMessage={messageManager.handleWebViewMessage}
         onError={handleError}
+        onLoad={() => formOpeningTraces.recordLoad(timingOperationId, true)}
         onLoadStart={() =>
           logger.debug('webview', `starting load (${appName || 'Default'})`)
         }

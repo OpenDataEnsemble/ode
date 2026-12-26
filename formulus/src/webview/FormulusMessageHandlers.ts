@@ -15,6 +15,7 @@ import { profileActivity } from '../profiles/ProfileActivity';
 import { trackProfileHandlers } from './profileBridgeActivity';
 import { Alert, Platform } from 'react-native';
 import { i18n } from '../i18n/instance';
+import { formOpeningTraces } from '../diagnostics/FormOpeningTrace';
 import { logger } from '../diagnostics/logger';
 import * as ImagePicker from 'react-native-image-picker';
 import {
@@ -139,8 +140,6 @@ const pendingFormOperations = new Map<
   {
     resolve: (result: FormCompletionResult) => void;
     reject: (error: Error) => void;
-    formType: string;
-    startTime: number;
   }
 >();
 
@@ -157,12 +156,11 @@ const startFormplayerOperation = (
     .toString(36)
     .substr(2, 9)}`;
 
+  formOpeningTraces.start(operationId, subObservationMode);
   return new Promise<FormCompletionResult>((resolve, reject) => {
     pendingFormOperations.set(operationId, {
       resolve,
       reject,
-      formType,
-      startTime: Date.now(),
     });
 
     try {
@@ -177,6 +175,7 @@ const startFormplayerOperation = (
         skipDraftSelection,
       });
     } catch (error) {
+      formOpeningTraces.finish(operationId, 'failed');
       pendingFormOperations.delete(operationId);
       reject(error);
     }
@@ -197,76 +196,42 @@ export const openFormplayerFromNative = (
   );
 };
 
-export type ActiveFormplayerModalHandle = {
-  handleSubmission: (data: {
-    formType: string;
-    finalData: Record<string, unknown>;
-    observationId?: string | null;
-  }) => Promise<string>;
+export type FormSubmission = {
+  formType: string;
+  finalData: Record<string, unknown>;
+  observationId?: string;
 };
 
-let activeFormplayerModalRef: ActiveFormplayerModalHandle | null = null;
-
-export const setActiveFormplayerModal = (
-  modalRef: ActiveFormplayerModalHandle | null,
-) => {
-  activeFormplayerModalRef = modalRef;
-};
-
-/** Clears the global active modal only if it still points to this submission handler (stacked modals). */
-export const clearActiveFormplayerModalIfMatches = (
-  handleSubmission: ActiveFormplayerModalHandle['handleSubmission'],
-) => {
-  if (
-    activeFormplayerModalRef &&
-    activeFormplayerModalRef.handleSubmission === handleSubmission
-  ) {
-    activeFormplayerModalRef = null;
-  }
+export type FormSessionBridge = {
+  isLive: () => boolean;
+  submit: (data: FormSubmission) => Promise<string>;
+  finishSubmission: () => void;
 };
 
 export const resolveFormOperation = (
   operationId: string,
   result: FormCompletionResult,
 ) => {
+  const timingOutcome =
+    result.status === 'error'
+      ? 'failed'
+      : result.status === 'cancelled'
+        ? 'cancelled'
+        : 'incomplete';
+  formOpeningTraces.finish(operationId, timingOutcome);
   const operation = pendingFormOperations.get(operationId);
   if (operation) {
-    operation.resolve(result);
     pendingFormOperations.delete(operationId);
-  }
-};
-
-// Helper to resolve operation by form type (fallback when operationId is not available)
-export const resolveFormOperationByType = (
-  formType: string,
-  result: FormCompletionResult,
-) => {
-  // Find the most recent operation for this form type
-  let mostRecentOperation: string | null = null;
-  let mostRecentTime = 0;
-
-  for (const [operationId, operation] of pendingFormOperations.entries()) {
-    if (
-      operation.formType === formType &&
-      operation.startTime > mostRecentTime
-    ) {
-      mostRecentOperation = operationId;
-      mostRecentTime = operation.startTime;
-    }
-  }
-
-  if (mostRecentOperation) {
-    resolveFormOperation(mostRecentOperation, result);
-  } else {
-    console.warn(`No pending operation found for form type: ${formType}`);
+    operation.resolve(result);
   }
 };
 
 export const rejectFormOperation = (operationId: string, error: Error) => {
+  formOpeningTraces.finish(operationId, 'failed');
   const operation = pendingFormOperations.get(operationId);
   if (operation) {
-    operation.reject(error);
     pendingFormOperations.delete(operationId);
+    operation.reject(error);
   }
 };
 
@@ -277,7 +242,18 @@ export function disposeFormulusMessageHandlers(handlers: object): void {
   handlerCleanups.get(handlers)?.();
 }
 
-export function createFormulusMessageHandlers() {
+export function createFormulusMessageHandlers(
+  formSession?: FormSessionBridge,
+  locationOwner?: symbol,
+) {
+  const submit = (data: FormSubmission): Promise<string> => {
+    if (!formSession?.isLive()) {
+      throw new Error(
+        'Form submission failed: no active form session. Close and reopen the form.',
+      );
+    }
+    return formSession.submit(data);
+  };
   let locationWatch: { fieldId: string; stop: () => void } | null = null;
   const stopLocationWatch = () => {
     locationWatch?.stop();
@@ -292,50 +268,22 @@ export function createFormulusMessageHandlers() {
       // meaningful compatibility checks (see isCompatibleVersion).
       return FORMULUS_INTERFACE_VERSION;
     },
-    onSubmitObservation: async (data: {
+    onSubmitObservation: (data: {
       formType: string;
       finalData: Record<string, unknown>;
-    }) => {
-      const { formType, finalData } = data;
-
-      // Use the active FormplayerModal's handleSubmission method if available
-      if (activeFormplayerModalRef) {
-        return await activeFormplayerModalRef.handleSubmission({
-          formType,
-          finalData,
-        });
-      }
-
-      console.error(
-        'FormulusMessageHandlers: No active FormplayerModal for submitObservation; refusing to persist.',
-        { formType },
-      );
-      throw new Error(
-        'Form submission failed: no active form session. Close and reopen the form.',
-      );
-    },
-    onUpdateObservation: async (data: {
+    }) => submit({ formType: data.formType, finalData: data.finalData }),
+    onUpdateObservation: (data: {
       observationId: string;
       formType: string;
       finalData: Record<string, unknown>;
     }) => {
-      // Formplayer uses updateObservation for existing rows; submitObservation for new.
-      // Route updates through the modal too so the operation promise resolves and the UI closes.
-      if (activeFormplayerModalRef) {
-        return await activeFormplayerModalRef.handleSubmission({
-          formType: data.formType,
-          finalData: data.finalData,
-          observationId: data.observationId,
-        });
-      }
-
-      console.error(
-        'FormulusMessageHandlers: No active FormplayerModal for updateObservation; refusing to persist.',
-        { observationId: data.observationId, formType: data.formType },
-      );
-      throw new Error(
-        'Form update failed: no active form session. Close and reopen the form.',
-      );
+      if (!data.observationId)
+        throw new Error('Form update requires an observation ID.');
+      return submit({
+        formType: data.formType,
+        finalData: data.finalData,
+        observationId: data.observationId,
+      });
     },
     onRequestCamera: async (fieldId: string): Promise<unknown> => {
       logger.debug('bridge', 'camera requested');
@@ -663,27 +611,9 @@ export function createFormulusMessageHandlers() {
       });
     },
     onRequestQrcode: async (fieldId: string): Promise<unknown> => {
-      const promise = qrcodeRequestCoordinator.request(fieldId);
-
-      try {
-        appEvents.emit('openQRScanner', {
-          fieldId,
-          onResult: (result: unknown) => {
-            qrcodeRequestCoordinator.settle(result);
-          },
-        });
-      } catch (error) {
-        console.error('Error in QR code handler:', error);
-        const errorMessage =
-          error instanceof Error ? error.message : 'Unknown error';
-        qrcodeRequestCoordinator.settle({
-          fieldId,
-          status: 'error',
-          message: `QR code error: ${errorMessage}`,
-        });
-      }
-
-      return promise;
+      return qrcodeRequestCoordinator.request(fieldId, onResult => {
+        appEvents.emit('openQRScanner', { fieldId, onResult });
+      });
     },
     onRequestSignature: async (fieldId: string): Promise<unknown> => {
       logger.debug('bridge', 'signature requested');
@@ -897,7 +827,10 @@ export function createFormulusMessageHandlers() {
         stopLocationWatch();
         locationWatch = {
           fieldId,
-          stop: GeolocationService.getInstance().startAppLocationWatch(fieldId),
+          stop: GeolocationService.getInstance().startAppLocationWatch(
+            fieldId,
+            locationOwner,
+          ),
         };
         return { status: 'started' };
       } catch (error) {

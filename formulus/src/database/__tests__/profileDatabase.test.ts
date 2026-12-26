@@ -1,21 +1,13 @@
 import { deferred } from '../../services/testUtils/profileMocks';
 
-jest.mock(
-  '../../profiles/ProfileActivity',
-  () => ({
-    profileActivity:
-      require('../../services/testUtils/profileMocks').createProfileActivityMock(),
-  }),
-  { virtual: true },
-);
-jest.mock(
-  '../../profiles/ProfileRuntime',
-  () => ({
-    assertProfileReady: jest.fn(),
-    getActiveProfile: jest.fn(() => ({ id: 'default', dbName: 'formulus' })),
-  }),
-  { virtual: true },
-);
+jest.mock('../../profiles/ProfileActivity', () => ({
+  profileActivity:
+    require('../../services/testUtils/profileMocks').createProfileActivityMock(),
+}));
+jest.mock('../../profiles/ProfileRuntime', () => ({
+  assertProfileReady: jest.fn(),
+  getActiveProfile: jest.fn(() => ({ id: 'default', dbName: 'formulus' })),
+}));
 jest.mock('../../profiles/nativeProfileLifecycle', () => ({
   prepareProfileDatabase: jest.fn(async () => {}),
 }));

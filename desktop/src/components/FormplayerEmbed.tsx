@@ -1,21 +1,20 @@
 import {
   forwardRef,
-  useCallback,
   useEffect,
   useImperativeHandle,
   useRef,
   useState,
 } from 'react';
 import { postFormplayerBridgeReply } from '../lib/formPreviewBridge';
-import { buildDevicePixelRatioInjectionScript } from '../lib/devicePixelRatioStub';
 import type { FormInitData } from '../lib/formplayerHost';
-import { buildProfileStorageInjection } from '../lib/profileStorageInjection';
+import {
+  buildProfileStorageInjection,
+  desktopScript,
+} from '../lib/profileStorageInjection';
 import { tauriClient } from '../lib/tauriClient';
 import { useCustodianStore } from '../store/useCustodianStore';
 
 const FORMSPLAYER_INDEX = `${import.meta.env.BASE_URL}formplayer_dist/index.html`;
-const INJECTION_SCRIPT = `${import.meta.env.BASE_URL}formulus-injection.js`;
-const HOST_STUB_SCRIPT = `${import.meta.env.BASE_URL}formplayer-host-stub.js`;
 
 /**
  * When `public/formplayer_dist/index.html` is missing, the Vite dev server can fall
@@ -65,8 +64,7 @@ export type FormplayerEmbedHandle = {
 
 /**
  * Embeds production formplayer in an iframe. Injects `ReactNativeWebView` + Formulus
- * injection script (same bridge as Formulus mobile) before the bundle runs (via blob +
- * base href) so Finalize / `submitObservation` and extension APIs work.
+ * injection script (same bridge as Formulus mobile) into the iframe’s srcdoc so Finalize / `submitObservation` and extension APIs work.
  */
 export const FormplayerEmbed = forwardRef<
   FormplayerEmbedHandle,
@@ -83,8 +81,6 @@ export const FormplayerEmbed = forwardRef<
 ) {
   const innerRef = useRef<HTMLIFrameElement | null>(null);
   const profileId = useCustodianStore(s => s.activeProfileId);
-  const timeoutRef = useRef<number | null>(null);
-  const mountGenerationRef = useRef(0);
   const onContentWindowReadyRef = useRef(onContentWindowReady);
   onContentWindowReadyRef.current = onContentWindowReady;
 
@@ -112,102 +108,86 @@ export const FormplayerEmbed = forwardRef<
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const mountBlob = useCallback(async () => {
-    const el = innerRef.current;
-    if (!el) {
-      return;
-    }
-    if (formInitData === null) {
-      setLoading(false);
-      setError(null);
-      el.removeAttribute('srcdoc');
-      el.removeAttribute('src');
-      return;
-    }
-    const generation = ++mountGenerationRef.current;
-    setLoading(true);
-    setError(null);
-    try {
-      if (timeoutRef.current !== null) {
-        window.clearTimeout(timeoutRef.current);
-      }
-      const settings = await tauriClient.getSettings();
-      if (generation !== mountGenerationRef.current) return;
-      if (settings.activeProfileId !== profileId)
-        throw new Error('Active profile changed while loading Formplayer');
-      const profileStub = buildProfileStorageInjection(settings);
-      const res = await fetch(FORMSPLAYER_INDEX);
-      if (generation !== mountGenerationRef.current) {
-        return;
-      }
-      if (!res.ok) {
-        throw new Error(
-          `Missing formplayer build (${res.status}). Run: pnpm copy:formplayer`,
-        );
-      }
-      let html = await res.text();
-      if (generation !== mountGenerationRef.current) {
-        return;
-      }
-      assertFormplayerIndexHtml(html);
-      const formplayerIndexUrl = new URL(
-        FORMSPLAYER_INDEX,
-        window.location.href,
-      );
-      const baseHref = new URL('./', formplayerIndexUrl).toString();
-      const initJson = JSON.stringify({
-        ...formInitData,
-        params: { ...formInitData.params, profileId: settings.activeProfileId },
-      }).replace(/</g, '\\u003c');
-      const dprStub = buildDevicePixelRatioInjectionScript(devicePixelRatio);
-      const stub = `<!--ode-formplayer-host-stub-->
-${profileStub}${dprStub}<script id="ode-formplayer-init-data" type="application/json">${initJson}</script>
-<script src="${HOST_STUB_SCRIPT}"></script>
-<script src="${INJECTION_SCRIPT}"></script>`;
-      html = html.replace(
-        /<head[^>]*>/i,
-        match => `${match}<base href="${baseHref}">${stub}`,
-      );
-      if (!html.includes('ode-formplayer-host-stub')) {
-        throw new Error('Failed to inject host bridge into formplayer HTML.');
-      }
-      if (generation !== mountGenerationRef.current) {
-        return;
-      }
-      el.onload = () => {
-        if (timeoutRef.current !== null) {
-          window.clearTimeout(timeoutRef.current);
-          timeoutRef.current = null;
-        }
-        onContentWindowReadyRef.current?.(el.contentWindow);
-        setLoading(false);
-      };
-      // WebView2 can behave inconsistently with blob: + module scripts in packaged apps.
-      // srcdoc avoids blob navigation while preserving our injected bridge + base href.
-      el.srcdoc = html;
-    } catch (e) {
-      if (generation !== mountGenerationRef.current) {
-        return;
-      }
-      if (timeoutRef.current !== null) {
-        window.clearTimeout(timeoutRef.current);
-        timeoutRef.current = null;
-      }
-      setError(e instanceof Error ? e.message : String(e));
-      setLoading(false);
-    }
-  }, [formInitData, devicePixelRatio, profileId]);
-
   useEffect(() => {
-    void mountBlob();
-    return () => {
-      mountGenerationRef.current++;
-      if (timeoutRef.current !== null) {
-        window.clearTimeout(timeoutRef.current);
-        timeoutRef.current = null;
+    const el = innerRef.current;
+    if (!el || formInitData === null) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const loadForm = async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const settings = await tauriClient.getSettings();
+        if (signal.aborted) return;
+        if (settings.activeProfileId !== profileId)
+          throw new Error('Active profile changed while loading Formplayer');
+        const profileStub = buildProfileStorageInjection(
+          settings,
+          devicePixelRatio,
+        );
+        const res = await fetch(FORMSPLAYER_INDEX, { signal });
+        if (signal.aborted) {
+          return;
+        }
+        if (!res.ok) {
+          throw new Error(
+            `Missing formplayer build (${res.status}). Run: pnpm copy:formplayer`,
+          );
+        }
+        let html = await res.text();
+        if (signal.aborted) {
+          return;
+        }
+        assertFormplayerIndexHtml(html);
+        const formplayerIndexUrl = new URL(
+          FORMSPLAYER_INDEX,
+          window.location.href,
+        );
+        const baseHref = new URL('./', formplayerIndexUrl).toString();
+        const initJson = JSON.stringify({
+          ...formInitData,
+          params: {
+            ...formInitData.params,
+            profileId: settings.activeProfileId,
+          },
+        }).replace(/</g, '\\u003c');
+        const stub = `<!--ode-formplayer-host-stub-->
+${profileStub}${desktopScript('desktop-bootstrap.js')}
+<script id="ode-formplayer-init-data" type="application/json">${initJson}</script>
+${desktopScript('formplayer-host-stub.js')}
+${desktopScript('formulus-injection.js')}`;
+        html = html.replace(
+          /<head[^>]*>/i,
+          match => `${match}<base href="${baseHref}">${stub}`,
+        );
+        if (!html.includes('ode-formplayer-host-stub')) {
+          throw new Error('Failed to inject host bridge into formplayer HTML.');
+        }
+        if (signal.aborted) {
+          return;
+        }
+        el.onload = () => {
+          if (signal.aborted) return;
+          onContentWindowReadyRef.current?.(el.contentWindow);
+          setLoading(false);
+        };
+        // WebView2 can behave inconsistently with blob: + module scripts in packaged apps.
+        // srcdoc avoids blob navigation while preserving our injected bridge + base href.
+        el.srcdoc = html;
+      } catch (e) {
+        if (signal.aborted) {
+          return;
+        }
+        setError(e instanceof Error ? e.message : String(e));
+        setLoading(false);
       }
     };
-  }, [mountBlob]);
+    void loadForm();
+    return () => {
+      controller.abort();
+      el.onload = null;
+    };
+  }, [formInitData, devicePixelRatio, profileId]);
 
   const wrapClass = `formplayer-embed-wrap${fillFrame ? ' custom-app-embed-wrap--fill' : ''}`;
 
