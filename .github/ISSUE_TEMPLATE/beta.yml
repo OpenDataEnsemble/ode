@@ -1,0 +1,66 @@
+name: Formulus or ODE Desktop test report
+description: Report a problem with a test build using sample data.
+title: "[Beta] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This report will be public.** Reproduce with a sample such as Site 01.
+        Leave out names, locations, account details, private links, QR codes and raw logs.
+        For vulnerabilities use [private reporting](https://github.com/OpenDataEnsemble/ode/security/advisories/new).
+        Send sensitive crash feedback through TestFlight or ask the test coordinator for a private channel.
+        If unsynced work may be at risk, stop testing and keep the app installed.
+  - type: dropdown
+    id: app
+    attributes:
+      label: Which app did you test?
+      options:
+        - Formulus
+        - ODE Desktop
+    validations:
+      required: true
+  - type: input
+    id: build
+    attributes:
+      label: Version, build number and installation channel
+      placeholder: "1.5.0 (123) from TestFlight"
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Device model, operating system and test server version if known
+    validations:
+      required: true
+  - type: input
+    id: context
+    attributes:
+      label: Connection state, frequency and last working build
+      placeholder: "After reconnecting, twice in three attempts. Last working build unknown."
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: What steps led to the problem?
+      placeholder: "I saved Site 01 offline, restarted the app and tried to sync."
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What did you expect and what happened instead?
+      description: Describe the last screen or message. Remove any sensitive details.
+    validations:
+      required: true
+  - type: dropdown
+    id: risk
+    attributes:
+      label: Could any offline work be missing or at risk?
+      options:
+        - "Yes"
+        - "Unsure"
+        - "No"
+    validations:
+      required: true
