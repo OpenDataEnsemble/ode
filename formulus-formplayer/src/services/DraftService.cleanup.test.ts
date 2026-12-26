@@ -3,7 +3,8 @@ import { beforeEach, expect, it, vi } from 'vitest';
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = new Date('2026-11-20T12:00:00.000Z');
-const scoped = (key: string) => `ode:profile-a:formplayer:${key}`;
+const scoped = (key: string, profile = 'profile-a') =>
+  `ode:${profile}:formplayer:${key}`;
 
 beforeEach(() => {
   localStorage.clear();
@@ -11,15 +12,18 @@ beforeEach(() => {
   vi.resetModules();
 });
 
-async function draftService() {
+async function draftService(profile = 'profile-a') {
   const { formplayerStorage } = await import('./ProfileStorage');
-  formplayerStorage.initialize({ __odeProfileId: 'profile-a' }, localStorage);
+  formplayerStorage.initialize({ __odeProfileId: profile }, localStorage);
   return (await import('./DraftService')).draftService;
 }
 
-function legacyBlob(rows: Array<{ id: string; updatedAt: string }>) {
+function legacyBlob(
+  rows: Array<{ id: string; updatedAt: string }>,
+  profile = 'profile-a',
+) {
   localStorage.setItem(
-    scoped('formulus_drafts'),
+    scoped('formulus_drafts', profile),
     JSON.stringify(
       rows.map(row => ({
         id: row.id,
@@ -56,10 +60,17 @@ it('rolls a failed migration back so it can retry later', async () => {
   const spy = vi
     .spyOn(Storage.prototype, 'setItem')
     .mockImplementation(function (this: Storage, key, value) {
-      if (key === scoped('drafts_index_v2')) throw new Error('quota');
+      if (key === scoped('drafts_index_v2')) {
+        throw Object.assign(new Error('Storage is full'), {
+          name: 'QuotaExceededError',
+        });
+      }
       setItem.call(this, key, value);
     });
-  expect(() => drafts.getTotalDraftCount()).toThrow('quota');
+  expect(() => drafts.getTotalDraftCount()).toThrow('Storage is full');
+  expect(
+    spy.mock.calls.filter(([key]) => key === scoped('drafts_index_v2')),
+  ).toHaveLength(2);
   expect(localStorage.getItem(scoped('formulus_drafts'))).toContain('"a"');
   expect(localStorage.getItem(scoped('draft_v2:a'))).toBeNull();
   spy.mockRestore();
@@ -76,6 +87,29 @@ it('removes drafts not edited within the max age, keeping recent ones', async ()
   expect(drafts.getDraft('fresh')).not.toBeNull();
   expect(drafts.getDraft('stale')).toBeNull();
   expect(localStorage.getItem(scoped('draft_v2:stale'))).toBeNull();
+});
+
+it('expires drafts at exactly seven days and leaves the other profile untouched', async () => {
+  const cutoff = NOW.getTime() - 7 * DAY;
+  legacyBlob([
+    { id: 'before-cutoff', updatedAt: new Date(cutoff - 1).toISOString() },
+    { id: 'at-cutoff', updatedAt: new Date(cutoff).toISOString() },
+    { id: 'after-cutoff', updatedAt: new Date(cutoff + 1).toISOString() },
+  ]);
+  legacyBlob([{ id: 'at-cutoff', updatedAt: daysAgo(7) }], 'profile-b');
+  const drafts = await draftService();
+  expect(drafts.cleanupExpiredDrafts({ now: NOW })).toBe(2);
+  expect(drafts.getDraft('before-cutoff')).toBeNull();
+  expect(drafts.getDraft('at-cutoff')).toBeNull();
+  expect(drafts.getDraft('after-cutoff')?.data).toEqual({
+    name: 'after-cutoff',
+  });
+
+  vi.resetModules();
+  const otherProfile = await draftService('profile-b');
+  expect(otherProfile.getDraft('at-cutoff')?.data).toEqual({
+    name: 'at-cutoff',
+  });
 });
 
 it('keeps drafts with future or invalid dates and drafts selected by keep', async () => {
