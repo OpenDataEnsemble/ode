@@ -56,6 +56,8 @@ func TestCreateUserHandler(t *testing.T) {
 		h.CreateUserHandler(w, r)
 		resp := w.Result()
 		assert.Equal(t, http.StatusCreated, resp.StatusCode)
+		assert.Equal(t, "application/json", resp.Header.Get("Content-Type"))
+		assert.JSONEq(t, `{"username":"testuser","role":"read-only"}`, w.Body.String())
 	})
 
 	t.Run("user exists", func(t *testing.T) {
