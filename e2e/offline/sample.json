@@ -1,0 +1,123 @@
+{
+  "version": 1,
+  "counts": {
+    "A": 5,
+    "B": 5
+  },
+  "records": [
+    {
+      "key": "A01",
+      "profile": "A",
+      "device": "Android",
+      "name": "Site 01",
+      "value": 1,
+      "gps": [
+        0.01,
+        -0.01
+      ]
+    },
+    {
+      "key": "A02",
+      "profile": "A",
+      "device": "iPhone",
+      "name": "Site 02",
+      "value": 2,
+      "original": {
+        "kind": "photo",
+        "file": "A02.png",
+        "bytes": 409,
+        "sha256": "711ce6844579ae63cafad3468997afa112ecb10859d3ae7fabba8a639c9fbd56"
+      }
+    },
+    {
+      "key": "A03",
+      "profile": "A",
+      "device": "Android",
+      "name": "Site 03",
+      "value": 3,
+      "original": {
+        "kind": "audio",
+        "file": "A03.wav",
+        "bytes": 8044,
+        "sha256": "4adf25bee8757f3a1c8e0ed7a21c7c0ab46248476abe51651ae8aab150a80fd4"
+      }
+    },
+    {
+      "key": "A04",
+      "profile": "A",
+      "device": "iPhone",
+      "name": "Site 04",
+      "value": 4,
+      "original": {
+        "kind": "signature",
+        "file": "A04.png",
+        "bytes": 656,
+        "sha256": "b0fe8e80d48b577eee639ad1acf4077342705b7da506133a66b9f16c97b9cc61"
+      }
+    },
+    {
+      "key": "A05",
+      "profile": "A",
+      "device": "Android",
+      "name": "Site 05",
+      "value": 5
+    },
+    {
+      "key": "B01",
+      "profile": "B",
+      "device": "iPhone",
+      "name": "Site 01",
+      "value": 11,
+      "gps": [
+        0.02,
+        -0.01
+      ]
+    },
+    {
+      "key": "B02",
+      "profile": "B",
+      "device": "Android",
+      "name": "Site 02",
+      "value": 12,
+      "original": {
+        "kind": "photo",
+        "file": "B02.png",
+        "bytes": 399,
+        "sha256": "29e3cb6da71524f94c95cb0b3ac5a85f551bef34923dc63d445973885763f2e9"
+      }
+    },
+    {
+      "key": "B03",
+      "profile": "B",
+      "device": "iPhone",
+      "name": "Site 03",
+      "value": 13,
+      "original": {
+        "kind": "audio",
+        "file": "B03.wav",
+        "bytes": 8044,
+        "sha256": "4a1573c1c1cd91e50a635152f3f0a3de29131b6503198931a953df65ee8636ff"
+      }
+    },
+    {
+      "key": "B04",
+      "profile": "B",
+      "device": "Android",
+      "name": "Site 04",
+      "value": 14,
+      "original": {
+        "kind": "signature",
+        "file": "B04.png",
+        "bytes": 517,
+        "sha256": "ebf8aac7e1e834a79b09e11b60cd1e024726e1258bbcfc28e3a9df1f0c9baacf"
+      }
+    },
+    {
+      "key": "B05",
+      "profile": "B",
+      "device": "iPhone",
+      "name": "Site 05",
+      "value": 15
+    }
+  ]
+}
