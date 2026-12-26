@@ -11,7 +11,21 @@ for tool in sdkmanager avdmanager adb node timeout; do
 done
 image='system-images;android-35;google_apis;x86_64'
 sdkmanager 'platform-tools' 'emulator' "$image"
-avdmanager create avd -n ode -k "$image" <<< no
+
+# Keep the SDK tools and emulator on the same AVD registry, regardless of runner defaults.
+export ANDROID_USER_HOME="$RUNNER_TEMP/ode-android"
+export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+mkdir -p "$ANDROID_AVD_HOME"
+avdmanager create avd -n ode -k "$image" -d pixel -p "$ANDROID_AVD_HOME/ode.avd" <<< no
+devices=$("$sdk/emulator/emulator" -list-avds)
+if [[ ! -s "$ANDROID_AVD_HOME/ode.ini" || ! -s "$ANDROID_AVD_HOME/ode.avd/config.ini" ]] ||
+   ! grep -Fxq ode <<< "$devices"; then
+  echo "::error::Android could not find the ode device in $ANDROID_AVD_HOME."
+  printf 'Emulator devices:\n%s\n' "$devices"
+  avdmanager list avd || true
+  exit 1
+fi
 if [[ ! -c /dev/kvm ]]; then
   echo "::error::Android emulator requires KVM on this runner"
   exit 1
