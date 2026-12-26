@@ -11,3 +11,23 @@ Recommendation: use a disposable device and the production app identity for the 
 | Removal and maintenance | Remove only the beta package after confirming its synthetic data has synced or is disposable. Recheck production drafts, attachments and sign-in. Both variants need version, signing, device and distribution coverage. | Remove only the beta app record from the device. Verify stable storage and sign-in are intact and check the beta keychain on reinstall. An additional app record and entitlement/provisioning lifecycle need publisher ownership. |
 
 Verified from source: application IDs and version configuration in formulus/android/app/build.gradle and formulus/ios/Formulus.xcodeproj/project.pbxproj, Android backup flag in AndroidManifest.xml, and profile-specific paths, credential services and database handling under formulus/src/profiles. No native coexistence, backup/restore or uninstall experiment was performed. Do not register identifiers or change production provisioning until the publisher approves scope and owns the additional release channel.
+
+## Disposable-device acceptance
+
+1. On disposable Android and iOS devices, create a different synthetic draft
+   and attachment in each installation. Use distinct test accounts and servers.
+2. Restart both installations. Check draft contents, attachment hashes,
+   notification and link routing, and sign-in state.
+3. Remove only the beta. Confirm the stable draft, attachment and session are
+   intact. Reinstall beta and check for unexpected restore or credential reuse.
+4. In a separate run, upgrade an installation using the production identity.
+   Verify migration, draft recovery, attachment integrity and continued sign-in.
+
+Side-by-side testing requires approved beta identities and signed builds.
+The production-identity upgrade remains necessary even with a separate app.
+
+## References
+
+- [Formulus native build and version rules](../formulus/android/ANDROID_RELEASE.md)
+- [Android application identity](https://developer.android.com/build/configure-app-module)
+- [Apple keychain access groups](https://developer.apple.com/documentation/security/sharing-access-to-keychain-items-among-a-collection-of-apps)
