@@ -63,6 +63,7 @@ jobs:
             winget:
               - 'scripts/generate-synkronus-winget.py'
               - 'scripts/test-generate-synkronus-winget.py'
+              - 'scripts/requirements-winget.txt'
             synkronus-portal:
               - 'synkronus-portal/**'
               - 'synkronus/openapi/**'
@@ -327,8 +328,14 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
+      - name: Install WinGet test dependencies
+        run: |
+          python3 -m venv "$RUNNER_TEMP/winget-venv"
+          "$RUNNER_TEMP/winget-venv/bin/python" -m pip install -r scripts/requirements-winget.txt
+
       - name: Run WinGet manifest tests
-        run: python3 scripts/test-generate-synkronus-winget.py -v
+        run: |
+          "$RUNNER_TEMP/winget-venv/bin/python" scripts/test-generate-synkronus-winget.py -v
 
   ci-summary:
     name: CI Summary

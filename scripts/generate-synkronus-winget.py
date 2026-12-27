@@ -6,6 +6,8 @@ import json
 import re
 from pathlib import Path
 
+import yaml
+
 
 MANIFEST_VERSION = "1.6.0"
 ARCHITECTURES = {"x64": "amd64", "arm64": "arm64"}
@@ -45,28 +47,51 @@ def stable_installers(release):
 
 
 def manifests(release, identifier):
+    """Build and serialize the three WinGet manifests."""
     if not re.fullmatch(r"[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+", identifier):
         raise ValueError("Use a dotted WinGet package identifier, such as Publisher.Package.")
+
     version, installers = stable_installers(release)
-    common = f'PackageIdentifier: {identifier}\nPackageVersion: "{version}"\n'
-    version_fields = "DefaultLocale: en-US\n"
-    locale_fields = (
-        "PackageLocale: en-US\n"
-        "Publisher: Open Data Ensemble\n"
-        "PackageName: Synkronus CLI\n"
-        "License: MIT\n"
-        "ShortDescription: Command line client for Synkronus\n"
-    )
-    installer_fields = "InstallerType: portable\nCommands:\n  - synk\nInstallers:\n"
-    for architecture, (url, digest) in installers.items():
-        installer_fields += (
-            f"  - Architecture: {architecture}\n"
-            f"    InstallerUrl: {url}\n"
-            f'    InstallerSha256: "{digest}"\n'
-        )
+    common = {
+        "PackageIdentifier": identifier,
+        "PackageVersion": version,
+    }
+
+    version_fields = {
+        "DefaultLocale": "en-US",
+    }
+
+    locale_fields = {
+        "PackageLocale": "en-US",
+        "Publisher": "Open Data Ensemble",
+        "PackageName": "Synkronus CLI",
+        "License": "MIT",
+        "ShortDescription": "Command line client for Synkronus",
+    }
+
+    installer_fields = {
+        "InstallerType": "portable",
+        "Commands": ["synk"],
+        "Installers": [
+            {
+                "Architecture": architecture,
+                "InstallerUrl": url,
+                "InstallerSha256": digest,
+            }
+            for architecture, (url, digest) in installers.items()
+        ],
+    }
+
     return {
-        f"{identifier}{suffix}.yaml": (
-            f"{common}{fields}ManifestType: {kind}\nManifestVersion: {MANIFEST_VERSION}\n"
+        f"{identifier}{suffix}.yaml": yaml.safe_dump(
+            {
+                **common,
+                **fields,
+                "ManifestType": kind,
+                "ManifestVersion": MANIFEST_VERSION,
+            },
+            sort_keys=False,
+            allow_unicode=True,
         )
         for suffix, fields, kind in (
             ("", version_fields, "version"),
