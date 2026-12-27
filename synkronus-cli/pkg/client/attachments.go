@@ -16,6 +16,10 @@ func (c *Client) UploadAttachment(attachmentID string, filePath string) (map[str
 	if err := c.ensureReady(); err != nil {
 		return nil, err
 	}
+	version, err := c.requiredVersion()
+	if err != nil {
+		return nil, err
+	}
 
 	// Open the file
 	file, err := os.Open(filePath)
@@ -48,7 +52,7 @@ func (c *Client) UploadAttachment(attachmentID string, filePath string) (map[str
 	resp, err := c.api.UploadAttachmentWithBodyWithResponse(
 		context.Background(),
 		attachmentID,
-		&generated.UploadAttachmentParams{},
+		&generated.UploadAttachmentParams{XOdeVersion: version},
 		writer.FormDataContentType(),
 		body,
 	)
@@ -70,8 +74,12 @@ func (c *Client) DownloadAttachment(attachmentID string, outputPath string) erro
 	if err := c.ensureReady(); err != nil {
 		return err
 	}
+	version, err := c.requiredVersion()
+	if err != nil {
+		return err
+	}
 
-	resp, err := c.api.DownloadAttachmentWithResponse(context.Background(), attachmentID, nil)
+	resp, err := c.api.DownloadAttachmentWithResponse(context.Background(), attachmentID, &generated.DownloadAttachmentParams{XOdeVersion: version})
 	if err != nil {
 		return fmt.Errorf("request failed: %w", err)
 	}
@@ -100,8 +108,12 @@ func (c *Client) AttachmentExists(attachmentID string) (bool, error) {
 	if err := c.ensureReady(); err != nil {
 		return false, err
 	}
+	version, err := c.requiredVersion()
+	if err != nil {
+		return false, err
+	}
 
-	resp, err := c.api.CheckAttachmentExistsWithResponse(context.Background(), attachmentID, nil)
+	resp, err := c.api.CheckAttachmentExistsWithResponse(context.Background(), attachmentID, &generated.CheckAttachmentExistsParams{XOdeVersion: version})
 	if err != nil {
 		return false, fmt.Errorf("request failed: %w", err)
 	}

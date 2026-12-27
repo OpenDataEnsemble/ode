@@ -1,11 +1,7 @@
-jest.mock(
-  '../../profiles/ProfileActivity',
-  () => ({
-    profileActivity:
-      require('../testUtils/profileMocks').createProfileActivityMock(),
-  }),
-  { virtual: true },
-);
+jest.mock('../../profiles/ProfileActivity', () => ({
+  profileActivity:
+    require('../testUtils/profileMocks').createProfileActivityMock(),
+}));
 jest.mock('../../database/DatabaseService', () => ({
   databaseService: { getLocalRepo: jest.fn() },
 }));

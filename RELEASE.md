@@ -207,21 +207,39 @@ Triggered by the `release: published` event:
 - Production deployments should generally use the stable semver tag (`v1.2.0`) or the corresponding major/minor tags (`v1.2`), not `latest`, unless documented otherwise.
 
 
-## Main and Develop Branch Behavior (without tags)
+## Which image tags change?
 
-Even without creating releases, your workflows provide helpful CI builds:
+The [Synkronus and Portal workflow](.github/workflows/synkronus-docker.yml) and [CLI image workflow](.github/workflows/synkronus-cli-docker.yml) use separate path filters on branch pushes. Each publishes the following tags for its own image after a successful build.
 
-- **Push to `develop`**
-  - Synkronus Docker builds images tagged as `develop` (and `develop-{sha}`) for staging
-  - CLI and Android workflows run CI builds (validation), but do not create release assets
+| Event | Image tags updated | What to expect |
+| --- | --- | --- |
+| Matching push to `dev` | `dev`, `sha-<short commit>` | Integration builds for testers |
+| Matching push to `main` | `main`, `sha-<short commit>` | Both release aliases stay where they were |
+| Publish a GitHub prerelease for `v1.5.0-rc.1` | `v1.5.0-rc.1`, `latest-pre-release` | The stable tags stay where they were |
+| Publish a stable GitHub Release for `v1.5.0` | `v1.5.0`, `v1.5`, `v1`, `latest` | Operators following `latest` can receive the new version |
 
-- **Push to `main`**
-  - Synkronus Docker builds images tagged as `latest` and `main-{sha}`
-  - CLI and Android workflows run CI builds and upload artifacts for inspection
-  - No GitHub Release is created unless you also create a tag and publish a release
+Pushing a Git tag alone does not publish these release images. Check the prerelease setting before publishing. Record the exact image digest for testing and recovery. The [docs workflow](.github/workflows/docs.yml) deploys on matching pushes to `main`, independently of a release.
 
-This separation lets you:
+## Release checklist
 
-- Use `develop` for integration and staging
-- Use `main` for production candidates
-- Use **tags + releases** (`vX.Y.Z-rc.N`, `vX.Y.Z`) to capture official versions with all artefacts aligned.
+Copy the table into the tracking issue for each release. Keep the names, dates, decisions and links there. Duplicate rows for separate platforms or builds. Use pass, fail or blocked for each result. Test the same commit you intend to publish.
+
+| Check | Owner | Reviewer | Commit or build | Evidence | Result | Next action |
+| --- | --- | --- | --- | --- | --- | --- |
+| Scope, freeze and staffing | | | | | | |
+| Source and native versions | | | | | | |
+| Automated checks | | | | | | |
+| Upgrade and field test | | | | | | |
+| Backup, restore and rollback | | | | | | |
+| Active testing and decision | | | | | | |
+| Publication and distribution | | | | | | |
+| Launch, 24 hours, 72 hours and one week | | | | | | |
+
+1. Agree on scope, supported systems, freeze time, device testers, publisher and backup. After the freeze allow only reviewed blocker fixes, essential tests, packaging corrections and release documentation.
+2. Compare the tested `dev` tree with `main`. Review every difference and record the final commit. Check the highest Android and iOS build numbers already distributed before allocating new ones. Publishing even a prerelease starts the [signed Android build](.github/workflows/formulus-android.yml). Success also starts [preparation of the next native build code](.github/workflows/prepare-next-formulus-build-code.yml). Review the resulting pull request before the next build.
+3. Before each publication, verify Formplayer and both attachment suites on the exact candidate. Require nonzero passing test counts for the server contract and Formulus upload recovery. A skipped, missing or failed suite blocks publication. Run full checks explicitly when path filters skip work.
+4. Test physical Android and iOS devices, packaged Desktop, Portal and CLI. Upgrade with offline changes and drafts in two profiles. Check both directions with the previous supported versions. Follow ten observations through interrupted sync, Desktop edits, export and recovery. Compare IDs, revisions and original file hashes.
+5. Restore a backup on a separate server. Record known-good digests, recovery contacts and who can pause writes or distribution. Rehearse rollback with compatible data and protect unsynced changes. Never point an older server at a changed database without checking compatibility.
+6. Require 72 hours of active testing after the last material change. Record open risks and two maintainers' decisions. Hold for data loss, missing evidence or unresolved critical or high severity regressions. For example, if an upload retry changes a hash, preserve the sample, link the fix, prepare a new candidate and rerun the checks and testing window before reconsidering.
+7. Verify the public docs, privacy links, store screenshots and signed downloads. Record each store, beta and direct download separately. Warn operators following moving tags before publication.
+8. At launch, 24 hours, 72 hours and one week, check installs, crashes, sign-in, sync and pending uploads. Record incidents and owners. Merge release corrections back into `dev`.

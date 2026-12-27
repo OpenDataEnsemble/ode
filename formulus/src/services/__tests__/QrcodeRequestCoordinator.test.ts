@@ -40,3 +40,23 @@ describe('QrcodeRequestCoordinator', () => {
     });
   });
 });
+
+it('does not settle a successor through a late callback for the same field', async () => {
+  const coordinator = new QrcodeRequestCoordinator();
+  const first = jest.fn();
+  const second = jest.fn();
+  const firstResult = coordinator.request('field-a', first);
+  first.mock.calls[0][0]({ status: 'success', data: 'first' });
+
+  const secondResult = coordinator.request('field-a', second);
+  first.mock.calls[0][0]({ status: 'cancelled' });
+  second.mock.calls[0][0]({ status: 'success', data: 'second' });
+  await expect(firstResult).resolves.toEqual({
+    status: 'success',
+    data: 'first',
+  });
+  await expect(secondResult).resolves.toEqual({
+    status: 'success',
+    data: 'second',
+  });
+});

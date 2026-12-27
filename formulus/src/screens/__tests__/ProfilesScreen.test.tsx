@@ -77,40 +77,29 @@ let mockProfiles = [makeProfile('one', 'First', 'https://one.example', true)];
 let mockActive = mockProfiles[0];
 const notify = () => mockListeners.forEach(listener => listener());
 
-jest.mock(
-  '../../profiles/ProfileRegistry',
-  () => ({
-    profileRegistry: {
-      list: () => mockProfiles,
-      subscribe: (listener: () => void) => {
-        mockListeners.add(listener);
-        return () => mockListeners.delete(listener);
-      },
-      add: jest.fn(),
-      rename: jest.fn(),
-      updateConnection: jest.fn(),
+jest.mock('../../profiles/ProfileRegistry', () => ({
+  profileRegistry: {
+    list: () => mockProfiles,
+    subscribe: (listener: () => void) => {
+      mockListeners.add(listener);
+      return () => mockListeners.delete(listener);
     },
-  }),
-  { virtual: true },
-);
-jest.mock(
-  '../../profiles/ProfileRuntime',
-  () => ({ getActiveProfile: () => mockActive }),
-  { virtual: true },
-);
-jest.mock(
-  '../../profiles/ProfileTransitions',
-  () => ({ switchProfile: jest.fn(), deleteProfile: jest.fn() }),
-  { virtual: true },
-);
-jest.mock(
-  '../../profiles/ProfileKeychain',
-  () => ({
-    setCredentialsForProfile: jest.fn(),
-    resetProfileCredentials: jest.fn(),
-  }),
-  { virtual: true },
-);
+    add: jest.fn(),
+    rename: jest.fn(),
+    updateConnection: jest.fn(),
+  },
+}));
+jest.mock('../../profiles/ProfileRuntime', () => ({
+  getActiveProfile: () => mockActive,
+}));
+jest.mock('../../profiles/ProfileTransitions', () => ({
+  switchProfile: jest.fn(),
+  deleteProfile: jest.fn(),
+}));
+jest.mock('../../profiles/ProfileKeychain', () => ({
+  setCredentialsForProfile: jest.fn(),
+  resetProfileCredentials: jest.fn(),
+}));
 jest.mock('../../navigation/ProfileNavigationIntent', () => ({
   transitionToProfiles: (transition: () => Promise<void>) => transition(),
 }));

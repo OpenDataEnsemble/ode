@@ -19,7 +19,10 @@ export class QrcodeRequestCoordinator {
   private active: ActiveRequest | null = null;
 
   /** Start a QR request, or reject immediately if the scanner is already open. */
-  request(fieldId: string): Promise<unknown> {
+  request(
+    fieldId: string,
+    open?: (onResult: (result: unknown) => void) => void,
+  ): Promise<unknown> {
     if (this.active && !this.active.settled) {
       return Promise.resolve({
         fieldId,
@@ -29,7 +32,16 @@ export class QrcodeRequestCoordinator {
     }
 
     return new Promise(resolve => {
-      this.active = { fieldId, resolve, settled: false };
+      const request = { fieldId, resolve, settled: false };
+      this.active = request;
+      const onResult = (result: unknown) => {
+        if (this.active === request) this.settle(result);
+      };
+      try {
+        open?.(onResult);
+      } catch (error) {
+        onResult({ fieldId, status: 'error', message: String(error) });
+      }
     });
   }
 

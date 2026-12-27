@@ -1,19 +1,12 @@
-jest.mock(
-  '../../profiles/ProfileActivity',
-  () => ({
-    profileActivity:
-      require('../testUtils/profileMocks').createProfileActivityMock(),
-  }),
-  { virtual: true },
-);
-jest.mock(
-  '../../profiles/ProfilePaths',
-  () =>
-    require('../testUtils/profileMocks').createProfilePathsMock(
-      '/documents/profiles/b',
-      '/cache/profiles/b',
-    ),
-  { virtual: true },
+jest.mock('../../profiles/ProfileActivity', () => ({
+  profileActivity:
+    require('../testUtils/profileMocks').createProfileActivityMock(),
+}));
+jest.mock('../../profiles/ProfilePaths', () =>
+  require('../testUtils/profileMocks').createProfilePathsMock(
+    '/documents/profiles/b',
+    '/cache/profiles/b',
+  ),
 );
 jest.mock('react-native-fs', () => ({
   __esModule: true,
