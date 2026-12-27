@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { setTimeout as pause } from 'node:timers/promises';
-import { app, labelled, readScreen, visitField } from './screen.mjs';
+import { app, enterVisitCode, labelled, readScreen, visitField } from './screen.mjs';
 
 if (process.env.GITHUB_ACTIONS !== 'true' || process.env.RUNNER_ENVIRONMENT !== 'github-hosted') {
   throw new Error('Use the Formulus UI workflow on a disposable GitHub runner.');
@@ -17,16 +17,21 @@ const tap = ({ x, y }) => shell('input', 'tap', String(x), String(y));
 async function waitFor(description, find) {
   console.log('Looking for ' + description);
   const until = Date.now() + 90000;
+  let lastField;
   while (Date.now() < until) {
     await pause(750);
     const path = '/sdcard/ode-screen.xml';
     const result = shell('uiautomator', 'dump', path).toString();
     if (!result.includes(path)) continue;
     const nodes = readScreen(adb('exec-out', 'cat', path).toString());
+    lastField = visitField(nodes);
     const found = find(nodes);
     if (found) return found;
   }
-  throw new Error('Timed out waiting for ' + description);
+  const observed = lastField
+    ? `; last visit field: ${JSON.stringify(lastField.text)}, focused: ${lastField.focused}`
+    : '; no unambiguous visit field in last dump';
+  throw new Error('Timed out waiting for ' + description + observed);
 }
 
 async function screenshot(name) {
@@ -56,9 +61,7 @@ try {
   const field = await waitFor('Visit code in Formplayer', nodes => visitField(nodes));
   await screenshot('01-form');
   tap(field);
-  await pause(700);
-  shell('input', 'text', 'ODE150');
-  await waitFor('typed visit code', nodes => visitField(nodes, 'ODE150'));
+  await enterVisitCode('ODE150', waitFor, character => shell('input', 'text', character));
   await screenshot('02-entered');
   // Allow the trailing draft write to finish before killing the native process.
   await pause(5000);

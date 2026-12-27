@@ -14,6 +14,8 @@ export function readScreen(xml) {
     nodes.push({
       labels: [attributes.text, attributes['content-desc']].filter(Boolean),
       type: attributes.class,
+      text: attributes.text ?? '',
+      focused: attributes.focused === 'true',
       x: Math.floor((left + right) / 2),
       y: Math.floor((top + bottom) / 2),
     });
@@ -25,9 +27,25 @@ export function labelled(nodes, pattern) {
   return nodes.find(node => node.labels.some(value => pattern.test(value)));
 }
 
-export function visitField(nodes, expected) {
+export function visitField(nodes, expected, { focused = false } = {}) {
   if (!nodes.some(node => node.type === 'android.webkit.WebView')) return;
   if (!labelled(nodes, /Visit code/)) return;
-  return nodes.find(node => node.type === 'android.widget.EditText' &&
-    (expected === undefined || node.labels.includes(expected)));
+  const fields = nodes.filter(node => node.type === 'android.widget.EditText');
+  if (fields.length !== 1) return;
+  const [field] = fields;
+  if (focused && !field.focused) return;
+  if (expected !== undefined && field.text !== expected) return;
+  return field;
+}
+
+export async function enterVisitCode(code, waitFor, sendCharacter) {
+  await waitFor('focused empty visit code', nodes => visitField(nodes, '', { focused: true }));
+  let expected = '';
+  // Do not queue the next key until the WebView reports the previous value.
+  for (const character of code) {
+    expected += character;
+    await sendCharacter(character);
+    await waitFor('typed visit code ' + expected, nodes =>
+      visitField(nodes, expected, { focused: true }));
+  }
 }
