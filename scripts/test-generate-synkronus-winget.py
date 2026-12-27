@@ -66,7 +66,7 @@ class WinGetTests(unittest.TestCase):
                     )
                 ],
                 "ManifestType": "installer",
-                "ManifestVersion": "1.6.0",
+                "ManifestVersion": "1.28.0",
             },
         )
 
@@ -84,7 +84,7 @@ class WinGetTests(unittest.TestCase):
                 "License": "MIT",
                 "ShortDescription": "Command line client for Synkronus",
                 "ManifestType": "defaultLocale",
-                "ManifestVersion": "1.6.0",
+                "ManifestVersion": "1.28.0",
             },
         )
 
@@ -98,7 +98,7 @@ class WinGetTests(unittest.TestCase):
                 "PackageVersion": "1.4.0",
                 "DefaultLocale": "en-US",
                 "ManifestType": "version",
-                "ManifestVersion": "1.6.0",
+                "ManifestVersion": "1.28.0",
             },
         )
 

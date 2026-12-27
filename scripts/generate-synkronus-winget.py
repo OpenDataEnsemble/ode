@@ -9,7 +9,7 @@ from pathlib import Path
 import yaml
 
 
-MANIFEST_VERSION = "1.6.0"
+MANIFEST_VERSION = "1.28.0"
 ARCHITECTURES = {"x64": "amd64", "arm64": "arm64"}
 DOWNLOAD_ROOT = "https://github.com/OpenDataEnsemble/ode/releases/download"
 
