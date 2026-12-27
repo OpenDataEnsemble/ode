@@ -55,7 +55,6 @@ jobs:
               - 'formulus/**'
             formulus-formplayer:
               - 'formulus-formplayer/**'
-              - '.github/workflows/ci.yml'
             synkronus:
               - 'synkronus/**'
               - 'Dockerfile'
