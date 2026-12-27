@@ -57,6 +57,8 @@ jobs:
               - 'Dockerfile'
             synkronus-cli:
               - 'synkronus-cli/**'
+              - 'scripts/install-synkronus-cli.sh'
+              - 'scripts/test-install-synkronus-cli.sh'
             synkronus-portal:
               - 'synkronus-portal/**'
               - 'synkronus/openapi/**'
@@ -220,6 +222,10 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Run Unix installer regression tests
+        working-directory: .
+        run: bash scripts/test-install-synkronus-cli.sh
 
       - name: Setup Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
