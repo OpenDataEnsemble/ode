@@ -113,25 +113,39 @@ upsert_block() {
   local marker_start="$2"
   local marker_end="$3"
   local block="$4"
-  local tmp_file
+  local tmp_file status
 
   mkdir -p "$(dirname "$file")"
   touch "$file"
 
-  if grep -Fqx "$marker_start" "$file" && ! grep -Fqx "$marker_end" "$file"; then
-    echo "Warning: $file has \"$marker_start\" but no \"$marker_end\"; leaving it unchanged." >&2
-    echo "Fix or remove that block by hand, then re-run this installer." >&2
-    return 0
-  fi
-
   tmp_file="$(mktemp)"
-  awk -v start="$marker_start" -v end="$marker_end" '
-    $0 == start { skipping = 1; blanks = 0; next }
-    skipping && $0 == end { skipping = 0; next }
+  if awk -v start="$marker_start" -v end="$marker_end" '
+    $0 == start {
+      if (skipping) malformed = 1
+      skipping = 1
+      blanks = 0
+      next
+    }
+    $0 == end {
+      if (!skipping) malformed = 1
+      skipping = 0
+      next
+    }
     skipping { next }
     /^[[:space:]]*$/ { blanks++; next }
     { while (blanks > 0) { print ""; blanks-- } print }
-  ' "$file" > "$tmp_file"
+    END { if (malformed || skipping) exit 42 }
+  ' "$file" > "$tmp_file"; then
+    :
+  else
+    status=$?
+    rm -f "$tmp_file"
+    if [[ "$status" -ne 42 ]]; then
+      return "$status"
+    fi
+    echo "Warning: $file has unmatched or nested Synkronus CLI markers; leaving it unchanged." >&2
+    return 0
+  fi
   if [[ -s "$tmp_file" ]]; then
     printf '\n' >> "$tmp_file"
   fi
