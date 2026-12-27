@@ -118,6 +118,23 @@ Release assets: `synkronus-cli-{os}-{arch}.tar.gz` attached to GitHub Releases. 
 
 Non-interactive CI login: `synk login -u USER --password "$SYNK_PASSWORD"` (v1.1.2+).
 
+### Synkronus CLI WinGet Validation
+
+**Workflow File**: `.github/workflows/ci.yml`
+
+The `winget` job installs its Python dependencies in an isolated virtual
+environment and runs structured regression tests for all three manifests
+on Ubuntu. It runs when the generator, tests, or dependency file changes,
+when the shared `general` filter detects CI workflow changes, and during
+manual CI runs.
+
+The job contributes to the CI Summary. Failed or cancelled WinGet
+jobs cause the summary to fail.
+
+This job validates manifest generation only. Native Windows
+validation and package publication are separate steps documented in
+the [WinGet manifest guide](../documentation/synkronus-cli-winget.md).
+
 ### Formulus Android Build
 
 **Workflow File**: `.github/workflows/formulus-android.yml`
