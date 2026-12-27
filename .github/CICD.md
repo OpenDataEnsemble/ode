@@ -122,9 +122,11 @@ Non-interactive CI login: `synk login -u USER --password "$SYNK_PASSWORD"` (v1.1
 
 **Workflow File**: `.github/workflows/ci.yml`
 
-The `winget` job runs Python manifest regression tests on Ubuntu
-when the WinGet generator, its tests, or the CI workflow changes,
-and during manual CI runs.
+The `winget` job installs its Python dependencies in an isolated virtual
+environment and runs structured regression tests for all three manifests
+on Ubuntu. It runs when the generator, tests, or dependency file changes,
+when the shared `general` filter detects CI workflow changes, and during
+manual CI runs.
 
 The job contributes to the CI Summary. Failed or cancelled WinGet
 jobs cause the summary to fail.
