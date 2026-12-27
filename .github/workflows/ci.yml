@@ -31,6 +31,7 @@ jobs:
     name: Detect Changes
     runs-on: ubuntu-latest
     outputs:
+      general: ${{ steps.filter.outputs.general }}
       formulus: ${{ steps.filter.outputs.formulus }}
       formulus-formplayer: ${{ steps.filter.outputs.formulus-formplayer }}
       synkronus: ${{ steps.filter.outputs.synkronus }}
@@ -48,6 +49,8 @@ jobs:
         id: filter
         with:
           filters: |
+            general:
+              - '.github/workflows/ci.yml'
             formulus:
               - 'formulus/**'
             formulus-formplayer:
@@ -60,19 +63,18 @@ jobs:
             winget:
               - 'scripts/generate-synkronus-winget.py'
               - 'scripts/test-generate-synkronus-winget.py'
-              - '.github/workflows/ci.yml'
             synkronus-portal:
               - 'synkronus-portal/**'
               - 'synkronus/openapi/**'
               - 'packages/components/**'
               - 'packages/tokens/**'
-              - '.github/workflows/ci.yml'
+
 
   formulus:
     name: Formulus (React Native)
     runs-on: ubuntu-latest
     needs: changes
-    if: ${{ needs.changes.outputs.formulus == 'true' || github.event_name == 'workflow_dispatch' }}
+    if: ${{ needs.changes.outputs.general == 'true' || needs.changes.outputs.formulus == 'true' || github.event_name == 'workflow_dispatch' }}
 
     defaults:
       run:
@@ -115,7 +117,7 @@ jobs:
     name: Formulus Formplayer (React Web)
     runs-on: ubuntu-latest
     needs: changes
-    if: ${{ needs.changes.outputs.formulus-formplayer == 'true' || github.event_name == 'workflow_dispatch' }}
+    if: ${{ needs.changes.outputs.general == 'true' || needs.changes.outputs.formulus-formplayer == 'true' || github.event_name == 'workflow_dispatch' }}
 
     defaults:
       run:
@@ -164,7 +166,7 @@ jobs:
     name: Synkronus (Go Backend)
     runs-on: ubuntu-latest
     needs: changes
-    if: ${{ needs.changes.outputs.synkronus == 'true' || github.event_name == 'workflow_dispatch' }}
+    if: ${{ needs.changes.outputs.general == 'true' || needs.changes.outputs.synkronus == 'true' || github.event_name == 'workflow_dispatch' }}
 
     defaults:
       run:
@@ -216,7 +218,7 @@ jobs:
     name: Synkronus CLI (Go CLI)
     runs-on: ubuntu-latest
     needs: changes
-    if: ${{ needs.changes.outputs.synkronus-cli == 'true' || github.event_name == 'workflow_dispatch' }}
+    if: ${{ needs.changes.outputs.general == 'true' || needs.changes.outputs.synkronus-cli == 'true' || github.event_name == 'workflow_dispatch' }}
 
     defaults:
       run:
@@ -259,7 +261,7 @@ jobs:
     name: Synkronus Portal (React Web)
     runs-on: ubuntu-latest
     needs: changes
-    if: ${{ needs.changes.outputs.synkronus-portal == 'true' || github.event_name == 'workflow_dispatch' }}
+    if: ${{ needs.changes.outputs.general == 'true' || needs.changes.outputs.synkronus-portal == 'true' || github.event_name == 'workflow_dispatch' }}
 
     defaults:
       run:
@@ -319,7 +321,7 @@ jobs:
     name: Synkronus CLI (WinGet)
     runs-on: ubuntu-latest
     needs: changes
-    if: ${{ needs.changes.outputs.winget == 'true' || github.event_name == 'workflow_dispatch' }}
+    if: ${{ needs.changes.outputs.general == 'true' || needs.changes.outputs.winget == 'true' || github.event_name == 'workflow_dispatch' }}
 
     steps:
       - name: Checkout repository
