@@ -3,6 +3,7 @@ set -euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # Load just the rc-file helper. The rest of the installer downloads a binary.
+# shellcheck source=/dev/null
 source <(sed -n '/^upsert_block() {$/,/^}$/p' "$script_dir/install-synkronus-cli.sh")
 
 tmp_dir="$(mktemp -d)"
