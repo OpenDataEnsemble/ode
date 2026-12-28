@@ -284,11 +284,12 @@ review, signing or distribution requirements.
 
 ## Record and report test results
 
-Use the shared beta feedback process tracked in
-[issue #1156](https://github.com/OpenDataEnsemble/ode/issues/1156).
-
-Until the approved feedback form is available, coordinate reporting
-through the release tracking issue or the agreed private channel.
+Use the [beta report form](https://github.com/OpenDataEnsemble/ode/issues/new?template=beta.yml)
+to report problems you can reproduce with sample data. Include the build
+number from [the build list](https://github.com/OpenDataEnsemble/ode/issues/1147).
+Keep private crash logs in TestFlight. If offline work may be missing,
+stop testing, keep the app installed and contact the coordinator privately.
+See [the feedback process](https://github.com/OpenDataEnsemble/ode/issues/1156).
 
 Record the following for each application:
 
