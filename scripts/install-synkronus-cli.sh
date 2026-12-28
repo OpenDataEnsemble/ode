@@ -115,27 +115,33 @@ upsert_block() {
   local block="$4"
   local tmp_file status
 
-  mkdir -p "$(dirname "$file")"
-  touch "$file"
+  local input_file="$file"
+  if [[ ! -e "$file" ]]; then input_file=/dev/null; fi
 
   tmp_file="$(mktemp)"
   if awk -v start="$marker_start" -v end="$marker_end" '
-    $0 == start {
-      if (skipping) malformed = 1
-      skipping = 1
-      blanks = 0
-      next
+    /^# >>> synkronus-cli (path|completion) >>>$/ {
+      if (current != "") malformed = 1
+      current = $4
+      if ($0 == start) {
+        skipping = 1
+        blanks = 0
+        next
+      }
     }
-    $0 == end {
-      if (!skipping) malformed = 1
-      skipping = 0
-      next
+    /^# <<< synkronus-cli (path|completion) <<<$/ {
+      if (current != $4) malformed = 1
+      current = ""
+      if ($0 == end) {
+        skipping = 0
+        next
+      }
     }
     skipping { next }
     /^[[:space:]]*$/ { blanks++; next }
     { while (blanks > 0) { print ""; blanks-- } print }
-    END { if (malformed || skipping) exit 42 }
-  ' "$file" > "$tmp_file"; then
+    END { if (malformed || current != "") exit 42 }
+  ' "$input_file" > "$tmp_file"; then
     :
   else
     status=$?
@@ -150,6 +156,7 @@ upsert_block() {
     printf '\n' >> "$tmp_file"
   fi
   printf '%s\n%s\n%s\n' "$marker_start" "$block" "$marker_end" >> "$tmp_file"
+  mkdir -p "$(dirname "$file")"
   cat "$tmp_file" > "$file"
   rm -f "$tmp_file"
 }
@@ -252,7 +259,6 @@ setup_shell_config() {
 need_cmd curl
 need_cmd mktemp
 need_cmd awk
-need_cmd grep
 need_cmd install
 need_cmd chmod
 need_cmd uname
