@@ -113,29 +113,50 @@ upsert_block() {
   local marker_start="$2"
   local marker_end="$3"
   local block="$4"
-  local tmp_file
+  local tmp_file status
 
-  mkdir -p "$(dirname "$file")"
-  touch "$file"
-
-  if grep -Fqx "$marker_start" "$file" && ! grep -Fqx "$marker_end" "$file"; then
-    echo "Warning: $file has \"$marker_start\" but no \"$marker_end\"; leaving it unchanged." >&2
-    echo "Fix or remove that block by hand, then re-run this installer." >&2
-    return 0
-  fi
+  local input_file="$file"
+  if [[ ! -e "$file" ]]; then input_file=/dev/null; fi
 
   tmp_file="$(mktemp)"
-  awk -v start="$marker_start" -v end="$marker_end" '
-    $0 == start { skipping = 1; blanks = 0; next }
-    skipping && $0 == end { skipping = 0; next }
+  if awk -v start="$marker_start" -v end="$marker_end" '
+    /^# >>> synkronus-cli (path|completion) >>>$/ {
+      if (current != "") malformed = 1
+      current = $4
+      if ($0 == start) {
+        skipping = 1
+        blanks = 0
+        next
+      }
+    }
+    /^# <<< synkronus-cli (path|completion) <<<$/ {
+      if (current != $4) malformed = 1
+      current = ""
+      if ($0 == end) {
+        skipping = 0
+        next
+      }
+    }
     skipping { next }
     /^[[:space:]]*$/ { blanks++; next }
     { while (blanks > 0) { print ""; blanks-- } print }
-  ' "$file" > "$tmp_file"
+    END { if (malformed || current != "") exit 42 }
+  ' "$input_file" > "$tmp_file"; then
+    :
+  else
+    status=$?
+    rm -f "$tmp_file"
+    if [[ "$status" -ne 42 ]]; then
+      return "$status"
+    fi
+    echo "Warning: $file has unmatched or nested Synkronus CLI markers; leaving it unchanged." >&2
+    return 0
+  fi
   if [[ -s "$tmp_file" ]]; then
     printf '\n' >> "$tmp_file"
   fi
   printf '%s\n%s\n%s\n' "$marker_start" "$block" "$marker_end" >> "$tmp_file"
+  mkdir -p "$(dirname "$file")"
   cat "$tmp_file" > "$file"
   rm -f "$tmp_file"
 }
@@ -238,7 +259,6 @@ setup_shell_config() {
 need_cmd curl
 need_cmd mktemp
 need_cmd awk
-need_cmd grep
 need_cmd install
 need_cmd chmod
 need_cmd uname
