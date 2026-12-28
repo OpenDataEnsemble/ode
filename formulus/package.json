@@ -1,6 +1,6 @@
 {
   "name": "formulus-app",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "packageManager": "pnpm@11.29.1",
   "type": "module",
   "private": true,
