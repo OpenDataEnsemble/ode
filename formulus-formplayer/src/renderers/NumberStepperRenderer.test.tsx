@@ -132,11 +132,14 @@ describe('NumberStepperRenderer', () => {
 
     const input = screen.getByRole('textbox');
     await user.click(input);
-    await user.type(input, '35');
+    // Let the controlled form receive the first digit before the next edit.
+    await user.keyboard('3');
+    await waitFor(() => expect(readCommittedData().hb_resultado).toBe(3));
+    await user.keyboard('5');
 
     expect((input as HTMLInputElement).value).toBe('35');
-    expect(screen.getByText(/must be <= 25/i)).toBeInTheDocument();
     await waitFor(() => {
+      expect(screen.getByText(/must be <= 25/i)).toBeInTheDocument();
       expect(readCommittedData().hb_resultado).toBe(35);
     });
   });
