@@ -21,6 +21,11 @@ def require(condition, message):
         raise ValueError(message)
 
 
+def same_json_value(left, right):
+    """Ignore object key order but preserve JSON types, including booleans."""
+    return json.dumps(left, sort_keys=True) == json.dumps(right, sort_keys=True)
+
+
 def record_index(records):
     """Index stable observation content without sync timestamps."""
     result = {}
@@ -93,7 +98,7 @@ def verify_snapshots(journal, before, updated, restored,
         )
 
         require(
-            record_index(snapshot["records"]) == expected_records,
+            same_json_value(record_index(snapshot["records"]), expected_records),
             "Observation identities or content changed.",
         )
 
@@ -144,9 +149,7 @@ def matches_export_value(expected, actual, column_types):
             decoded = json.loads(actual)
         except ValueError:
             return False
-        return json.dumps(decoded, sort_keys=True) == json.dumps(
-            expected, sort_keys=True
-        )
+        return same_json_value(decoded, expected)
     if len(column_types) > 1 and not isinstance(expected, str):
         # Mixed JSON types in a form column are exported as PostgreSQL text.
         return isinstance(actual, str) and actual == json.dumps(expected)
@@ -229,6 +232,15 @@ def verify_export_rows(journal, rows):
                 ),
                 f"Exported row {row_number} changed value or type for field {key!r}.",
             )
+
+        # A column used only by other observations must be null in this row.
+        for column, value in row.items():
+            if column.startswith("data_") and value is not None:
+                key = column.removeprefix("data_")
+                require(
+                    key in record["data"],
+                    f"Exported row {row_number} has unexpected field {key!r}.",
+                )
 
         references.update(actual_refs)
 

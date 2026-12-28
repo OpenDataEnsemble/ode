@@ -92,6 +92,13 @@ class PreservationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "content changed"):
             self.verify()
 
+    def test_rejects_boolean_replaced_by_number_in_snapshot(self):
+        # Python treats True == 1 even when nested inside dictionaries.
+        self.updated["records"][0]["data"]["details"]["complete"] = 1
+
+        with self.assertRaisesRegex(ValueError, "content changed"):
+            self.verify()
+
     def test_rejects_missing_attachment(self):
         self.restored["attachments"] = {}
 
@@ -142,6 +149,33 @@ class PreservationTests(unittest.TestCase):
                 del row[column]
                 with self.assertRaisesRegex(ValueError, f"missing.*{column[5:]}"):
                     verify_export_rows(self.journal, [row])
+
+    def test_rejects_unexpected_answers_in_sparse_export_rows(self):
+        second = copy.deepcopy(self.record)
+        second["observation_id"] = "observation-b"
+        second["data"] = {"profile": "B", "comment": "Only B"}
+        self.journal["records"].append(second)
+
+        # Parquet uses the same columns for every row of this form.
+        first_row = {**self.row, "data_comment": None}
+        second_row = dict.fromkeys(first_row)
+        second_row.update(
+            observation_id="observation-b",
+            form_type="sample",
+            form_version=1,
+            data_profile="B",
+            data_comment="Only B",
+        )
+        rows = [first_row, second_row]
+        self.assertTrue(
+            verify_export_rows(self.journal, rows)["export_contents_verified"]
+        )
+
+        for answer in ("Only B", False, 0, ""):
+            with self.subTest(answer=answer):
+                first_row["data_comment"] = answer
+                with self.assertRaisesRegex(ValueError, "unexpected.*comment"):
+                    verify_export_rows(self.journal, rows)
 
     def test_rejects_changed_nested_exported_field_type(self):
         self.row["data_details"] = '{"complete": 1}'
