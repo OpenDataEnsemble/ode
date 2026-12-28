@@ -1,13 +1,23 @@
 // @vitest-environment jsdom
-import { describe, it, expect, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, fireEvent, cleanup } from '@testing-library/react';
 import FormLayout from '../components/FormLayout';
 import * as keyboardScroll from '../utils/keyboardScroll';
 
-afterEach(() => cleanup());
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.stubGlobal('visualViewport', new EventTarget());
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
 
 describe('FormLayout keyboard scroll integration', () => {
-  it('does not re-reveal on visualViewport scroll after keyboard session ends', async () => {
+  it('does not re-reveal on visualViewport scroll after keyboard session ends', () => {
     const revealSpy = vi.spyOn(keyboardScroll, 'revealFieldIfNeeded');
 
     render(
@@ -21,17 +31,18 @@ describe('FormLayout keyboard scroll integration', () => {
     const input = screen.getByTestId('field');
 
     fireEvent.focusIn(input, { bubbles: true });
-    await new Promise(resolve => setTimeout(resolve, 150));
+    // Finish both animation frames and the delayed keyboard adjustment.
+    vi.runAllTimers();
+    expect(revealSpy).toHaveBeenCalled();
     revealSpy.mockClear();
 
-    window.visualViewport?.dispatchEvent(new Event('scroll'));
-    await new Promise(resolve => setTimeout(resolve, 50));
+    window.visualViewport!.dispatchEvent(new Event('scroll'));
+    vi.runAllTimers();
 
     expect(revealSpy).not.toHaveBeenCalled();
-    revealSpy.mockRestore();
   });
 
-  it('does not re-reveal on input or layout resize while focused', async () => {
+  it('does not re-reveal on input or layout resize while focused', () => {
     const revealSpy = vi.spyOn(keyboardScroll, 'revealFieldIfNeeded');
 
     render(
@@ -46,20 +57,20 @@ describe('FormLayout keyboard scroll integration', () => {
     const input = screen.getByTestId('field');
 
     fireEvent.focusIn(input, { bubbles: true });
-    await new Promise(resolve => setTimeout(resolve, 250));
+    vi.runAllTimers();
+    expect(revealSpy).toHaveBeenCalled();
     revealSpy.mockClear();
 
     fireEvent.input(input, { target: { value: '5' }, bubbles: true });
     scrollArea.appendChild(document.createElement('div'));
-    window.visualViewport?.dispatchEvent(new Event('resize'));
+    window.visualViewport!.dispatchEvent(new Event('resize'));
 
-    await new Promise(resolve => setTimeout(resolve, 100));
+    vi.runAllTimers();
 
     expect(revealSpy).not.toHaveBeenCalled();
-    revealSpy.mockRestore();
   });
 
-  it('clamps scrollTop after input without exceeding max scroll', async () => {
+  it('clamps scrollTop after input without exceeding max scroll', () => {
     const { container } = render(
       <FormLayout showNavigation={false}>
         <div style={{ height: 1200 }}>
@@ -83,7 +94,7 @@ describe('FormLayout keyboard scroll integration', () => {
     fireEvent.focusIn(input, { bubbles: true });
     fireEvent.input(input, { target: { value: 'x' }, bubbles: true });
 
-    await new Promise(resolve => setTimeout(resolve, 50));
+    vi.runAllTimers();
 
     const max = Math.max(0, scrollArea.scrollHeight - scrollArea.clientHeight);
     expect(scrollArea.scrollTop).toBeLessThanOrEqual(max);
