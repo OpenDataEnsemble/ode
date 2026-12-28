@@ -19,7 +19,12 @@ async function draftService(profile = 'profile-a') {
 }
 
 function legacyBlob(
-  rows: Array<{ id: string; updatedAt: string }>,
+  rows: Array<{
+    id: string;
+    updatedAt: string;
+    createdAt?: string;
+    name?: string;
+  }>,
   profile = 'profile-a',
 ) {
   localStorage.setItem(
@@ -28,8 +33,8 @@ function legacyBlob(
       rows.map(row => ({
         id: row.id,
         formType: 'household',
-        data: { name: row.id },
-        createdAt: row.updatedAt,
+        data: { name: row.name ?? row.id },
+        createdAt: row.createdAt ?? row.updatedAt,
         updatedAt: row.updatedAt,
         observationId: null,
         draftSessionKey: `session-${row.id}`,
@@ -54,7 +59,11 @@ it('migrates the single drafts blob into one entry per draft', async () => {
 });
 
 it('rolls a failed migration back so it can retry later', async () => {
-  legacyBlob([{ id: 'a', updatedAt: daysAgo(1) }]);
+  const answers = { name: 'Original answer' };
+  legacyBlob([{ id: 'a', updatedAt: daysAgo(1), ...answers }]);
+  const legacyKey = scoped('formulus_drafts');
+  const original = localStorage.getItem(legacyKey);
+  expect(JSON.parse(original!)[0].data).toEqual(answers);
   const drafts = await draftService();
   const setItem = Storage.prototype.setItem;
   const spy = vi
@@ -71,10 +80,11 @@ it('rolls a failed migration back so it can retry later', async () => {
   expect(
     spy.mock.calls.filter(([key]) => key === scoped('drafts_index_v2')),
   ).toHaveLength(2);
-  expect(localStorage.getItem(scoped('formulus_drafts'))).toContain('"a"');
+  expect(localStorage.getItem(legacyKey)).toBe(original);
   expect(localStorage.getItem(scoped('draft_v2:a'))).toBeNull();
   spy.mockRestore();
   expect(drafts.getTotalDraftCount()).toBe(1);
+  expect(drafts.getDraft('a')?.data).toEqual(answers);
 });
 
 it('removes drafts not edited within the max age, keeping recent ones', async () => {
@@ -94,9 +104,24 @@ it('expires drafts at exactly seven days and leaves the other profile untouched'
   legacyBlob([
     { id: 'before-cutoff', updatedAt: new Date(cutoff - 1).toISOString() },
     { id: 'at-cutoff', updatedAt: new Date(cutoff).toISOString() },
-    { id: 'after-cutoff', updatedAt: new Date(cutoff + 1).toISOString() },
+    {
+      id: 'after-cutoff',
+      createdAt: daysAgo(14),
+      updatedAt: new Date(cutoff + 1).toISOString(),
+    },
   ]);
-  legacyBlob([{ id: 'at-cutoff', updatedAt: daysAgo(7) }], 'profile-b');
+  const otherAnswers = { name: 'Profile B answer' };
+  legacyBlob(
+    [{ id: 'at-cutoff', updatedAt: daysAgo(7), ...otherAnswers }],
+    'profile-b',
+  );
+  const migratedProfile = await draftService('profile-b');
+  const otherDraft = migratedProfile.getDraft('at-cutoff');
+  expect(otherDraft?.data).toEqual(otherAnswers);
+  expect(
+    localStorage.getItem(scoped('formulus_drafts', 'profile-b')),
+  ).toBeNull();
+  vi.resetModules();
   const drafts = await draftService();
   expect(drafts.cleanupExpiredDrafts({ now: NOW })).toBe(2);
   expect(drafts.getDraft('before-cutoff')).toBeNull();
@@ -107,9 +132,7 @@ it('expires drafts at exactly seven days and leaves the other profile untouched'
 
   vi.resetModules();
   const otherProfile = await draftService('profile-b');
-  expect(otherProfile.getDraft('at-cutoff')?.data).toEqual({
-    name: 'at-cutoff',
-  });
+  expect(otherProfile.getDraft('at-cutoff')).toEqual(otherDraft);
 });
 
 it('keeps drafts with future or invalid dates and drafts selected by keep', async () => {
