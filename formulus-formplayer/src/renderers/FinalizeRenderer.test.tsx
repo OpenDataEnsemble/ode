@@ -463,7 +463,14 @@ describe('required field finalization', () => {
       } else {
         expect(finalize).toBeDisabled();
         expect(submit).not.toHaveBeenCalled();
-        await userEvent.click(screen.getByRole('button', { name: 'Previous' }));
+        // The programmatic jump to Finalize can outpace the lock started by
+        // the earlier Previous click.
+        const previous = await waitFor(() => {
+          const button = screen.getByRole('button', { name: 'Previous' });
+          expect(button).toBeEnabled();
+          return button;
+        });
+        await userEvent.click(previous);
         await waitFor(() =>
           expect(document.getElementById(`#/properties/${suffix}`)).toHaveValue(
             'dummy-value',
