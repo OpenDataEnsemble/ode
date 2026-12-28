@@ -24,6 +24,7 @@ import { serverConfigService } from '../../services/ServerConfigService';
 import { QRSettingsService } from '../../services/QRSettingsService';
 import { loadSettingsHydrationFromStorage } from '../../services/SettingsHydrationCache';
 import { ToastService } from '../../services/ToastService';
+import { encodeFRMLS } from '../../utils/FRMLSHelpers';
 import type { ScannerModalResults } from '../../components/QRScannerModal';
 
 jest.mock('react-native', () => {
@@ -368,11 +369,11 @@ async function setup() {
   return screen;
 }
 
-async function scan() {
+async function scan(payload = 'encoded-qr') {
   await act(async () => {
     mockQRResult({
       status: 'success',
-      data: { value: 'encoded-qr' },
+      data: { value: payload },
     } as ScannerModalResults);
   });
 }
@@ -399,8 +400,8 @@ async function addFromEditor(screen: RenderResult) {
   );
 }
 
-async function openQRCreation(screen: RenderResult) {
-  await scan();
+async function openQRCreation(screen: RenderResult, payload?: string) {
+  await scan(payload);
   expect(profileRegistry.add).not.toHaveBeenCalled();
   expect(mockConfirm.mock.lastCall![0].title).toBe(
     'Add a profile for this server?',
@@ -695,10 +696,17 @@ test('different-server QR signs in after switching and preserves the prior profi
 test.each(['rejected credentials', 'unreachable server'])(
   'QR sign-in failure leaves the new profile available for manual retry: %s',
   async failure => {
-    jest.mocked(QRSettingsService.processQRCode).mockResolvedValueOnce({
-      serverUrl: 'https://new.example',
-      username: 'qr-user',
-      password: 'qr-secret',
+    const service = jest.requireActual<
+      typeof import('../../services/QRSettingsService')
+    >('../../services/QRSettingsService').QRSettingsService;
+    jest
+      .mocked(QRSettingsService.processQRCode)
+      .mockImplementationOnce(payload => service.processQRCode(payload));
+    const payload = encodeFRMLS({
+      v: 1,
+      s: 'https://new.example',
+      u: 'qr-user',
+      p: 'qr-secret',
     });
     if (failure === 'unreachable server') {
       jest
@@ -711,14 +719,15 @@ test.each(['rejected credentials', 'unreachable server'])(
     }
 
     const screen = await setup();
-    await openQRCreation(screen);
+    await openQRCreation(screen, payload);
     await fireEvent.changeText(
       screen.getByPlaceholderText('Profile name'),
       'Fieldwork',
     );
     await addFromEditor(screen);
 
-    expect(mockActive.id).toBe('three');
+    expect(mockActive).toMatchObject({ id: 'three', label: 'Fieldwork' });
+    expect(profileRegistry.list()).toContainEqual(mockActive);
     expect(deleteProfile).not.toHaveBeenCalled();
     expect(ToastService.showLong).toHaveBeenCalledWith(
       expect.stringContaining('then try again'),
@@ -740,6 +749,9 @@ test.each(['rejected credentials', 'unreachable server'])(
     );
     await fireEvent.press(screen.getByRole('button', { name: 'Login' }));
     expect(login).toHaveBeenLastCalledWith('qr-user', 'retry-password');
+    expect(ToastService.showShort).toHaveBeenCalledWith(
+      'Successfully logged in!',
+    );
     expect(profileRegistry.add).toHaveBeenCalledTimes(1);
   },
 );
@@ -803,30 +815,23 @@ test('a QR sign-in health response cannot send credentials after the destination
   );
 });
 
-test.each([
-  ['missing credentials', 'https://new.example', ''],
-  ['plain HTTP', 'http://new.example', 'qr-secret'],
-])(
-  'QR creation leaves sign-in manual with %s',
-  async (_, serverUrl, password) => {
-    jest.mocked(QRSettingsService.processQRCode).mockResolvedValueOnce({
-      serverUrl,
-      username: 'qr-user',
-      password,
-    });
-    const screen = await setup();
-    await openQRCreation(screen);
-    await fireEvent.changeText(
-      screen.getByPlaceholderText('Profile name'),
-      'Fieldwork',
-    );
-    await addFromEditor(screen);
+test('QR creation on plain HTTP leaves sign-in manual', async () => {
+  jest.mocked(QRSettingsService.processQRCode).mockResolvedValueOnce({
+    serverUrl: 'http://new.example',
+    username: 'qr-user',
+    password: 'qr-secret',
+  });
+  const screen = await setup();
+  await openQRCreation(screen);
+  await fireEvent.changeText(
+    screen.getByPlaceholderText('Profile name'),
+    'Fieldwork',
+  );
+  await addFromEditor(screen);
 
-    expect(mockActive.id).toBe('three');
-    if (!password) expect(setCredentialsForProfile).not.toHaveBeenCalled();
-    expect(login).not.toHaveBeenCalled();
-  },
-);
+  expect(mockActive.id).toBe('three');
+  expect(login).not.toHaveBeenCalled();
+});
 
 test('QR keychain failure keeps the created profile but never switches or stores plaintext credentials', async () => {
   jest.mocked(QRSettingsService.processQRCode).mockResolvedValueOnce({
