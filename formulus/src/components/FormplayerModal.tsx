@@ -44,6 +44,7 @@ import {
 } from '../theme/odeDesign';
 import { FormService } from '../services';
 import { formOpeningTraces } from '../diagnostics/FormOpeningTrace';
+import { recordOutcome } from '../diagnostics/outcome';
 import { collectLinkedFormIds } from '../utils/collectLinkedFormIds';
 import {
   loadFormExtensionSources,
@@ -167,6 +168,7 @@ const FormplayerModal = forwardRef<FormplayerModalHandle, FormplayerModalProps>(
         if (!pending) return;
         pendingFlushes.current.delete(messageId);
         clearTimeout(pending.timer);
+        recordOutcome('draft-flush', error ? { status: 'error' } : null);
         if (error) pending.reject(new Error(error));
         else pending.resolve();
       },
