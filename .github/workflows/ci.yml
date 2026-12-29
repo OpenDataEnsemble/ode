@@ -176,6 +176,18 @@ jobs:
 
   synkronus:
     name: Synkronus (Go Backend)
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: synkronus_test
+          POSTGRES_DB: synkronus_test
+          POSTGRES_PASSWORD: synkronus_test
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U synkronus_test -d synkronus_test"
+          --health-interval 5s --health-timeout 5s --health-retries 12
     runs-on: ubuntu-latest
     needs: changes
     if: ${{ needs.changes.outputs.general == 'true' || needs.changes.outputs.synkronus == 'true' || github.event_name == 'workflow_dispatch' }}
@@ -221,7 +233,16 @@ jobs:
         continue-on-error: true
 
       - name: Run tests
-        run: go test -v -race -coverprofile=coverage.out ./...
+        env:
+          TEST_DB_HOST: 127.0.0.1
+          TEST_DB_PORT: ${{ job.services.postgres.ports[5432] }}
+        run: |
+          set -eo pipefail
+          go test -count=1 -v -race -coverprofile=coverage.out ./... | tee "$RUNNER_TEMP/backend.log"
+          if grep -Eq 'Test database not available|Failed to connect to test database|--- SKIP: Test(AttachmentUpload_FollowedByManifest|SyncE2E_|Manifest_|HardReset_WipesAttachmentOps|DatabaseIntegration_|Service_(VersionIncrement|TransactionRollback|ConcurrentAccess))' "$RUNNER_TEMP/backend.log"; then
+            echo "::error::Required PostgreSQL tests did not run"
+            exit 1
+          fi
 
       - name: Build
         run: go build -v ./cmd/synkronus

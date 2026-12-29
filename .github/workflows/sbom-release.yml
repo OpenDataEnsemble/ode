@@ -13,7 +13,7 @@ concurrency:
 
 env:
   NODE_VERSION: '24'
-  GO_VERSION: '1.24.x'
+  GO_VERSION: '1.25.x'
 
 jobs:
   sbom:
@@ -32,7 +32,7 @@ jobs:
           version: 11.29.1
 
       - name: Set up Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
@@ -49,6 +49,9 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: |
+            synkronus/go.sum
+            synkronus-cli/go.sum
 
       - name: Install dependencies for each pnpm project
         # pnpm list requires node_modules to be present in each project dir.
@@ -58,8 +61,21 @@ jobs:
             (cd "$d" && pnpm install --frozen-lockfile)
           done
 
+      - name: Check Synkronus dependencies
+        working-directory: synkronus
+        run: |
+          go version
+          go mod download
+          go mod why -m -vendor github.com/CycloneDX/cyclonedx-go
+
       - name: Generate SBOMs
         run: node scripts/sbom/generate-sboms.mjs --out sbom-dist
+
+      - name: Verify all nine inventories
+        run: |
+          for name in formulus formulus-formplayer synkronus-portal ode-desktop ode-components ode-tokens ode-observation-query synkronus synkronus-cli; do
+            jq -e '.bomFormat == "CycloneDX" and (.components | type == "array")' "sbom-dist/$name.cdx.json" >/dev/null || exit 1
+          done
 
       - name: Upload SBOM artifact (manual runs)
         if: github.event_name == 'workflow_dispatch'
