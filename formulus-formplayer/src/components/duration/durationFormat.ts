@@ -6,6 +6,11 @@ export function formatDurationSeconds(
   if (!Number.isFinite(totalSeconds) || totalSeconds < 0) {
     return '00:00.0';
   }
+  precision = Number.isInteger(precision)
+    ? Math.max(0, Math.min(precision, 3))
+    : 1;
+  const scale = 10 ** precision;
+  totalSeconds = Math.round(totalSeconds * scale) / scale;
   const hours = Math.floor(totalSeconds / 3600);
   const minutes = Math.floor((totalSeconds % 3600) / 60);
   const seconds = totalSeconds % 60;
@@ -30,6 +35,7 @@ export function formatDurationHuman(totalSeconds: number): string {
   ) {
     return 'Not provided';
   }
+  totalSeconds = Math.round(totalSeconds * 10) / 10;
   const mins = Math.floor(totalSeconds / 60);
   const secs = totalSeconds % 60;
   if (mins === 0) {
