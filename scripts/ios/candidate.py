@@ -23,19 +23,24 @@ def check(root, env):
     version = json.loads((root / "formulus/package.json").read_text())["version"]
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
         raise ValueError("Expected a numeric Formulus version")
+    branch = "dev"
     if env["GITHUB_EVENT_NAME"] == "release":
         event = json.loads(Path(env["GITHUB_EVENT_PATH"]).read_text())
         release = event["release"]
         tag = release["tag_name"]
-        if (event["action"] != "published" or release["draft"] or not release["prerelease"]
+        if tag == "v" + version:
+            branch = "main"
+        if release["prerelease"] is not (branch == "dev"):
+            raise ValueError("Wrong release type")
+        if (event["action"] != "published" or release["draft"] is not False
                 or ref != "refs/tags/" + tag
-                or not re.fullmatch("v" + re.escape(version) + r"-(alpha|beta|rc)\.[1-9][0-9]*", tag)
+                or branch == "dev" and not re.fullmatch("v" + re.escape(version) + r"-(alpha|beta|rc)\.[1-9][0-9]*", tag)
                 or env.get("ODE_TESTFLIGHT_CANDIDATE") != tag + "@" + sha
                 or resolve(ref + "^{commit}") != sha):
-            raise ValueError("Expected the approved published prerelease and matching version")
+            raise ValueError("Expected the approved published release and matching version")
     elif env["GITHUB_EVENT_NAME"] != "workflow_dispatch" or ref != "refs/heads/dev":
         raise ValueError("Manual signing requires protected dev")
-    subprocess.run(["git", "merge-base", "--is-ancestor", sha, "refs/remotes/origin/dev"],
+    subprocess.run(["git", "merge-base", "--is-ancestor", sha, "refs/remotes/origin/" + branch],
                    cwd=root, check=True)
     project = (root / "formulus/ios/Formulus.xcodeproj/project.pbxproj").read_text()
     builds = re.findall(r"CURRENT_PROJECT_VERSION = (\d+);", project)

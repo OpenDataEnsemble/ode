@@ -52,7 +52,7 @@ apps have the numeric version in the tag. Set the repository variable
 `ODE_TESTFLIGHT_CANDIDATE` to the exact tag, an `@` and the full commit SHA.
 For example, use the tag `v1.5.0-rc.1` with the SHA from `git rev-parse HEAD`.
 Check the same commit is approved for Desktop. The prerelease runs the same two
-approvals. Stable releases and tag pushes do not trigger this workflow.
+approvals. Stable releases require a protected vX.Y.Z tag on main, the same exact tag@SHA approval, and a fresh approved build. Tag pushes alone do not trigger uploads.
 Publishing a prerelease also starts the existing Android release process.
 
 Check App Store Connect for processing and compliance before announcing a build.

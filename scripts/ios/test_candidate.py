@@ -49,6 +49,23 @@ class TestFlightTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     check(self.root, self.env)
 
+    def test_stable(self):
+        tag = "v1.5.0"
+        env = dict(self.env, GITHUB_REF="refs/tags/" + tag,
+                   ODE_TESTFLIGHT_CANDIDATE=tag + "@" + self.sha)
+        with patch("candidate.subprocess.check_output", return_value=self.sha), patch("candidate.subprocess.run") as run:
+            for flag in (False, True):
+                release = dict(tag_name=tag, draft=False, prerelease=flag)
+                self.event.write_text(json.dumps(dict(action="published", release=release)))
+                if flag:
+                    with self.assertRaises(ValueError):
+                        check(self.root, env)
+                else:
+                    self.assertEqual(check(self.root, env), ("1.5.0", "116"))
+                    self.assertEqual(run.call_args.args[0][-1], "refs/remotes/origin/main")
+                    with self.assertRaises(ValueError):
+                        check(self.root, dict(env, ODE_TESTFLIGHT_CANDIDATE=""))
+
     def test_check_device_payload(self):
         info = dict(CFBundleIdentifier="sample", CFBundleShortVersionString="1.5.0",
                     CFBundleVersion="116", CFBundleExecutable="Formulus", DTPlatformName="iphoneos")
