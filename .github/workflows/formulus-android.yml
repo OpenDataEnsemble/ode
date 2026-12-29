@@ -14,6 +14,9 @@ on:
       - '.github/workflows/formulus-android.yml'
   pull_request:
     paths:
+      - '.github/workflows/formulus-android.yml'
+      - 'scripts/play_open.py'
+      - 'scripts/test_play_open.py'
       - 'formulus/**'
       - 'formulus-formplayer/**'
       - 'packages/tokens/**'
@@ -357,3 +360,71 @@ jobs:
           pid=$(xcrun simctl launch "$device" "$bundle_id" | awk '{print $NF}')
           sleep 10
           kill -0 "$pid"
+
+  play-open-testing:
+    name: Formulus Google Play open testing
+    needs: build-android
+    if: >-
+      github.event_name == 'release' && github.event.action == 'published' &&
+      github.repository == 'OpenDataEnsemble/ode' && github.run_attempt == '1' &&
+      github.event.release.prerelease && !github.event.release.draft &&
+      github.ref_type == 'tag' && github.ref_protected &&
+      github.ref_name == github.event.release.tag_name &&
+      vars.FORMULUS_PLAY_CANDIDATE == format('{0}@{1}', github.ref_name, github.sha)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment: formulus-play-open-testing
+    concurrency:
+      group: formulus-play-open-testing
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      PLAY_CANDIDATE: ${{ vars.FORMULUS_PLAY_CANDIDATE }}
+      PLAY_BUILD: ${{ vars.FORMULUS_PLAY_BUILD }}
+      PLAY_MODE: ${{ vars.PLAY_MODE || 'draft' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: formulus-android-aab-release-${{ github.run_id }}
+          path: play-input
+
+      - name: Match the published release and signed Android artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/dev
+          test "$(git rev-parse "${GITHUB_REF}^{commit}")" = "$GITHUB_SHA"
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$GITHUB_REF_NAME" > "$RUNNER_TEMP/play-release.json"
+          python3 scripts/play_open.py check
+
+      - id: auth
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77
+        with:
+          workload_identity_provider: ${{ vars.PLAY_WIF_PROVIDER }}
+          service_account: ${{ vars.PLAY_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/androidpublisher
+          create_credentials_file: false
+
+      - name: Publish only to the open testing track
+        env:
+          PLAY_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: python3 scripts/play_open.py submit
+
+  play-tests:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s scripts -p 'test_play_open.py'
