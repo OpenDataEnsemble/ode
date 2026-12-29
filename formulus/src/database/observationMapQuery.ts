@@ -78,11 +78,20 @@ export async function readMapPoints(
   };
   let cursor: Cursor | undefined;
   for (;;) {
+    if (query.signal?.aborted) throw new Error('Map query cancelled');
     const { sql, params } = buildObservationMapSql(query, cursor);
     const rows = await fetchPage(sql, params);
     if (query.signal?.aborted) throw new Error('Map query cancelled');
     result.total += rows.length;
     for (const row of rows) {
+      // Past the marker cap only coordinates and missing-location counts matter.
+      if (
+        result.points.length >= limit &&
+        parseObservationCoordinates(row.geolocation)
+      ) {
+        result.truncated = true;
+        continue;
+      }
       const point = mapObservationMapRow(row);
       if (!point) {
         result.withoutLocation++;

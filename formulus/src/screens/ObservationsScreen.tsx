@@ -139,7 +139,11 @@ const ObservationsScreen: React.FC = () => {
     map.refresh,
   );
   const restoring = checked != null;
-  const canRestore = map.missingSynced > 0 && !restoring;
+  const canRestore =
+    map.missingSynced > 0 &&
+    !restoring &&
+    map.online !== false &&
+    !map.refreshing;
   const restoreLabel = t('observations.map.restore');
   const refreshRef = useRef(refresh);
   const skipFocusRefresh = useRef(true);
@@ -336,6 +340,12 @@ const ObservationsScreen: React.FC = () => {
 
         {viewMode === 'map' ? (
           <View style={styles.tableSection}>
+            {map.refreshing && !restoring && (
+              <ActivityIndicator
+                accessibilityLabel={t('observations.map.loading')}
+                color={themeColors.primary}
+              />
+            )}
             {restoring ? (
               <View style={styles.mapNotice}>
                 <ActivityIndicator color={themeColors.primary} />
