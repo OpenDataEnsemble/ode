@@ -5,6 +5,21 @@ Desktop. The [direct download](MACOS_DISTRIBUTION.md) remains a separate
 build. This workflow leaves GitHub release assets, tester invitations and
 public Mac App Store submission to their existing processes.
 
+## Shared testing builds from dev
+
+Use a protected tag such as `v1.5.0-alpha.1`, `v1.5.0-beta.1` or `v1.5.0-rc.1`
+on a reviewed commit in `dev`. Both apps must already have the numeric
+version 1.5.0. Before publishing, set the repository variable
+`ODE_TESTFLIGHT_CANDIDATE` to the exact tag and full commit separated by
+`@`. Check that the existing protected environment permits the tag and
+requires publisher approval. Publish as a GitHub prerelease.
+
+The job verifies the tag and commit again before signing. It uses the
+usual Desktop build sequence and ignores the manual testing version file.
+Record the Mac build number and the commit from the summary. Wait for
+the matching iPhone build and beta review before sharing either build
+with the public group. Clear the variable once both uploads finish.
+
 ## Stable releases from main
 
 1. Before the release, merge the workflow and Desktop changes into `main`.
@@ -13,7 +28,7 @@ public Mac App Store submission to their existing processes.
 2. Tag the reviewed commit on `main`. For Desktop 1.5.0 use `v1.5.0`.
    Check the [publisher environment](#configure-the-publisher-environment)
    allows this tag. A branch rule for `dev` alone blocks release uploads.
-3. Publish the full GitHub release. A merge, tag push, draft or prerelease
+3. Publish the full GitHub release. A merge, tag push or draft
    alone cannot trigger an upload. GitHub Actions builds the exact tagged
    commit even if `main` advances. It checks that the tag still points to
    that commit, that the commit belongs to `main` and that versions agree.

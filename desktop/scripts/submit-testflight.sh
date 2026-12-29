@@ -4,7 +4,7 @@ set +x
 set -euo pipefail
 umask 077
 [[ "$GITHUB_REPOSITORY" == OpenDataEnsemble/ode && "$GITHUB_RUN_ATTEMPT" == 1 ]] || exit 1
-# apple_version.py verifies the published release payload, tag and main ancestry
+# apple_version.py verifies the published release payload, tag and branch ancestry
 # in this checkout before the workflow passes any credentials to this step.
 if [[ "$GITHUB_EVENT_NAME" == release ]]; then
   [[ "$GITHUB_REF" == refs/tags/* && "$ACTION_MODE" == upload ]] || exit 1
@@ -13,6 +13,9 @@ else
 fi
 if [[ "$GITHUB_REF" == refs/heads/dev ]]; then
   [[ "$GITHUB_REF_PROTECTED" == true ]] || exit 1
+elif [[ "$GITHUB_REF" =~ ^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+-(alpha|beta|rc)\.[1-9][0-9]*$ ]]; then
+  [[ "$GITHUB_EVENT_NAME" == release && "$GITHUB_REF_PROTECTED" == true &&
+     "${ODE_TESTFLIGHT_CANDIDATE:-}" == "${GITHUB_REF#refs/tags/}@$GITHUB_SHA" ]] || exit 1
 else
   # apple_version.py has already checked that the tag matches Desktop.
   [[ "$GITHUB_REF" =~ ^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$ && "$ACTION_MODE" != diagnose ]] || exit 1
