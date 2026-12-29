@@ -2,7 +2,6 @@ package sync
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"fmt"
 	"testing"
@@ -19,7 +18,7 @@ func TestService_VersionIncrement(t *testing.T) {
 		t.Skip("Skipping integration test in short mode")
 	}
 
-	db, cleanup := setupTestDB(t)
+	db, cleanup := SetupTestDatabase(t)
 	defer cleanup()
 
 	service := NewService(db, DefaultConfig(), logger.NewLogger())
@@ -79,7 +78,7 @@ func TestService_TransactionRollback(t *testing.T) {
 		t.Skip("Skipping integration test in short mode")
 	}
 
-	db, cleanup := setupTestDB(t)
+	db, cleanup := SetupTestDatabase(t)
 	defer cleanup()
 
 	service := NewService(db, DefaultConfig(), logger.NewLogger())
@@ -141,7 +140,7 @@ func TestService_ConcurrentAccess(t *testing.T) {
 		t.Skip("Skipping integration test in short mode")
 	}
 
-	db, cleanup := setupTestDB(t)
+	db, cleanup := SetupTestDatabase(t)
 	defer cleanup()
 
 	service := NewService(db, DefaultConfig(), logger.NewLogger())
@@ -213,13 +212,4 @@ func TestService_ConcurrentAccess(t *testing.T) {
 	if totalSuccessful != expectedTotal {
 		t.Errorf("Expected %d total successful records, got %d", expectedTotal, totalSuccessful)
 	}
-}
-
-// setupTestDB creates a test database connection
-// In a real environment, this would connect to a test database
-func setupTestDB(t *testing.T) (*sql.DB, func()) {
-	// This is a placeholder - in real tests you'd connect to a test database
-	// For now, we'll skip these tests unless a test database is configured
-	t.Skip("Test database not configured - implement setupTestDB for your environment")
-	return nil, func() {}
 }
