@@ -173,7 +173,7 @@ const FormplayerModal = forwardRef<FormplayerModalHandle, FormplayerModalProps>(
       [],
     );
     const flushDraftAsync = useCallback(
-      async () =>
+      async (discard = false) =>
         profileActivity.run(
           'Formplayer draft flush',
           () =>
@@ -196,7 +196,9 @@ const FormplayerModal = forwardRef<FormplayerModalHandle, FormplayerModalProps>(
         const messageId = ${JSON.stringify(messageId)};
         Promise.resolve().then(function() {
           if (typeof window.__formulusFlushDraft !== 'function') throw new Error('Formplayer draft flush is unavailable');
-          const result = window.__formulusFlushDraft();
+          const discard = ${JSON.stringify(discard)};
+          if(discard && typeof window.__formulusDiscardDraft !== 'function')throw new Error('Discard unavailable');
+          const result = discard ? window.__formulusDiscardDraft() : window.__formulusFlushDraft();
           if (!result || typeof result.then !== 'function') throw new Error('Acknowledged Formplayer draft flush is unavailable');
           return result;
         }).then(function() {
@@ -290,72 +292,87 @@ const FormplayerModal = forwardRef<FormplayerModalHandle, FormplayerModalProps>(
     }, [onClose, sessionIsLive]);
 
     // Create a debounced close handler to prevent multiple rapid close attempts
-    const performClose = useCallback(async () => {
-      // Prevent multiple close attempts
-      if (
-        !sessionIsLive() ||
-        !active.current ||
-        closing.current ||
-        submitting.current
-      )
-        return;
-
-      closing.current = true;
-      setIsClosing(true);
-      // Keep the document mounted until a root draft is durably saved. Nested
-      // sessions return data only, and successful submits must not recreate drafts.
-      if (!formSubmitted && currentFormType && !subObservationModeRef.current) {
-        try {
-          await flushDraftAsync();
-        } catch (error) {
-          if (!sessionIsLive()) return;
-          closing.current = false;
-          console.error(
-            'Cannot close Formplayer before saving its draft:',
-            error,
-          );
-          setIsClosing(false);
-          showConfirm({
-            title: t('formplayer.draftNotSavedTitle'),
-            message: t('formplayer.draftNotSavedMessage'),
-            buttons: [
-              {
-                text: t('formplayer.stayInForm'),
-                variant: 'tertiary',
-                onPress: () => {},
-              },
-              {
-                text: t('formplayer.closeAnyway'),
-                variant: 'danger',
-                onPress: () => {
-                  if (
-                    !sessionIsLive() ||
-                    !active.current ||
-                    closing.current ||
-                    submitting.current
-                  )
-                    return;
-                  closing.current = true;
-                  setIsClosing(true);
-                  completeClose();
-                },
-              },
-            ],
-          });
+    const performClose = useCallback(
+      async (discard = false) => {
+        // Prevent multiple close attempts
+        if (
+          !sessionIsLive() ||
+          !active.current ||
+          closing.current ||
+          submitting.current
+        )
           return;
-        }
-      }
 
-      completeClose();
-    }, [
-      sessionIsLive,
-      currentFormType,
-      formSubmitted,
-      flushDraftAsync,
-      completeClose,
-      showConfirm,
-      t,
-    ]);
+        closing.current = true;
+        setIsClosing(true);
+        // Keep the document mounted until a root draft is durably saved. Nested
+        // sessions return data only, and successful submits must not recreate drafts.
+        if (
+          !formSubmitted &&
+          currentFormType &&
+          !subObservationModeRef.current
+        ) {
+          try {
+            await flushDraftAsync(discard);
+          } catch (error) {
+            if (!sessionIsLive()) return;
+            closing.current = false;
+            console.error(
+              'Cannot close Formplayer before saving its draft:',
+              error,
+            );
+            setIsClosing(false);
+            if (discard) {
+              showConfirm({
+                title: t('common.error'),
+                message: t('formplayer.discardFailed'),
+                buttons: [{ text: t('common.ok'), onPress: () => {} }],
+              });
+              return;
+            }
+            showConfirm({
+              title: t('formplayer.draftNotSavedTitle'),
+              message: t('formplayer.draftNotSavedMessage'),
+              buttons: [
+                {
+                  text: t('formplayer.stayInForm'),
+                  variant: 'tertiary',
+                  onPress: () => {},
+                },
+                {
+                  text: t('formplayer.closeAnyway'),
+                  variant: 'danger',
+                  onPress: () => {
+                    if (
+                      !sessionIsLive() ||
+                      !active.current ||
+                      closing.current ||
+                      submitting.current
+                    )
+                      return;
+                    closing.current = true;
+                    setIsClosing(true);
+                    completeClose();
+                  },
+                },
+              ],
+            });
+            return;
+          }
+        }
+
+        completeClose();
+      },
+      [
+        sessionIsLive,
+        currentFormType,
+        formSubmitted,
+        flushDraftAsync,
+        completeClose,
+        showConfirm,
+        t,
+      ],
+    );
 
     const handleClose = useCallback(() => {
       if (
@@ -371,15 +388,50 @@ const FormplayerModal = forwardRef<FormplayerModalHandle, FormplayerModalProps>(
         return;
       }
 
+      if (currentFormType && !formSubmitted && !subObservationModeRef.current) {
+        showConfirm({
+          title: t('formplayer.closeTitle'),
+          message: t('formplayer.draftChoice'),
+          buttons: [
+            {
+              text: t('formplayer.stayInForm'),
+              variant: 'tertiary',
+              onPress: () => {},
+            },
+            {
+              text: t('formplayer.keepDraft'),
+              variant: 'primary',
+              onPress: () => performClose(),
+            },
+            {
+              text: t('formplayer.discardDraft'),
+              variant: 'danger',
+              onPress: () => performClose(true),
+            },
+          ],
+        });
+        return;
+      }
       showConfirm({
         title: t('formplayer.closeTitle'),
         message: t('formplayer.closeMessage'),
         buttons: [
           { text: t('common.cancel'), variant: 'tertiary', onPress: () => {} },
-          { text: t('common.close'), variant: 'danger', onPress: performClose },
+          {
+            text: t('common.close'),
+            variant: 'danger',
+            onPress: () => performClose(),
+          },
         ],
       });
-    }, [sessionIsLive, performClose, showConfirm, t]);
+    }, [
+      sessionIsLive,
+      performClose,
+      showConfirm,
+      t,
+      currentFormType,
+      formSubmitted,
+    ]);
 
     // Cleanup timeout on unmount
     useEffect(() => {
@@ -964,7 +1016,10 @@ const FormplayerModal = forwardRef<FormplayerModalHandle, FormplayerModalProps>(
             />
 
             {/* Loading overlay */}
-            {isSubmitting && (
+            {(isSubmitting ||
+              (isClosing &&
+                !formSubmitted &&
+                !subObservationModeRef.current)) && (
               <View style={styles.loadingOverlay}>
                 <View style={styles.loadingContainer}>
                   <ActivityIndicator
@@ -972,7 +1027,9 @@ const FormplayerModal = forwardRef<FormplayerModalHandle, FormplayerModalProps>(
                     color={colors.semantic.info.ios}
                   />
                   <Text style={styles.loadingText}>
-                    {t('formplayer.saving')}
+                    {isSubmitting
+                      ? t('formplayer.saving')
+                      : t('formplayer.closing')}
                   </Text>
                 </View>
               </View>
@@ -1027,7 +1084,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: colors.ui.background,
+    backgroundColor: colors.neutral.transparent,
     justifyContent: 'center',
     alignItems: 'center',
   },

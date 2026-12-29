@@ -189,3 +189,29 @@ it('a draft that cannot be stored does not affect other drafts', async () => {
     'small',
   );
 });
+
+it('discards only the selected new draft in the active profile', async () => {
+  const rows = ['one', 'two'].map(id => ({
+    id,
+    updatedAt: new Date().toISOString(),
+  }));
+  legacyBlob(rows);
+  legacyBlob(rows, 'profile-b');
+  const service = await draftService();
+  expect(
+    service.deleteDraftForNewObservationSession('household', 'session-one'),
+  ).toBe(1);
+  expect(
+    service.deleteDraftForNewObservationSession('household', 'session-one'),
+  ).toBe(0);
+  expect(
+    service.deleteDraftForNewObservationSession('household', 'session-two'),
+  ).toBe(1);
+  vi.resetModules();
+  expect(
+    (await draftService('profile-b')).deleteDraftForNewObservationSession(
+      'household',
+      'session-one',
+    ),
+  ).toBe(1);
+});

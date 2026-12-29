@@ -1338,6 +1338,37 @@ function App() {
   // Stable handle for timers / global listeners so they always call the latest.
   const flushRefreshAndPersistRef = useRef(flushRefreshAndPersist);
   flushRefreshAndPersistRef.current = flushRefreshAndPersist;
+  const discardRef = useRef<() => Promise<void>>(async () => {
+    throw new Error('Draft unavailable');
+  });
+  discardRef.current = async () => {
+    if (
+      !formInitData ||
+      isSubObservationSession(formInitData) ||
+      submittedRef.current
+    )
+      throw new Error('Draft unavailable');
+    const epoch = draftFlushQueue.current.currentEpoch();
+    await draftFlushQueue.current.run(async () => {
+      if (!draftFlushQueue.current.isCurrent(epoch) || submittedRef.current)
+        throw new Error('Session changed');
+      if (formInitData.observationId != null) {
+        draftService.deleteDraftsForFormInstance(
+          formInitData.formType,
+          formInitData.observationId,
+        );
+      } else if (draftSessionKey) {
+        draftService.deleteDraftForNewObservationSession(
+          formInitData.formType,
+          draftSessionKey,
+        );
+      } else throw new Error('Missing draft session');
+      clearRefreshTimers();
+      refreshPendingRef.current = false;
+      submittedRef.current = true;
+      draftFlushQueue.current.retire();
+    });
+  };
   const persistDraftNowRef = useRef(persistDraftNow);
   persistDraftNowRef.current = persistDraftNow;
 
@@ -1417,6 +1448,10 @@ function App() {
     (
       window as unknown as { __formulusFlushDraft?: () => Promise<void> }
     ).__formulusFlushDraft = () => persistDraftNowRef.current();
+    const draftWindow = window as unknown as {
+      __formulusDiscardDraft?: () => Promise<void>;
+    };
+    draftWindow.__formulusDiscardDraft = () => discardRef.current();
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') {
         flush();
@@ -1429,6 +1464,7 @@ function App() {
       delete (
         window as unknown as { __formulusFlushDraft?: () => Promise<void> }
       ).__formulusFlushDraft;
+      delete draftWindow.__formulusDiscardDraft;
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('pagehide', flush);
       window.removeEventListener('beforeunload', flush);
