@@ -200,6 +200,7 @@ jest.mock('../../components/QRScannerModal', () => ({
 jest.mock('../../api/synkronus/Auth', () => ({
   login: jest.fn(),
   getUserInfo: jest.fn(async () => null),
+  isUnauthorizedError: (error: { status?: number }) => error?.status === 401,
   isRateLimitedError: (error: any) => error?.status === 429,
   isVersionMismatchError: (error: any) =>
     error?.name === 'VersionMismatchError',
@@ -500,6 +501,8 @@ test.each([
     { name: 'VersionMismatchError', message: 'secret raw error' },
     'incompatible versions',
   ],
+  [{ status: 401 }, 'Please check your credentials.'],
+  [{ code: 'ETIMEDOUT' }, 'timed out'],
   [new Error('secret raw error'), 'Login failed.'],
 ])(
   'reports safe login errors without locking an unconfigured profile',
