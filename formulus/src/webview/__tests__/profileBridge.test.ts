@@ -54,8 +54,11 @@ jest.mock('../../diagnostics/logger', () => ({
 jest.mock('react-native-permissions', () => ({
   check: jest.fn(),
   request: jest.fn(),
-  PERMISSIONS: { IOS: { CAMERA: 'camera' } },
-  RESULTS: { GRANTED: 'granted' },
+  PERMISSIONS: {
+    IOS: { CAMERA: 'camera', MICROPHONE: 'mic' },
+    ANDROID: { RECORD_AUDIO: 'mic' },
+  },
+  RESULTS: { GRANTED: 'granted', DENIED: 'denied' },
 }));
 jest.mock('react-native-image-picker', () => ({
   launchCamera: jest.fn(),
@@ -71,6 +74,7 @@ jest.mock('react-native-webview', () => ({}));
 jest.mock('react-native-fs', () => ({
   __esModule: true,
   default: {
+    unlink: jest.fn(async () => {}),
     mkdir: jest.fn(async () => {}),
     writeFile: jest.fn(async () => {}),
     stat: jest.fn(async () => ({ size: 10 })),
@@ -570,5 +574,37 @@ test('a live parent manager delivers its child result without checking active su
     expect(submit).not.toHaveBeenCalled();
   } finally {
     appEvents.removeListener('openFormplayerRequested', listener);
+  }
+});
+
+jest.mock('react-native-nitro-sound', () => ({
+  default: { startRecorder: jest.fn(), stopRecorder: jest.fn() },
+}));
+test('microphone denial never starts capture and a failed start releases resources before retry', async () => {
+  const { check, request } = require('react-native-permissions');
+  const sound = require('react-native-nitro-sound').default;
+  const h = createFormulusMessageHandlers();
+  check.mockResolvedValue('denied');
+  request.mockResolvedValue('blocked');
+  expect(await h.onRequestAudio('asset')).toMatchObject({ status: 'error' });
+  expect(request).toHaveBeenCalledWith('mic');
+  expect(sound.startRecorder).not.toHaveBeenCalled();
+  check.mockResolvedValue('granted');
+  sound.startRecorder.mockRejectedValueOnce(
+    new Error('setAudioSource failed at android.media.MediaRecorder'),
+  );
+  const result = await h.onRequestAudio('asset');
+  expect(result).toMatchObject({ status: 'error' });
+  expect(JSON.stringify(result)).not.toContain('android.media');
+  expect(sound.stopRecorder).toHaveBeenCalledTimes(1);
+  expect(RNFS.unlink).toHaveBeenCalledTimes(1);
+  jest.useFakeTimers();
+  try {
+    const retry = h.onRequestAudio('asset');
+    await jest.advanceTimersByTimeAsync(3010);
+    expect(await retry).toMatchObject({ status: 'success' });
+  } finally {
+    jest.useRealTimers();
+    disposeFormulusMessageHandlers(h);
   }
 });

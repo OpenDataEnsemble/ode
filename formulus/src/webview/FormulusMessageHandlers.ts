@@ -53,6 +53,7 @@ import { getUserInfo } from '../api/synkronus/Auth';
 // NitroSound is disabled for emulator in react-native.config.js - do not load the module
 // to avoid "Sound HybridObject not registered" console errors. Load lazily only when
 // the native module is available (re-enable in react-native.config.js and rebuild).
+let microphoneBusy = false;
 let NitroSound: {
   startRecorder: (path: string, opts: unknown) => Promise<void>;
   stopRecorder: () => Promise<void>;
@@ -1104,6 +1105,12 @@ export function createFormulusMessageHandlers(
       // TODO: implement call subform logic
     },
     onRequestAudio: async (fieldId: string) => {
+      if (microphoneBusy)
+        return {
+          fieldId,
+          status: 'error' as const,
+          message: 'A recording is already in progress.',
+        };
       // Lazy-load NitroSound only when audio is requested (avoids console error on startup when disabled)
       if (!NitroSound) {
         try {
@@ -1118,11 +1125,27 @@ export function createFormulusMessageHandlers(
         return {
           fieldId,
           status: 'error' as const,
-          message:
-            'Audio recording not available. Re-enable react-native-nitro-sound in react-native.config.js and rebuild.',
+          message: 'Recording is unavailable on this device.',
         };
       }
+      microphoneBusy = true;
+      const recorder = NitroSound;
+      let recordingAttempted = false;
+      let partial: string | undefined;
       try {
+        const permission =
+          Platform.OS === 'android'
+            ? PERMISSIONS.ANDROID.RECORD_AUDIO
+            : PERMISSIONS.IOS.MICROPHONE;
+        let access = await check(permission);
+        if (access === RESULTS.DENIED) access = await request(permission);
+        if (access !== RESULTS.GRANTED) {
+          return {
+            fieldId,
+            status: 'error' as const,
+            message: 'Allow microphone access in Settings to record audio.',
+          };
+        }
         const attachmentsDirectory = profilePaths.attachments();
         const draftDirectory = `${attachmentsDirectory}/draft`;
         const filename = `audio_${Date.now()}.m4a`;
@@ -1138,13 +1161,17 @@ export function createFormulusMessageHandlers(
           AudioChannels: 1,
         };
 
-        await NitroSound.startRecorder(path, audioSet);
+        partial = path;
+        recordingAttempted = true;
+        await recorder.startRecorder(path, audioSet);
 
-        // For demo purposes, we'll record for a fixed duration
-        // In a real implementation, you'd want user controls for start/stop
+        // Preserve the existing clip length.
         await new Promise<void>(r => setTimeout(() => r(), 3000));
-        await NitroSound.stopRecorder();
+        await recorder.stopRecorder();
+        recordingAttempted = false;
         const fileStats = await RNFS.stat(path);
+        if (!(Number(fileStats.size) > 0)) throw new Error('Empty recording');
+        partial = undefined;
         return {
           fieldId,
           status: 'success' as const,
@@ -1164,47 +1191,35 @@ export function createFormulusMessageHandlers(
           },
         };
       } catch (error) {
-        // Check if this is a user cancellation or permission error
-
-        if (typeof error === 'object' && error !== null) {
-          const err = error as Record<string, unknown>;
-
-          if (
-            err.code === 'PERMISSION_DENIED' ||
-            (typeof err.message === 'string' &&
-              err.message.includes('permission'))
-          ) {
-            return {
-              fieldId,
-              status: 'error' as const,
-              message:
-                'Microphone permission denied. Please enable microphone access in settings.',
-            };
-          }
-
-          if (err.code === 'USER_CANCELLED') {
-            return {
-              fieldId,
-              status: 'cancelled' as const,
-              message: 'Audio recording was cancelled',
-            };
-          }
-
+        if ((error as { code?: string } | null)?.code === 'USER_CANCELLED') {
           return {
             fieldId,
-            status: 'error' as const,
-            message:
-              typeof err.message === 'string'
-                ? err.message
-                : 'Failed to record audio',
+            status: 'cancelled' as const,
+            message: 'Recording cancelled.',
           };
         }
-
         return {
           fieldId,
           status: 'error' as const,
-          message: String(error),
+          message:
+            'Could not record audio. Check microphone access, close other apps using the microphone and try again.',
         };
+      } finally {
+        if (recordingAttempted) {
+          try {
+            await recorder.stopRecorder();
+          } catch {
+            /* No active native recorder. */
+          }
+        }
+        if (partial) {
+          try {
+            await RNFS.unlink(partial);
+          } catch {
+            /* File may not have been created. */
+          }
+        }
+        microphoneBusy = false;
       }
     },
     onRequestBiometric: (_fieldId: string) => {
