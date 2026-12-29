@@ -385,6 +385,10 @@ test.each(['fallback', 'explicit'] as const)(
       if (source === 'explicit')
         receive({ type: 'formplayerReadyToReceiveInit' });
       jest.advanceTimersByTime(1200);
+      if (source === 'fallback') {
+        expect(ref.current.injectJavaScript).not.toHaveBeenCalled();
+        jest.advanceTimersByTime(8800);
+      }
       receive({
         type: 'response',
         requestId: requestId(0),
@@ -422,7 +426,9 @@ test.each(['fallback', 'explicit'] as const)(
       );
       expect(logger.info).toHaveBeenCalledWith(
         'form-opening',
-        expect.stringMatching(/fallbackTimerFires=1/),
+        source === 'explicit'
+          ? expect.not.stringContaining('fallbackTimerFires=1')
+          : expect.stringMatching(/fallbackTimerFires=1/),
       );
       expect(logger.info).toHaveBeenCalledWith(
         'form-opening',

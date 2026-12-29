@@ -77,7 +77,7 @@ export class FormplayerOpenings {
               // polling budget and apply the delay to any replacement handle.
               pollAgain();
             }
-          }, 200);
+          }, 16);
         } else {
           pollAgain();
         }
