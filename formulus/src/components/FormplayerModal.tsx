@@ -122,6 +122,7 @@ const FormplayerModal = forwardRef<FormplayerModalHandle, FormplayerModalProps>(
       formType: string;
       observationId: string | null;
       formVersion: string;
+      requiresParent: boolean;
     } | null>(null);
     const observationLocationCleanup = useRef<(() => void) | undefined>(
       undefined,
@@ -612,6 +613,7 @@ const FormplayerModal = forwardRef<FormplayerModalHandle, FormplayerModalProps>(
           formType: formType.id,
           observationId,
           formVersion: formType.schemaVersion,
+          requiresParent: formType.schema['x-formulus-launch'] === 'child',
         };
         setCurrentFormType(formType.id);
         setCurrentObservationId(observationId);
@@ -713,6 +715,13 @@ const FormplayerModal = forwardRef<FormplayerModalHandle, FormplayerModalProps>(
               observationId !== effectiveObservationId)
           ) {
             throw new Error('Form submission does not match the open form.');
+          }
+          if (
+            context.requiresParent &&
+            !subObservationModeRef.current &&
+            effectiveObservationId == null
+          ) {
+            throw new Error(t('forms.needsParent'));
           }
           submitting.current = true;
 
