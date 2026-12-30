@@ -39,12 +39,12 @@ test('close before the modal ref attaches clears polling and settles exactly onc
   );
 });
 
-test('closing during the 200 ms delay never invokes the modal', async () => {
+test('closing before the next frame never invokes the modal', async () => {
   const opening = makeOpening();
   const initialize = jest.fn(async () => {});
   opening.getInitializer.mockReturnValue(initialize);
   await openings.open('first', form.id, opening);
-  jest.advanceTimersByTime(199);
+  jest.advanceTimersByTime(15);
   openings.close('first');
   jest.advanceTimersByTime(1);
   expect(initialize).not.toHaveBeenCalled();
@@ -61,7 +61,7 @@ test('initializes the current handle after ref polling and the full delay', asyn
   expect(opening.getInitializer).toHaveBeenCalledTimes(1);
   jest.advanceTimersByTime(1);
   opening.getInitializer.mockReturnValue(current);
-  jest.advanceTimersByTime(199);
+  jest.advanceTimersByTime(15);
   expect(current).not.toHaveBeenCalled();
   jest.advanceTimersByTime(1);
   expect(current).toHaveBeenCalledTimes(1);
@@ -76,9 +76,9 @@ test('retries ref lookup when the handle detaches during the delay', async () =>
   opening.getInitializer.mockReturnValue(obsolete);
   await openings.open('first', form.id, opening);
   opening.getInitializer.mockReturnValue(undefined);
-  jest.advanceTimersByTime(200);
+  jest.advanceTimersByTime(16);
   opening.getInitializer.mockReturnValue(replacement);
-  jest.advanceTimersByTime(299);
+  jest.advanceTimersByTime(115);
   expect(replacement).not.toHaveBeenCalled();
   jest.advanceTimersByTime(1);
   expect(replacement).toHaveBeenCalledTimes(1);

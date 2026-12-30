@@ -227,8 +227,10 @@ export class FormulusWebViewMessageManager {
         // formplayer mounts). Formplayer sends formplayerReadyToReceiveInit when ready.
         // Treat onFormulusReady as fallback: delay so formplayer React app can load
         // and mount (register window.onFormInit) before we process the queued form init.
-        const delayMs = 1200;
-        if (this.readySignalTimeout) clearTimeout(this.readySignalTimeout);
+        if (this.isWebViewReady || this.readySignalTimeout) return;
+        // A mounted player announces readiness immediately. Give slower devices
+        // time to install the callback before using the legacy fallback.
+        const delayMs = this.timingOperationId ? 10000 : 1200;
         this.readySignalTimeout = setTimeout(() => {
           this.readySignalTimeout = null;
           formOpeningTraces.count(this.timingOperationId, 'fallbackTimerFires');
@@ -315,9 +317,19 @@ export class FormulusWebViewMessageManager {
   private handleReadySignal(source: ReadinessSource): void {
     try {
       profileActivity.assertAvailable();
+      if (this.readySignalTimeout) {
+        clearTimeout(this.readySignalTimeout);
+        this.readySignalTimeout = null;
+      }
+      if (this.formInitRetryTimeout) {
+        clearTimeout(this.formInitRetryTimeout);
+        this.formInitRetryTimeout = null;
+      }
+      const alreadyReady = this.isWebViewReady;
       this.readinessSource ??= source;
       this.isWebViewReady = true;
       this.processMessageQueue();
+      if (alreadyReady) return;
       void this.nativeSideHandlers.onFormulusReady().catch(error => {
         console.warn(
           `${this.logPrefix} WebView ready handler unavailable:`,

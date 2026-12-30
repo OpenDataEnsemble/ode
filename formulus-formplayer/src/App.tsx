@@ -3,6 +3,7 @@ import React, {
   useCallback,
   useState,
   useEffect,
+  useLayoutEffect,
   useRef,
   createContext,
   useContext,
@@ -1037,7 +1038,7 @@ function App() {
   );
 
   // Effect for initializing form via window.onFormInit
-  useEffect(() => {
+  useLayoutEffect(() => {
     // Ensure we only register onFormInit and signal readiness once per WebView lifecycle
     const globalAny = window as any;
     if (globalAny.__formplayerOnInitRegistered) {
