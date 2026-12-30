@@ -8,7 +8,7 @@ if (process.env.GITHUB_ACTIONS !== 'true' || process.env.RUNNER_ENVIRONMENT !== 
   throw new Error('Use the Formulus UI workflow on a disposable GitHub runner.');
 }
 const folder = 'ui-evidence';
-mkdirSync(folder);
+
 const adb = (...args) => execFileSync('adb', ['-s', 'emulator-5554', ...args], {
   timeout: 15000, maxBuffer: 12 * 1024 * 1024,
 });
@@ -21,6 +21,15 @@ function waitFor(description, find) {
 }
 
 async function screenshot(name) {
+  try {
+    mkdirSync(folder, { recursive: true });
+    await capture(name);
+  } catch (error) {
+    console.warn('::warning::Could not save ' + name + '.png (' + (error.code ?? error.status ?? error.name) + ')');
+  }
+}
+
+async function capture(name) {
   await pause(400);
   const bytes = adb('exec-out', 'screencap', '-p');
   if (bytes.length < 1024 || bytes.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a') {
@@ -61,6 +70,6 @@ try {
   await screenshot('04-resumed');
   console.log('Formulus restored the draft after process restart.');
 } catch (error) {
-  await screenshot('failure').catch(() => console.error('Could not capture the failure screen.'));
+  await screenshot('failure');
   throw error;
 }
