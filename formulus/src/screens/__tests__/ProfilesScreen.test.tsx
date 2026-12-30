@@ -128,6 +128,10 @@ jest.mock('@react-native-vector-icons/material-design-icons', () => {
   return ({ name }: { name: string }) =>
     react.createElement('Icon', { testID: 'icon-' + name });
 });
+jest.mock('../../components/AutoSyncSettings', () => ({
+  __esModule: true,
+  default: () => null,
+}));
 jest.mock('../../contexts/AppThemeContext', () => ({
   useAppTheme: () => ({
     themeColors: {
