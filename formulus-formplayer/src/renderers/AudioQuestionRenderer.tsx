@@ -258,14 +258,7 @@ const AudioQuestionRenderer: React.FC<ControlProps> = ({
         setSafeError(null);
       } else {
         const msg =
-          err instanceof Error
-            ? err.message
-            : typeof err === 'object' &&
-                err !== null &&
-                'message' in err &&
-                typeof (err as { message?: string }).message === 'string'
-              ? (err as { message: string }).message
-              : 'Failed to record audio';
+          'Could not start recording. Check microphone access and try again.';
         setSafeError(msg);
       }
     } finally {

@@ -3,6 +3,8 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
     <!-- Camera permission for QR scanning (react-native-camera-kit-no-google) -->
     <uses-permission android:name="android.permission.CAMERA" />
 
