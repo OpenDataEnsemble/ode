@@ -39,7 +39,7 @@ jobs:
           java-version: '17'
       - name: Build Formplayer and the Android debug app
         run: |
-          node --test e2e/formulus-android/screen.test.mjs
+          node --test e2e/formulus-android/*.test.mjs
           pnpm --dir packages/tokens install --frozen-lockfile
           pnpm --dir packages/tokens run build
           pnpm --dir formulus-formplayer install --frozen-lockfile
