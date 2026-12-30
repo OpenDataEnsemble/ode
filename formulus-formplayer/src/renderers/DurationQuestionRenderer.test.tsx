@@ -146,7 +146,7 @@ describe('DurationQuestionRenderer integration', () => {
     render(
       <DurationIntegrationHarness initialData={{ task_duration: 45.5 }} />,
     );
-    expect(screen.getByText(/Saved:/)).toBeTruthy();
+    expect(screen.getByText(/Saved answer:/)).toBeTruthy();
   });
 
   it('allows manual entry of seconds', async () => {
