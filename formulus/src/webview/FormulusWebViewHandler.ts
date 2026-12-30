@@ -18,6 +18,7 @@ import {
   disposeFormulusMessageHandlers,
 } from './FormulusMessageHandlers';
 import { profileActivity } from '../profiles/ProfileActivity';
+import { recordOutcome } from '../diagnostics/outcome';
 import { FormInitData } from './FormulusInterfaceDefinition';
 
 export class ObsoleteWebViewRequestError extends Error {}
@@ -178,6 +179,7 @@ export class FormulusWebViewMessageManager {
         if (this.pendingRequests.has(requestId)) {
           if (callbackName === 'onFormInit') {
             formOpeningTraces.finish(this.timingOperationId, 'timed_out');
+            recordOutcome('form-init', { status: 'error' });
           }
           console.warn(
             `${this.logPrefix} Request timed out: ${callbackName}, ${requestId}`,

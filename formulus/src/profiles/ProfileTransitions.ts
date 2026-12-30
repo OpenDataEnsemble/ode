@@ -1,3 +1,4 @@
+import { recordOutcome } from '../diagnostics/outcome';
 import { profileActivity } from './ProfileActivity';
 import { profileRegistry } from './ProfileRegistry';
 import { getActiveProfile, selectProfileRuntime } from './ProfileRuntime';
@@ -140,7 +141,13 @@ async function transition(targetId: string, deleteId?: string): Promise<void> {
 
 export async function switchProfile(id: string): Promise<void> {
   if (id === getActiveProfile().id) return;
-  await transition(id);
+  try {
+    await transition(id);
+    recordOutcome('profile-switch', null);
+  } catch (error) {
+    recordOutcome('profile-switch', { status: 'error' });
+    throw error;
+  }
 }
 
 export async function deleteProfile(id: string): Promise<void> {
