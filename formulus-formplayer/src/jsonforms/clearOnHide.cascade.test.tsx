@@ -4,13 +4,13 @@
  * child's value so the grandchild's SHOW rule fails (ODK-style relevant).
  */
 import React, { useState } from 'react';
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import {
   render,
   screen,
   cleanup,
   fireEvent,
-  waitFor,
+  act,
 } from '@testing-library/react';
 import { ThemeProvider } from '@mui/material/styles';
 import { JsonForms } from '@jsonforms/react';
@@ -111,10 +111,14 @@ function CascadeHarness({
   );
 }
 
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 describe('clear-on-hide cascade (SHOW/HIDE)', () => {
-  it('clears child when parent hides it, which hides grandchild', async () => {
+  it('clears child when parent hides it, which hides grandchild', () => {
+    vi.useFakeTimers();
     render(
       <CascadeHarness
         initialData={{ parent: '1', child: '1', grandchild: '1' }}
@@ -128,13 +132,17 @@ describe('clear-on-hide cascade (SHOW/HIDE)', () => {
     const parentTwo = screen.getAllByRole('button', { name: '2' })[0];
     fireEvent.click(parentTwo);
 
-    await waitFor(() => {
-      const raw = screen.getByTestId('data-json').textContent || '{}';
-      const data = JSON.parse(raw) as Record<string, unknown>;
-      expect(data.parent).toBe('2');
-      expect(data.child).toBeUndefined();
-      expect(data.grandchild).toBeUndefined();
+    expect(parentTwo).toHaveAttribute('aria-pressed', 'true');
+    // JSON Forms coalesces change notifications for 10 ms. Advance that
+    // clock after React has flushed the dependent control effects.
+    act(() => {
+      vi.advanceTimersByTime(10);
     });
+    const raw = screen.getByTestId('data-json').textContent || '{}';
+    const data = JSON.parse(raw) as Record<string, unknown>;
+    expect(data.parent).toBe('2');
+    expect(data.child).toBeUndefined();
+    expect(data.grandchild).toBeUndefined();
 
     expect(screen.queryByText('Child')).toBeNull();
     expect(screen.queryByText('Grandchild')).toBeNull();
