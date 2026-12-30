@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useConfirmModal } from '../contexts/ConfirmModalContext';
-import { consumePendingDirtyExit } from './consumeDirtyExit';
+import { consumeStartupExit } from './consumeStartupExit';
 import { exportDiagnosticsZip } from './exportDiagnostics';
 import { logger } from './logger';
 import { updateAppState } from './sessionHeartbeat';
@@ -19,7 +19,7 @@ export function DirtyExitGate(): null {
     let cancelled = false;
     void (async () => {
       try {
-        const dirty = await consumePendingDirtyExit();
+        const dirty = await consumeStartupExit(() => !cancelled);
         if (cancelled || !dirty) {
           return;
         }
