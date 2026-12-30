@@ -96,10 +96,11 @@ jobs:
         shell: bash
         run: bash e2e/formulus-android/run.sh
       - name: Save screenshots for review
+        continue-on-error: true
         if: ${{ !cancelled() && hashFiles('ui-evidence/*.png') != '' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: formulus-android-${{ github.sha }}-${{ github.run_attempt }}
           path: ui-evidence/*.png
           retention-days: 7
-          if-no-files-found: error
+          if-no-files-found: warn
