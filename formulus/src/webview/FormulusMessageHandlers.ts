@@ -15,6 +15,7 @@ import { profileActivity } from '../profiles/ProfileActivity';
 import { trackProfileHandlers } from './profileBridgeActivity';
 import { Alert, Platform } from 'react-native';
 import { i18n } from '../i18n/instance';
+import { formOpeningTraces } from '../diagnostics/FormOpeningTrace';
 import { logger } from '../diagnostics/logger';
 import * as ImagePicker from 'react-native-image-picker';
 import {
@@ -52,6 +53,7 @@ import { getUserInfo } from '../api/synkronus/Auth';
 // NitroSound is disabled for emulator in react-native.config.js - do not load the module
 // to avoid "Sound HybridObject not registered" console errors. Load lazily only when
 // the native module is available (re-enable in react-native.config.js and rebuild).
+let microphoneBusy = false;
 let NitroSound: {
   startRecorder: (path: string, opts: unknown) => Promise<void>;
   stopRecorder: () => Promise<void>;
@@ -139,8 +141,6 @@ const pendingFormOperations = new Map<
   {
     resolve: (result: FormCompletionResult) => void;
     reject: (error: Error) => void;
-    formType: string;
-    startTime: number;
   }
 >();
 
@@ -157,12 +157,11 @@ const startFormplayerOperation = (
     .toString(36)
     .substr(2, 9)}`;
 
+  formOpeningTraces.start(operationId, subObservationMode);
   return new Promise<FormCompletionResult>((resolve, reject) => {
     pendingFormOperations.set(operationId, {
       resolve,
       reject,
-      formType,
-      startTime: Date.now(),
     });
 
     try {
@@ -177,6 +176,7 @@ const startFormplayerOperation = (
         skipDraftSelection,
       });
     } catch (error) {
+      formOpeningTraces.finish(operationId, 'failed');
       pendingFormOperations.delete(operationId);
       reject(error);
     }
@@ -197,76 +197,42 @@ export const openFormplayerFromNative = (
   );
 };
 
-export type ActiveFormplayerModalHandle = {
-  handleSubmission: (data: {
-    formType: string;
-    finalData: Record<string, unknown>;
-    observationId?: string | null;
-  }) => Promise<string>;
+export type FormSubmission = {
+  formType: string;
+  finalData: Record<string, unknown>;
+  observationId?: string;
 };
 
-let activeFormplayerModalRef: ActiveFormplayerModalHandle | null = null;
-
-export const setActiveFormplayerModal = (
-  modalRef: ActiveFormplayerModalHandle | null,
-) => {
-  activeFormplayerModalRef = modalRef;
-};
-
-/** Clears the global active modal only if it still points to this submission handler (stacked modals). */
-export const clearActiveFormplayerModalIfMatches = (
-  handleSubmission: ActiveFormplayerModalHandle['handleSubmission'],
-) => {
-  if (
-    activeFormplayerModalRef &&
-    activeFormplayerModalRef.handleSubmission === handleSubmission
-  ) {
-    activeFormplayerModalRef = null;
-  }
+export type FormSessionBridge = {
+  isLive: () => boolean;
+  submit: (data: FormSubmission) => Promise<string>;
+  finishSubmission: () => void;
 };
 
 export const resolveFormOperation = (
   operationId: string,
   result: FormCompletionResult,
 ) => {
+  const timingOutcome =
+    result.status === 'error'
+      ? 'failed'
+      : result.status === 'cancelled'
+        ? 'cancelled'
+        : 'incomplete';
+  formOpeningTraces.finish(operationId, timingOutcome);
   const operation = pendingFormOperations.get(operationId);
   if (operation) {
-    operation.resolve(result);
     pendingFormOperations.delete(operationId);
-  }
-};
-
-// Helper to resolve operation by form type (fallback when operationId is not available)
-export const resolveFormOperationByType = (
-  formType: string,
-  result: FormCompletionResult,
-) => {
-  // Find the most recent operation for this form type
-  let mostRecentOperation: string | null = null;
-  let mostRecentTime = 0;
-
-  for (const [operationId, operation] of pendingFormOperations.entries()) {
-    if (
-      operation.formType === formType &&
-      operation.startTime > mostRecentTime
-    ) {
-      mostRecentOperation = operationId;
-      mostRecentTime = operation.startTime;
-    }
-  }
-
-  if (mostRecentOperation) {
-    resolveFormOperation(mostRecentOperation, result);
-  } else {
-    console.warn(`No pending operation found for form type: ${formType}`);
+    operation.resolve(result);
   }
 };
 
 export const rejectFormOperation = (operationId: string, error: Error) => {
+  formOpeningTraces.finish(operationId, 'failed');
   const operation = pendingFormOperations.get(operationId);
   if (operation) {
-    operation.reject(error);
     pendingFormOperations.delete(operationId);
+    operation.reject(error);
   }
 };
 
@@ -277,7 +243,18 @@ export function disposeFormulusMessageHandlers(handlers: object): void {
   handlerCleanups.get(handlers)?.();
 }
 
-export function createFormulusMessageHandlers() {
+export function createFormulusMessageHandlers(
+  formSession?: FormSessionBridge,
+  locationOwner?: symbol,
+) {
+  const submit = (data: FormSubmission): Promise<string> => {
+    if (!formSession?.isLive()) {
+      throw new Error(
+        'Form submission failed: no active form session. Close and reopen the form.',
+      );
+    }
+    return formSession.submit(data);
+  };
   let locationWatch: { fieldId: string; stop: () => void } | null = null;
   const stopLocationWatch = () => {
     locationWatch?.stop();
@@ -292,50 +269,22 @@ export function createFormulusMessageHandlers() {
       // meaningful compatibility checks (see isCompatibleVersion).
       return FORMULUS_INTERFACE_VERSION;
     },
-    onSubmitObservation: async (data: {
+    onSubmitObservation: (data: {
       formType: string;
       finalData: Record<string, unknown>;
-    }) => {
-      const { formType, finalData } = data;
-
-      // Use the active FormplayerModal's handleSubmission method if available
-      if (activeFormplayerModalRef) {
-        return await activeFormplayerModalRef.handleSubmission({
-          formType,
-          finalData,
-        });
-      }
-
-      console.error(
-        'FormulusMessageHandlers: No active FormplayerModal for submitObservation; refusing to persist.',
-        { formType },
-      );
-      throw new Error(
-        'Form submission failed: no active form session. Close and reopen the form.',
-      );
-    },
-    onUpdateObservation: async (data: {
+    }) => submit({ formType: data.formType, finalData: data.finalData }),
+    onUpdateObservation: (data: {
       observationId: string;
       formType: string;
       finalData: Record<string, unknown>;
     }) => {
-      // Formplayer uses updateObservation for existing rows; submitObservation for new.
-      // Route updates through the modal too so the operation promise resolves and the UI closes.
-      if (activeFormplayerModalRef) {
-        return await activeFormplayerModalRef.handleSubmission({
-          formType: data.formType,
-          finalData: data.finalData,
-          observationId: data.observationId,
-        });
-      }
-
-      console.error(
-        'FormulusMessageHandlers: No active FormplayerModal for updateObservation; refusing to persist.',
-        { observationId: data.observationId, formType: data.formType },
-      );
-      throw new Error(
-        'Form update failed: no active form session. Close and reopen the form.',
-      );
+      if (!data.observationId)
+        throw new Error('Form update requires an observation ID.');
+      return submit({
+        formType: data.formType,
+        finalData: data.finalData,
+        observationId: data.observationId,
+      });
     },
     onRequestCamera: async (fieldId: string): Promise<unknown> => {
       logger.debug('bridge', 'camera requested');
@@ -663,27 +612,9 @@ export function createFormulusMessageHandlers() {
       });
     },
     onRequestQrcode: async (fieldId: string): Promise<unknown> => {
-      const promise = qrcodeRequestCoordinator.request(fieldId);
-
-      try {
-        appEvents.emit('openQRScanner', {
-          fieldId,
-          onResult: (result: unknown) => {
-            qrcodeRequestCoordinator.settle(result);
-          },
-        });
-      } catch (error) {
-        console.error('Error in QR code handler:', error);
-        const errorMessage =
-          error instanceof Error ? error.message : 'Unknown error';
-        qrcodeRequestCoordinator.settle({
-          fieldId,
-          status: 'error',
-          message: `QR code error: ${errorMessage}`,
-        });
-      }
-
-      return promise;
+      return qrcodeRequestCoordinator.request(fieldId, onResult => {
+        appEvents.emit('openQRScanner', { fieldId, onResult });
+      });
     },
     onRequestSignature: async (fieldId: string): Promise<unknown> => {
       logger.debug('bridge', 'signature requested');
@@ -897,7 +828,10 @@ export function createFormulusMessageHandlers() {
         stopLocationWatch();
         locationWatch = {
           fieldId,
-          stop: GeolocationService.getInstance().startAppLocationWatch(fieldId),
+          stop: GeolocationService.getInstance().startAppLocationWatch(
+            fieldId,
+            locationOwner,
+          ),
         };
         return { status: 'started' };
       } catch (error) {
@@ -1171,6 +1105,12 @@ export function createFormulusMessageHandlers() {
       // TODO: implement call subform logic
     },
     onRequestAudio: async (fieldId: string) => {
+      if (microphoneBusy)
+        return {
+          fieldId,
+          status: 'error' as const,
+          message: 'A recording is already in progress.',
+        };
       // Lazy-load NitroSound only when audio is requested (avoids console error on startup when disabled)
       if (!NitroSound) {
         try {
@@ -1185,11 +1125,27 @@ export function createFormulusMessageHandlers() {
         return {
           fieldId,
           status: 'error' as const,
-          message:
-            'Audio recording not available. Re-enable react-native-nitro-sound in react-native.config.js and rebuild.',
+          message: 'Recording is unavailable on this device.',
         };
       }
+      microphoneBusy = true;
+      const recorder = NitroSound;
+      let recordingAttempted = false;
+      let partial: string | undefined;
       try {
+        const permission =
+          Platform.OS === 'android'
+            ? PERMISSIONS.ANDROID.RECORD_AUDIO
+            : PERMISSIONS.IOS.MICROPHONE;
+        let access = await check(permission);
+        if (access === RESULTS.DENIED) access = await request(permission);
+        if (access !== RESULTS.GRANTED) {
+          return {
+            fieldId,
+            status: 'error' as const,
+            message: 'Allow microphone access in Settings to record audio.',
+          };
+        }
         const attachmentsDirectory = profilePaths.attachments();
         const draftDirectory = `${attachmentsDirectory}/draft`;
         const filename = `audio_${Date.now()}.m4a`;
@@ -1205,13 +1161,17 @@ export function createFormulusMessageHandlers() {
           AudioChannels: 1,
         };
 
-        await NitroSound.startRecorder(path, audioSet);
+        partial = path;
+        recordingAttempted = true;
+        await recorder.startRecorder(path, audioSet);
 
-        // For demo purposes, we'll record for a fixed duration
-        // In a real implementation, you'd want user controls for start/stop
+        // Preserve the existing clip length.
         await new Promise<void>(r => setTimeout(() => r(), 3000));
-        await NitroSound.stopRecorder();
+        await recorder.stopRecorder();
+        recordingAttempted = false;
         const fileStats = await RNFS.stat(path);
+        if (!(Number(fileStats.size) > 0)) throw new Error('Empty recording');
+        partial = undefined;
         return {
           fieldId,
           status: 'success' as const,
@@ -1231,47 +1191,35 @@ export function createFormulusMessageHandlers() {
           },
         };
       } catch (error) {
-        // Check if this is a user cancellation or permission error
-
-        if (typeof error === 'object' && error !== null) {
-          const err = error as Record<string, unknown>;
-
-          if (
-            err.code === 'PERMISSION_DENIED' ||
-            (typeof err.message === 'string' &&
-              err.message.includes('permission'))
-          ) {
-            return {
-              fieldId,
-              status: 'error' as const,
-              message:
-                'Microphone permission denied. Please enable microphone access in settings.',
-            };
-          }
-
-          if (err.code === 'USER_CANCELLED') {
-            return {
-              fieldId,
-              status: 'cancelled' as const,
-              message: 'Audio recording was cancelled',
-            };
-          }
-
+        if ((error as { code?: string } | null)?.code === 'USER_CANCELLED') {
           return {
             fieldId,
-            status: 'error' as const,
-            message:
-              typeof err.message === 'string'
-                ? err.message
-                : 'Failed to record audio',
+            status: 'cancelled' as const,
+            message: 'Recording cancelled.',
           };
         }
-
         return {
           fieldId,
           status: 'error' as const,
-          message: String(error),
+          message:
+            'Could not record audio. Check microphone access, close other apps using the microphone and try again.',
         };
+      } finally {
+        if (recordingAttempted) {
+          try {
+            await recorder.stopRecorder();
+          } catch {
+            /* No active native recorder. */
+          }
+        }
+        if (partial) {
+          try {
+            await RNFS.unlink(partial);
+          } catch {
+            /* File may not have been created. */
+          }
+        }
+        microphoneBusy = false;
       }
     },
     onRequestBiometric: (_fieldId: string) => {

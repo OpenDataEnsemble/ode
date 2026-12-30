@@ -2,6 +2,10 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Box,
   Button,
+  Dialog,
+  DialogActions,
+  DialogTitle,
+  DialogContent,
   LinearProgress,
   TextField,
   Typography,
@@ -35,7 +39,10 @@ export default function DurationControl({
 }: DurationControlProps) {
   const config: DurationConfig = parseDurationConfig(schema);
   const mode = config.mode ?? 'stopwatch';
-  const precision = config.precision ?? 1;
+  const precision = Number.isInteger(config.precision)
+    ? Math.min(3, Math.max(0, config.precision ?? 1))
+    : 1;
+  const [confirm, setConfirm] = useState<'reset' | 'clear' | null>(null);
   const allowManualEntry = config.allowManualEntry !== false;
   const countdownFrom =
     typeof config.countdownFrom === 'number' ? config.countdownFrom : null;
@@ -76,6 +83,11 @@ export default function DurationControl({
   const pauseTimer = () => {
     if (startRef.current == null) return;
     accumulatedRef.current += performance.now() - startRef.current;
+    if (isCountdown)
+      accumulatedRef.current = Math.min(
+        countdownFrom! * 1000,
+        accumulatedRef.current,
+      );
     startRef.current = null;
     stopInterval();
     setElapsedMs(accumulatedRef.current);
@@ -95,7 +107,12 @@ export default function DurationControl({
   }, [isCountdown, phase, countdownFrom, displaySeconds]);
 
   const startTimer = () => {
-    if (!enabled) return;
+    if (
+      !enabled ||
+      startRef.current !== null ||
+      (isCountdown && displayMs === 0)
+    )
+      return;
     startRef.current = performance.now();
     setPhase('running');
     stopInterval();
@@ -103,10 +120,6 @@ export default function DurationControl({
   };
 
   const resetTimer = () => {
-    if (phase === 'running') {
-      const ok = window.confirm('Discard the current timing?');
-      if (!ok) return;
-    }
     stopInterval();
     startRef.current = null;
     accumulatedRef.current = 0;
@@ -159,7 +172,9 @@ export default function DurationControl({
       ? Math.min(100, (displaySeconds / countdownFrom!) * 100)
       : undefined;
 
-  const hasUnsavedTiming = elapsedMs > 0 && savedSeconds === undefined;
+  const hasUnsavedTiming =
+    elapsedMs > 0 &&
+    Number((elapsedMs / 1000).toFixed(precision)) !== savedSeconds;
   const showSavedLine = savedSeconds !== undefined;
 
   return (
@@ -167,6 +182,8 @@ export default function DurationControl({
       {showTimer && (
         <>
           <Typography
+            role="timer"
+            aria-label={isCountdown ? 'Time remaining' : 'Elapsed time'}
             variant="h3"
             component="div"
             sx={{
@@ -217,7 +234,7 @@ export default function DurationControl({
                 Pause
               </Button>
             )}
-            {phase === 'paused' && (
+            {phase === 'paused' && (!isCountdown || displayMs > 0) && (
               <Button
                 variant="contained"
                 disabled={!enabled}
@@ -228,8 +245,8 @@ export default function DurationControl({
             <Button
               variant="outlined"
               disabled={!enabled || (phase === 'idle' && elapsedMs === 0)}
-              onClick={resetTimer}>
-              Reset
+              onClick={() => setConfirm('reset')}>
+              Reset timer
             </Button>
             {(phase === 'paused' || (phase === 'idle' && elapsedMs > 0)) && (
               <Button
@@ -246,18 +263,47 @@ export default function DurationControl({
             <Typography
               variant="body2"
               sx={{ color: tokens.color.semantic.success['600'] }}>
-              Saved: {formatDurationSeconds(savedSeconds, precision)}
+              Saved answer: {formatDurationSeconds(savedSeconds, precision)}
+              <Button disabled={!enabled} onClick={() => setConfirm('clear')}>
+                Clear saved answer
+              </Button>
             </Typography>
           )}
 
           {phase !== 'idle' && hasUnsavedTiming && (
             <Typography variant="caption" color="text.secondary">
-              Not saved yet — pause and tap Save to record this duration.
+              {phase === 'running'
+                ? 'Pause and tap Save to record this duration.'
+                : 'Tap Save to use this duration.'}
             </Typography>
           )}
         </>
       )}
 
+      <Dialog open={confirm !== null} onClose={() => setConfirm(null)}>
+        <DialogTitle>
+          {confirm === 'clear' ? 'Clear saved answer?' : 'Reset timer?'}
+        </DialogTitle>
+        <DialogContent>
+          {confirm === 'clear'
+            ? 'The timer will stay as it is.'
+            : 'The saved answer will stay as it is.'}
+        </DialogContent>
+        <DialogActions>
+          <Button autoFocus onClick={() => setConfirm(null)}>
+            Cancel
+          </Button>
+          <Button
+            disabled={!enabled}
+            onClick={() => {
+              if (confirm === 'clear') onChange(undefined);
+              if (confirm === 'reset') resetTimer();
+              setConfirm(null);
+            }}>
+            {confirm === 'clear' ? 'Clear answer' : 'Reset'}
+          </Button>
+        </DialogActions>
+      </Dialog>
       {allowManualEntry && (
         <Box>
           <Typography

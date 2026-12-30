@@ -320,3 +320,9 @@ After installation, you can find and launch Formulus:
 - [Your First Form](/docs/using/your-first-form) - Get started with data collection
 - [Synchronization](/docs/using/synchronization) - Understand how data syncs work
 - [Development Installation](/docs/development/formulus-development) - For developers building from source
+
+## TestFlight beta testing
+
+Approved Formulus iOS beta builds require a separate TestFlight invitation and publisher authorization.
+
+See [Testing with TestFlight](../../community/testflight-testing.md) for eligibility, installation, sample synchronization and feedback procedures.

@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Offline visit</title>
+<h1>Offline visit</h1>
+<button disabled style="padding:16px;font-size:18px">Open field form</button>
+<script>
+  const openButton = document.querySelector('button');
+  const ready = setInterval(() => {
+    if (!window.formulus?.openFormplayer) return;
+    clearInterval(ready);
+    openButton.disabled = false;
+    openButton.onclick = () => window.formulus.openFormplayer('smoke', {}, {}, {});
+  }, 200);
+</script>
+</html>

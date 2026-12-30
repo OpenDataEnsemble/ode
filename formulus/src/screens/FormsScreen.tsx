@@ -16,7 +16,12 @@ import {
   Input as ODEInput,
 } from '../components/common';
 import { openFormplayerFromNative } from '../webview/FormulusMessageHandlers';
-import { useFocusEffect } from '@react-navigation/native';
+import { entryMode, formTitle } from '../utils/formLaunch';
+import {
+  useNavigation,
+  type NavigationProp,
+  useFocusEffect,
+} from '@react-navigation/native';
 import colors from '../theme/colors';
 import { useAppTheme } from '../contexts/AppThemeContext';
 import { useScreenShellStyle } from '../hooks/useScreenShellStyle';
@@ -31,6 +36,7 @@ import { useTranslation } from 'react-i18next';
 
 const FormsScreen: React.FC = () => {
   const { t } = useTranslation();
+  const navigation = useNavigation<NavigationProp<{ Home: undefined }>>();
   const { themeColors, resolvedMode } = useAppTheme();
   const shellStyle = useScreenShellStyle();
   const isDark = resolvedMode === 'dark';
@@ -50,7 +56,17 @@ const FormsScreen: React.FC = () => {
       borderColor: themeColors.divider as string,
     },
   ];
-  const { forms, loading, error, refresh, observationCounts } = useForms();
+  const {
+    forms: specs,
+    loading,
+    error,
+    refresh,
+    observationCounts,
+  } = useForms();
+  const forms = useMemo(
+    () => specs.map(spec => ({ ...spec, name: formTitle(spec) })),
+    [specs],
+  );
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [showSearch, setShowSearch] = useState<boolean>(false);
 
@@ -61,7 +77,11 @@ const FormsScreen: React.FC = () => {
   const filteredForms = useMemo(() => {
     if (!effectiveSearchQuery.trim()) return forms;
     const q = effectiveSearchQuery.trim().toLowerCase();
-    return forms.filter(form => form.name.toLowerCase().includes(q));
+    return forms.filter(
+      form =>
+        form.name.toLowerCase().includes(q) ||
+        form.id.toLowerCase().includes(q),
+    );
   }, [forms, effectiveSearchQuery]);
 
   const showSubtitle = forms.length > 0;
@@ -75,6 +95,25 @@ const FormsScreen: React.FC = () => {
   const handleCreate = useCallback(
     async (formId: string) => {
       try {
+        const form = forms.find(item => item.id === formId);
+        if (!form) throw new Error('Form unavailable');
+        const mode = entryMode(form, forms);
+        if (mode !== 'open') {
+          Alert.alert(
+            form.name,
+            mode === 'application'
+              ? t('forms.needsContext')
+              : t('forms.needsParent'),
+            [
+              { text: t('common.cancel'), style: 'cancel' },
+              {
+                text: t('forms.goHome'),
+                onPress: () => navigation.navigate('Home'),
+              },
+            ],
+          );
+          return;
+        }
         const result = await openFormplayerFromNative(formId, {}, {});
         if (
           result.status === 'form_submitted' ||
@@ -87,7 +126,7 @@ const FormsScreen: React.FC = () => {
         Alert.alert(t('common.error'), t('forms.openError'));
       }
     },
-    [refresh, t],
+    [forms, navigation, refresh, t],
   );
 
   if (loading && forms.length === 0) {

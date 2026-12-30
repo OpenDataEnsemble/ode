@@ -34,35 +34,46 @@ export function useObservationMap(
   const [basemap, setBasemap] = useState<Basemap | null>(null);
   const [online, setOnline] = useState<boolean | null>(null);
   const [backgroundFailed, setBackgroundFailed] = useState(false);
+  const [slow, setSlow] = useState(false);
   const [reload, setReload] = useState(0);
 
   useEffect(() => {
     if (!enabled) return;
+    const slowTimer = setTimeout(() => setSlow(true), 500);
     const controller = new AbortController();
     const { signal } = controller;
-    const timer = setTimeout(async () => {
-      try {
-        const service = await FormService.getInstance();
-        if (signal.aborted) return;
-        const result = await service.listObservationMapPoints({
-          formType,
-          syncStatus,
-          search,
-          signal,
-        });
-        if (!signal.aborted) setSnapshot({ key, result, error: null });
-      } catch (err) {
-        if (signal.aborted) return;
-        const message = err instanceof Error ? err.message : 'Map query failed';
-        logger.error('observations', message, {
-          screen: 'Observations',
-          success: false,
-        });
-        setSnapshot({ key, result: EMPTY, error: message });
-      }
-    }, 250);
+    const timer = setTimeout(
+      async () => {
+        try {
+          const service = await FormService.getInstance();
+          if (signal.aborted) return;
+          const result = await service.listObservationMapPoints({
+            formType,
+            syncStatus,
+            search,
+            signal,
+          });
+          if (!signal.aborted) setSnapshot({ key, result, error: null });
+        } catch (err) {
+          if (signal.aborted) return;
+          const message =
+            err instanceof Error ? err.message : 'Map query failed';
+          logger.error('observations', message, {
+            screen: 'Observations',
+            success: false,
+          });
+          setSnapshot({ key, result: EMPTY, error: message });
+        } finally {
+          clearTimeout(slowTimer);
+          if (!signal.aborted) setSlow(false);
+        }
+      },
+      search.trim() ? 250 : 0,
+    );
     return () => {
       clearTimeout(timer);
+      clearTimeout(slowTimer);
+      setSlow(false);
       controller.abort();
     };
   }, [enabled, key, formType, syncStatus, search, reload]);
@@ -100,7 +111,7 @@ export function useObservationMap(
   }, [enabled, reload]);
 
   const refresh = useCallback(() => {
-    setSnapshot(null);
+    setSnapshot(old => (old?.error ? null : old));
     setBackgroundFailed(false);
     setReload(n => n + 1);
   }, []);
@@ -111,6 +122,7 @@ export function useObservationMap(
     basemap,
     online,
     loading: !current,
+    refreshing: !!current && slow,
     error: backgroundFailed || Boolean(current?.error),
     refresh,
   };

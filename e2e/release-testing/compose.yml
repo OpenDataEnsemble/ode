@@ -1,0 +1,41 @@
+services:
+  postgres:
+    image: "${POSTGRES_IMAGE:?Set a pinned PostgreSQL image}"
+    environment:
+      POSTGRES_USER: release_test
+      POSTGRES_PASSWORD: "${DB_PASSWORD:?Set DB_PASSWORD}"
+      POSTGRES_DB: release_test
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U release_test -d release_test"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  synkronus:
+    image: "${SYNKRONUS_IMAGE:?Set a pinned Synkronus image}"
+    environment:
+      PORT: "8080"
+      LOG_LEVEL: "info"
+      DB_CONNECTION: "postgres://release_test:${DB_PASSWORD}@postgres:5432/release_test?sslmode=disable"
+      JWT_SECRET: "${JWT_SECRET:?Set JWT_SECRET}"
+      ADMIN_USERNAME: release-admin
+      ADMIN_PASSWORD: "${ADMIN_PASSWORD:?Set ADMIN_PASSWORD}"
+    ports:
+      - "127.0.0.1:${HOST_PORT:?Set HOST_PORT}:8080"
+    volumes:
+      - application-data:/app/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 24
+      start_period: 10s
+
+volumes:
+  postgres-data:
+  application-data:

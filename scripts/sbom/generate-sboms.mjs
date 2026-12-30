@@ -109,7 +109,7 @@ function npmPurl(name, version) {
     if (slash === -1) return `pkg:npm/${name}@${version}`;
     const scope = name.slice(0, slash);
     const pkg = name.slice(slash + 1);
-    return `pkg:npm/${scope}/${pkg}@${version}`;
+    return `pkg:npm/${encodeURIComponent(scope)}/${pkg}@${version}`;
   }
   return `pkg:npm/${name}@${version}`;
 }
@@ -199,19 +199,29 @@ function lockfileToCycloneDX(lock, opts) {
   return bom;
 }
 
-/**
- * @param {string} projectDir absolute or relative to repo root
- * @param {string} slug
- * @param {boolean} omitDev
- */
-function collectPnpmListNode(node, byPurl) {
-  if (!node || typeof node !== 'object') return;
-  const n = /** @type {Record<string, unknown>} */ (node);
-  const name = typeof n.name === 'string' ? n.name : null;
-  const version = typeof n.version === 'string' ? n.version : null;
-  if (name && version) {
-    const purl = npmPurl(name, version);
-    if (!byPurl.has(purl)) {
+function collectPnpmListNode(node, byPurl, omitDev) {
+  const groups = ['dependencies', 'optionalDependencies'];
+  if (!omitDev) groups.push('devDependencies');
+
+  for (const group of groups) {
+    for (const [key, dep] of Object.entries(node[group] ?? {})) {
+      let name = dep.name || dep.from || key;
+      let version = dep.version;
+
+      if (dep.path && /^(link|file|workspace):/.test(version)) {
+        const pkg = JSON.parse(
+          readFileSync(join(dep.path, 'package.json'), 'utf8'),
+        );
+        name = pkg.name;
+        version = pkg.version;
+      }
+
+      if (!name || !version) {
+        throw new Error('Incomplete dependency: ' + key);
+      }
+
+      const purl = npmPurl(name, version);
+
       byPurl.set(purl, {
         type: 'library',
         'bom-ref': purl,
@@ -219,12 +229,8 @@ function collectPnpmListNode(node, byPurl) {
         version,
         purl,
       });
-    }
-  }
-  const deps = n.dependencies;
-  if (deps && typeof deps === 'object') {
-    for (const dep of Object.values(deps)) {
-      collectPnpmListNode(dep, byPurl);
+
+      collectPnpmListNode(dep, byPurl, omitDev);
     }
   }
 }
@@ -262,7 +268,10 @@ function generateNpmSbom(projectDir, slug, omitDev) {
   /** @type {Map<string, object>} */
   const byPurl = new Map();
   for (const tree of trees) {
-    collectPnpmListNode(tree, byPurl);
+    collectPnpmListNode(tree, byPurl, omitDev);
+  }
+  if (Object.keys(pkg.dependencies ?? {}).length && !byPurl.size) {
+    throw new Error('Missing dependencies for ' + pkg.name);
   }
 
   const components = [...byPurl.values()].sort((a, b) =>

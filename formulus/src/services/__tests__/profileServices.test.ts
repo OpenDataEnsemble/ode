@@ -1,18 +1,12 @@
-jest.mock(
-  '../../profiles/ProfileActivity',
-  () => ({
-    profileActivity:
-      require('../testUtils/profileMocks').createProfileActivityMock(),
-  }),
-  { virtual: true },
-);
+jest.mock('../../profiles/ProfileActivity', () => ({
+  profileActivity:
+    require('../testUtils/profileMocks').createProfileActivityMock(),
+}));
 const FIELD_B = '11111111-1111-4111-8111-111111111111';
 const FIELD_C = '22222222-2222-4222-8222-222222222222';
-jest.mock(
-  '../../profiles/ProfileRegistry',
-  () => ({ profileRegistry: { updateConnection: jest.fn() } }),
-  { virtual: true },
-);
+jest.mock('../../profiles/ProfileRegistry', () => ({
+  profileRegistry: { updateConnection: jest.fn() },
+}));
 jest.mock('../../profiles/ProfileStorage', () => ({
   __esModule: true,
   default: { getItem: jest.fn(), setItem: jest.fn() },

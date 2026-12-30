@@ -5,6 +5,21 @@ Desktop. The [direct download](MACOS_DISTRIBUTION.md) remains a separate
 build. This workflow leaves GitHub release assets, tester invitations and
 public Mac App Store submission to their existing processes.
 
+## Shared testing builds from dev
+
+Use a protected tag such as `v1.5.0-alpha.1`, `v1.5.0-beta.1` or `v1.5.0-rc.1`
+on a reviewed commit in `dev`. Both apps must already have the numeric
+version 1.5.0. Before publishing, set the repository variable
+`ODE_TESTFLIGHT_CANDIDATE` to the exact tag and full commit separated by
+`@`. Check that the existing protected environment permits the tag and
+requires publisher approval. Publish as a GitHub prerelease.
+
+The job verifies the tag and commit again before signing. It uses the
+usual Desktop build sequence and ignores the manual testing version file.
+Record the Mac build number and the commit from the summary. Wait for
+the matching iPhone build and beta review before sharing either build
+with the public group. Clear the variable once both uploads finish.
+
 ## Stable releases from main
 
 1. Before the release, merge the workflow and Desktop changes into `main`.
@@ -13,7 +28,7 @@ public Mac App Store submission to their existing processes.
 2. Tag the reviewed commit on `main`. For Desktop 1.5.0 use `v1.5.0`.
    Check the [publisher environment](#configure-the-publisher-environment)
    allows this tag. A branch rule for `dev` alone blocks release uploads.
-3. Publish the full GitHub release. A merge, tag push, draft or prerelease
+3. Publish the full GitHub release. A merge, tag push or draft
    alone cannot trigger an upload. GitHub Actions builds the exact tagged
    commit even if `main` advances. It checks that the tag still points to
    that commit, that the commit belongs to `main` and that versions agree.
@@ -138,9 +153,14 @@ lock or deployment policy changes.
 5. Start with internal testers. On both architectures check launch, folder
    access after restart, Keychain, offline edits, attachments, pull and push,
    backup and export using disposable data. See the
-   [workspace recovery checklist](MAC_SANDBOX.md). The Store edition
-   excludes the CLI and Workbench. Confirm the pilot can use data
-   management alone before requesting external beta review.
+   [workspace recovery checklist](MAC_SANDBOX.md). Test Workbench with a
+   trusted sample bundle. Provide the reviewer with a working demo account,
+   steps to open the custom app and details of the data it can access.
+   Check the [App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/)
+   on downloaded code and embedded software (2.5.2 and 4.7) before submission.
+   Update the public Desktop privacy policy, review instructions and store
+   screenshots to cover Workbench and local previews before distributing
+   the first Store build with those features.
 6. For public distribution, select the matching processed build on the
    macOS version page and complete App Review and release separately.
    A 1.4.1 beta cannot be relabeled as 1.5.0. Check the version in About
@@ -193,3 +213,16 @@ unchanged.
 
 See [Apple build uploads](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds/)
 and [Tauri App Store distribution](https://v2.tauri.app/distribute/app-store/).
+
+## Tester onboarding and acceptance
+
+The shared [TestFlight tester guide](../../docs/docs/community/testflight-testing.md)
+covers Formulus on iOS and ODE Desktop on macOS, including
+separate invitations, sample synchronization, physical-device
+acceptance, build expiry and structured feedback.
+
+Use that guide for tester-facing instructions. Keep signing,
+packaging and publisher procedures in this document.
+
+Formulus device distribution remains subject to the authorized
+distribution route tracked in issue #1142.

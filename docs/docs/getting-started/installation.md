@@ -25,4 +25,4 @@ If you are [building a custom app](/docs/guides/building-custom-apps), you can p
 
 ## For IT / infrastructure teams
 
-Hosting Synkronus for a study? See **[Server Architecture for IT](/docs/guides/server-architecture-for-it)** for a one-page overview: container layout, TLS, backups, and how custom apps (app bundles) relate to the server. Current platform release: **v1.3.2**.
+Hosting Synkronus for a study? See **[Server Architecture for IT](/docs/guides/server-architecture-for-it)** for a one-page overview: container layout, TLS, backups, and how custom apps (app bundles) relate to the server. For current releases and installation packages, see [Downloads](/downloads).

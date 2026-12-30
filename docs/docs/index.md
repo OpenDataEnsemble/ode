@@ -61,8 +61,10 @@ Here's an overview of the current members of the ensemble:
 
 * [formulus](/reference/formulus): The Android and iOS app for data collection and form interaction.
 * [ode-desktop](/reference/ode-desktop): The desktop app for data stewardship and app bundle development (v1.1.0+).
+* [Formplayer](/reference/formplayer): The form-rendering component that displays JSON Forms and supports interactive data collection.
 * [synkronus](/reference/synkronus-server): The robust server backend managing synchronization and data storage.
 * [synkronus-cli](/reference/synkronus-cli): Command-line interface for convenient server management and administrative tasks.
+* [Synkronus Portal](/reference/synkronus-portal): The browser-based administration interface for managing users, app bundles, and data exports.
 
 ## Key Components
 
@@ -103,14 +105,16 @@ For developers looking to contribute or extend ODE, see the [Development section
 
 ## Documentation Structure
 
-This documentation is organized to help you find information quickly:
+New here? Begin with **Start here**, which has a pathway for your role: [collecting data](./collector/collector-index.md), [running a project](./implementer/implementer-index.md) or [building and contributing](./developer/developer-index.md).
 
-- **Getting Started**: Introduction, installation, and basic concepts
-- **Using ODE**: Practical guides for creating forms and managing data
-- **Guides**: Step-by-step workflows for form design, custom apps, and deployment
-- **Reference**: Complete API documentation and configuration options
-- **Development**: Architecture details and contribution guidelines
-- **Community**: Support resources and examples
+The rest follows the [Divio documentation system](https://docs.divio.com/documentation-system/):
+
+- [**Tutorials**](/docs/tutorials): Guided lessons that take you to a working result
+- [**How-to guides**](/docs/how-to): Steps for reaching a specific goal
+- [**Reference**](./reference/index.md): Accurate technical details, such as APIs and configuration
+- [**Explanation**](/docs/explanation): Background on how ODE works and why
+
+You can also visit [**Community**](./community/index.md) for help, examples and ways to contribute.
 
 ## Next Steps
 

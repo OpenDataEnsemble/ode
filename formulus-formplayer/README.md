@@ -224,3 +224,48 @@ Form-author configuration (schema `likert` / `duration` objects, display modes, 
 Built-in controls and custom question types wrapped by `CustomQuestionTypeAdapter` show validation messages **once** in `QuestionShell` (error alert with icon below the field). Child widgets should use `error` / `validation.error` for red borders only — do not also render `validation.message` as `helperText` or inline copy.
 
 **Manual check (device):** trigger a required-field error on a shared `$ref` dropdown (e.g. GBMIS `censo_milda` → Iniciais do inquiridor), a plain string, and a custom `int` / `count_stepper` field — each should show **one** message with the exclamation icon, not duplicate text at the control.
+
+### Measuring form opening on Android
+
+Timing summaries are emitted automatically by Formulus under `[form-opening]`
+and included in the diagnostics ZIP from the app's Help screen. Build and copy
+the matching Formplayer bundle with `pnpm run build:copy`, rebuild Formulus, and
+install it on the device. Start `adb logcat | rg --line-buffered '\[form-opening\]'`
+before opening a form. A summary is emitted when the form is ready or the trace
+ends early. Leave the picker and complete or close the form to collect its summary.
+
+- Force-stop and relaunch Formulus for each first-open sample. Then repeat the
+  same form in the running app to measure subsequent fresh WebView opens.
+  `session` is the request ordinal in the current native JS runtime, so keep
+  the relaunch cohort separate in your capture. `nested=true` identifies
+  sub-observation opens.
+- Use the same device, build, profile and bundle. Compare a simple form with an
+  extension-heavy form. Separately measure a form with drafts using Start New
+  and Resume. Record the scenario and repeat each run.
+- Milestone values are milliseconds since `requested` on the native monotonic
+  clock. Native preparation and WebView readiness can overlap. `dispatch` is
+  the first bridge send, `initialized` is the WebView's initialization
+  acknowledgment, and `render` is the form paint-opportunity acknowledgment.
+  `load` marks successful loading. `loadError` identifies a failed initial
+  load. `pickerPending` marks the decision to display a picker, and `picker`
+  marks its paint opportunity. If a choice arrives before that acknowledgment,
+  `pickerReadiness=inferred` records that the user could act.
+- For complete samples with an observed picker, `automaticMs` adds request
+  to picker readiness, choice receipt to form readiness, and `draftReadMs`.
+  Resume measures the selected-draft lookup and parse as a WebView-local
+  duration. Start New reports zero draft read time. A complete form without
+  a picker uses request to form readiness. Inferred picker and incomplete
+  samples omit `automaticMs`. The summary also omits it when bridge delivery
+  compresses the observed picker-to-choice interval below the measured read
+  time.
+- Missing fields mean the milestone was unobserved or inapplicable.
+  `payloadCodeUnits` measures the serialized init payload in UTF-16 code units.
+  `extensionStart` to `extensions` covers native extension discovery and source
+  reads. `renderers` and `validators` count source-manifest entries. `fallbackTimerFires`
+  counts callbacks even if explicit readiness already arrived.
+  `dispatchReadiness` identifies the source that enabled the first dispatch.
+  `retries` and `dispatches` count activity observed before the summary. A telemetry timeout does not cancel the form operation.
+- The paint proxy waits for two animation frame callbacks after React commits.
+  It includes message transit and cannot establish when pixels reached the
+  display or when external controls finished their own async work. Use video
+  or a device trace to validate visible behavior.

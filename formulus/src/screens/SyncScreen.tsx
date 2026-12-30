@@ -97,6 +97,11 @@ const SyncScreen = () => {
     clearError,
     updateProgress,
   } = syncContextValue;
+  const [initialStatus, setInitialStatus] = useState<
+    'loading' | 'ready' | 'failed'
+  >('loading');
+  const [checkedVersion, setCheckedVersion] = useState(false);
+  const versionRequest = useRef(0);
   const [lastSync, setLastSync] = useState<string | null>(null);
   const [updateAvailable, setUpdateAvailable] = useState<boolean>(false);
   const [pendingUploads, setPendingUploads] = useState<{
@@ -444,9 +449,10 @@ const SyncScreen = () => {
 
   const checkForUpdates = useCallback(async () => {
     if (!mountedRef.current) return;
+    const ticket = ++versionRequest.current;
     try {
       const status = await syncService.getAppBundleStatus();
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || ticket !== versionRequest.current) return;
       if (status) {
         setAppBundleVersion(status.localVersion);
         setServerBundleVersion(status.serverVersion);
@@ -455,7 +461,7 @@ const SyncScreen = () => {
         const localNorm = normalizeAppBundleVersion(
           await AsyncStorage.getItem('@appVersion'),
         );
-        if (!mountedRef.current) return;
+        if (!mountedRef.current || ticket !== versionRequest.current) return;
         setAppBundleVersion(
           isNumericAppBundleVersionString(localNorm) ? localNorm : 'Unknown',
         );
@@ -463,7 +469,14 @@ const SyncScreen = () => {
         setUpdateAvailable(false);
       }
     } catch (error) {
+      if (ticket === versionRequest.current && mountedRef.current) {
+        setServerBundleVersion('Unknown');
+        setUpdateAvailable(false);
+      }
       console.warn('Update check failed:', error);
+    } finally {
+      if (ticket === versionRequest.current && mountedRef.current)
+        setCheckedVersion(true);
     }
   }, []);
 
@@ -480,6 +493,10 @@ const SyncScreen = () => {
     if (syncState.error) return t('sync.error');
     if (pendingObservations > 0 || pendingUploads.count > 0)
       return t('sync.pendingSync');
+    if (initialStatus !== 'ready')
+      return t(
+        initialStatus === 'loading' ? 'sync.checkingStatus' : 'sync.error',
+      );
     return t('sync.noPendingChanges');
   };
 
@@ -522,9 +539,11 @@ const SyncScreen = () => {
       await updatePendingUploads();
       if (cancelled) return;
       await updatePendingObservations();
+      if (!cancelled) setInitialStatus('ready');
     };
 
     void initialize().catch(error => {
+      if (!cancelled) setInitialStatus('failed');
       if (!cancelled && !(error instanceof ProfileBusyError)) {
         console.warn('Failed to initialize sync screen:', error);
       }
@@ -635,7 +654,9 @@ const SyncScreen = () => {
           : (colors.neutral[100] as string),
         icon: 'information-outline' as const,
         iconColor: mutedForeground,
-        label: t('sync.couldNotVerifyVersions'),
+        label: checkedVersion
+          ? t('sync.couldNotVerifyVersions')
+          : t('sync.checkingStatus'),
         textColor: themeColors.onSurface as string,
       };
     }
@@ -917,7 +938,11 @@ const SyncScreen = () => {
                   styles.statusCardValue,
                   { color: themeColors.onSurface as string },
                 ]}>
-                {lastSync ? formatRelativeTime(lastSync) : t('sync.never')}
+                {lastSync
+                  ? formatRelativeTime(lastSync)
+                  : initialStatus === 'ready'
+                    ? t('sync.never')
+                    : '…'}
               </Text>
             </View>
           </View>
@@ -1222,7 +1247,7 @@ const SyncScreen = () => {
                       styles.bundleVersionValue,
                       { color: themeColors.onSurface as string },
                     ]}>
-                    {appBundleVersion}
+                    {checkedVersion ? appBundleVersion : '…'}
                   </Text>
                 </View>
                 <View style={styles.bundleVersionRow}>
@@ -1239,13 +1264,13 @@ const SyncScreen = () => {
                       styles.bundleVersionValue,
                       { color: themeColors.onSurface as string },
                     ]}>
-                    {serverBundleVersion}
+                    {checkedVersion ? serverBundleVersion : '…'}
                   </Text>
                 </View>
               </View>
             </View>
 
-            {!bundleVersionsKnown && (
+            {checkedVersion && !bundleVersionsKnown && (
               <Text
                 style={[styles.appBundleFootnote, { color: mutedForeground }]}>
                 {serverBundleVersion === 'Unknown' &&

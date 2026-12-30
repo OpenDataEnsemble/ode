@@ -20,7 +20,7 @@ export function releaseVersion(tag) {
   return tag.slice(1) + '.0';
 }
 
-function versionKey(version) {
+export function versionKey(version) {
   if (!/^\d+\.\d+\.\d+\.\d+$/.test(version))
     throw new Error('Missing Store package version.');
   return version.split('.').reduce((key, n) => key * 65536n + BigInt(n), 0n);

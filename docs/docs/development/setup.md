@@ -28,10 +28,17 @@ ode/
 ├── synkronus/            # Go backend server
 ├── synkronus-cli/        # Go command-line utility
 ├── synkronus-portal/     # React web portal
+├── desktop/              # ODE desktop client (Tauri + React + Rust)
+├── docs/                 # Docusaurus documentation site
 └── packages/
     ├── tokens/           # Design tokens package
     └── components/       # Shared UI components
 ```
+
+For component-specific setup instructions, see:
+
+- [ODE Desktop README](https://github.com/OpenDataEnsemble/ode/blob/dev/desktop/README.md) — desktop client prerequisites, development, and build commands.
+- [Documentation site README](https://github.com/OpenDataEnsemble/ode/blob/dev/docs/README.md) — documentation structure, local development, and validation.
 
 ## Package manager (pnpm)
 

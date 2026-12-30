@@ -250,7 +250,7 @@ export const tauriClient = {
     }),
   getAppBundleState: () =>
     invokeSafe<AppBundleState | null>('get_app_bundle_state'),
-  /** Mirrors profile `customAppLocalFolder` into `bundles/dev-local/app/`. */
+  choosePreviewFolder: () => invokeSafe<string | null>('choose_preview_folder'),
   refreshCustomAppDevMirror: () =>
     invokeSafe<CustomAppDevMirrorResult>('refresh_custom_app_dev_mirror'),
   /** Native download + apply from Synkronus (no binary IPC). Progress via bundle/* events. */

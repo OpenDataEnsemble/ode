@@ -801,6 +801,12 @@ type CreateUserParams struct {
 // CreateUserJSONBodyRole defines parameters for CreateUser.
 type CreateUserJSONBodyRole string
 
+// DeleteUserParams defines parameters for DeleteUser.
+type DeleteUserParams struct {
+	// XOdeVersion Client semantic version; the major segment must match the server. Optional leading v/V and semver pre-release/build suffixes are accepted (same rules as Synkronus).
+	XOdeVersion XOdeVersion `json:"x-ode-version"`
+}
+
 // ResetUserPasswordJSONBody defines parameters for ResetUserPassword.
 type ResetUserPasswordJSONBody struct {
 	// NewPassword New password for the user
@@ -812,12 +818,6 @@ type ResetUserPasswordJSONBody struct {
 
 // ResetUserPasswordParams defines parameters for ResetUserPassword.
 type ResetUserPasswordParams struct {
-	// XOdeVersion Client semantic version; the major segment must match the server. Optional leading v/V and semver pre-release/build suffixes are accepted (same rules as Synkronus).
-	XOdeVersion XOdeVersion `json:"x-ode-version"`
-}
-
-// DeleteUserParams defines parameters for DeleteUser.
-type DeleteUserParams struct {
 	// XOdeVersion Client semantic version; the major segment must match the server. Optional leading v/V and semver pre-release/build suffixes are accepted (same rules as Synkronus).
 	XOdeVersion XOdeVersion `json:"x-ode-version"`
 }
@@ -1025,13 +1025,13 @@ type ClientInterface interface {
 
 	CreateUser(ctx context.Context, params *CreateUserParams, body CreateUserJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// DeleteUser request
+	DeleteUser(ctx context.Context, username string, params *DeleteUserParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ResetUserPasswordWithBody request with any body
 	ResetUserPasswordWithBody(ctx context.Context, params *ResetUserPasswordParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	ResetUserPassword(ctx context.Context, params *ResetUserPasswordParams, body ResetUserPasswordJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// DeleteUser request
-	DeleteUser(ctx context.Context, username string, params *DeleteUserParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetVersion request
 	GetVersion(ctx context.Context, params *GetVersionParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -1415,6 +1415,18 @@ func (c *Client) CreateUser(ctx context.Context, params *CreateUserParams, body 
 	return c.Client.Do(req)
 }
 
+func (c *Client) DeleteUser(ctx context.Context, username string, params *DeleteUserParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteUserRequest(c.Server, username, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 func (c *Client) ResetUserPasswordWithBody(ctx context.Context, params *ResetUserPasswordParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewResetUserPasswordRequestWithBody(c.Server, params, contentType, body)
 	if err != nil {
@@ -1429,18 +1441,6 @@ func (c *Client) ResetUserPasswordWithBody(ctx context.Context, params *ResetUse
 
 func (c *Client) ResetUserPassword(ctx context.Context, params *ResetUserPasswordParams, body ResetUserPasswordJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewResetUserPasswordRequest(c.Server, params, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-func (c *Client) DeleteUser(ctx context.Context, username string, params *DeleteUserParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewDeleteUserRequest(c.Server, username, params)
 	if err != nil {
 		return nil, err
 	}
@@ -2791,6 +2791,53 @@ func NewCreateUserRequestWithBody(server string, params *CreateUserParams, conte
 	return req, nil
 }
 
+// NewDeleteUserRequest generates requests for DeleteUser
+func NewDeleteUserRequest(server string, username string, params *DeleteUserParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "username", username, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/users/delete/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("DELETE", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "x-ode-version", params.XOdeVersion, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("x-ode-version", headerParam0)
+
+	}
+
+	return req, nil
+}
+
 // NewResetUserPasswordRequest calls the generic ResetUserPassword builder with application/json body
 func NewResetUserPasswordRequest(server string, params *ResetUserPasswordParams, body ResetUserPasswordJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -2827,53 +2874,6 @@ func NewResetUserPasswordRequestWithBody(server string, params *ResetUserPasswor
 	}
 
 	req.Header.Add("Content-Type", contentType)
-
-	if params != nil {
-
-		var headerParam0 string
-
-		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "x-ode-version", params.XOdeVersion, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
-		if err != nil {
-			return nil, err
-		}
-
-		req.Header.Set("x-ode-version", headerParam0)
-
-	}
-
-	return req, nil
-}
-
-// NewDeleteUserRequest generates requests for DeleteUser
-func NewDeleteUserRequest(server string, username string, params *DeleteUserParams) (*http.Request, error) {
-	var err error
-
-	var pathParam0 string
-
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "username", username, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
-	if err != nil {
-		return nil, err
-	}
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/api/users/%s", pathParam0)
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest("DELETE", queryURL.String(), nil)
-	if err != nil {
-		return nil, err
-	}
 
 	if params != nil {
 
@@ -3126,13 +3126,13 @@ type ClientWithResponsesInterface interface {
 
 	CreateUserWithResponse(ctx context.Context, params *CreateUserParams, body CreateUserJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateUserHTTPResponse, error)
 
+	// DeleteUserWithResponse request
+	DeleteUserWithResponse(ctx context.Context, username string, params *DeleteUserParams, reqEditors ...RequestEditorFn) (*DeleteUserHTTPResponse, error)
+
 	// ResetUserPasswordWithBodyWithResponse request with any body
 	ResetUserPasswordWithBodyWithResponse(ctx context.Context, params *ResetUserPasswordParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ResetUserPasswordHTTPResponse, error)
 
 	ResetUserPasswordWithResponse(ctx context.Context, params *ResetUserPasswordParams, body ResetUserPasswordJSONRequestBody, reqEditors ...RequestEditorFn) (*ResetUserPasswordHTTPResponse, error)
-
-	// DeleteUserWithResponse request
-	DeleteUserWithResponse(ctx context.Context, username string, params *DeleteUserParams, reqEditors ...RequestEditorFn) (*DeleteUserHTTPResponse, error)
 
 	// GetVersionWithResponse request
 	GetVersionWithResponse(ctx context.Context, params *GetVersionParams, reqEditors ...RequestEditorFn) (*GetVersionHTTPResponse, error)
@@ -3438,6 +3438,7 @@ type UploadAttachmentHTTPResponse struct {
 		Status *string `json:"status,omitempty"`
 	}
 	JSON409 *ErrorResponse
+	JSON413 *ErrorResponse
 }
 
 // Status returns HTTPResponse.Status
@@ -3462,6 +3463,8 @@ type LoginHTTPResponse struct {
 	JSON200                   *AuthResponse
 	ApplicationproblemJSON400 *ProblemDetail
 	ApplicationproblemJSON401 *ProblemDetail
+	JSON413                   *ErrorResponse
+	JSON429                   *ErrorResponse
 }
 
 // Status returns HTTPResponse.Status
@@ -3486,6 +3489,8 @@ type RefreshTokenHTTPResponse struct {
 	JSON200                   *AuthResponse
 	ApplicationproblemJSON400 *ProblemDetail
 	ApplicationproblemJSON401 *ProblemDetail
+	JSON413                   *ErrorResponse
+	JSON429                   *ErrorResponse
 }
 
 // Status returns HTTPResponse.Status
@@ -3699,34 +3704,6 @@ func (r CreateUserHTTPResponse) StatusCode() int {
 	return 0
 }
 
-type ResetUserPasswordHTTPResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	JSON200      *struct {
-		Message *string `json:"message,omitempty"`
-	}
-	ApplicationproblemJSON400 *ProblemDetail
-	ApplicationproblemJSON401 *ProblemDetail
-	ApplicationproblemJSON403 *ProblemDetail
-	ApplicationproblemJSON404 *ProblemDetail
-}
-
-// Status returns HTTPResponse.Status
-func (r ResetUserPasswordHTTPResponse) Status() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Status
-	}
-	return http.StatusText(0)
-}
-
-// StatusCode returns HTTPResponse.StatusCode
-func (r ResetUserPasswordHTTPResponse) StatusCode() int {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.StatusCode
-	}
-	return 0
-}
-
 type DeleteUserHTTPResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -3749,6 +3726,34 @@ func (r DeleteUserHTTPResponse) Status() string {
 
 // StatusCode returns HTTPResponse.StatusCode
 func (r DeleteUserHTTPResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type ResetUserPasswordHTTPResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *struct {
+		Message *string `json:"message,omitempty"`
+	}
+	ApplicationproblemJSON400 *ProblemDetail
+	ApplicationproblemJSON401 *ProblemDetail
+	ApplicationproblemJSON403 *ProblemDetail
+	ApplicationproblemJSON404 *ProblemDetail
+}
+
+// Status returns HTTPResponse.Status
+func (r ResetUserPasswordHTTPResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ResetUserPasswordHTTPResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -4113,6 +4118,15 @@ func (c *ClientWithResponses) CreateUserWithResponse(ctx context.Context, params
 	return ParseCreateUserHTTPResponse(rsp)
 }
 
+// DeleteUserWithResponse request returning *DeleteUserHTTPResponse
+func (c *ClientWithResponses) DeleteUserWithResponse(ctx context.Context, username string, params *DeleteUserParams, reqEditors ...RequestEditorFn) (*DeleteUserHTTPResponse, error) {
+	rsp, err := c.DeleteUser(ctx, username, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteUserHTTPResponse(rsp)
+}
+
 // ResetUserPasswordWithBodyWithResponse request with arbitrary body returning *ResetUserPasswordHTTPResponse
 func (c *ClientWithResponses) ResetUserPasswordWithBodyWithResponse(ctx context.Context, params *ResetUserPasswordParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ResetUserPasswordHTTPResponse, error) {
 	rsp, err := c.ResetUserPasswordWithBody(ctx, params, contentType, body, reqEditors...)
@@ -4128,15 +4142,6 @@ func (c *ClientWithResponses) ResetUserPasswordWithResponse(ctx context.Context,
 		return nil, err
 	}
 	return ParseResetUserPasswordHTTPResponse(rsp)
-}
-
-// DeleteUserWithResponse request returning *DeleteUserHTTPResponse
-func (c *ClientWithResponses) DeleteUserWithResponse(ctx context.Context, username string, params *DeleteUserParams, reqEditors ...RequestEditorFn) (*DeleteUserHTTPResponse, error) {
-	rsp, err := c.DeleteUser(ctx, username, params, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseDeleteUserHTTPResponse(rsp)
 }
 
 // GetVersionWithResponse request returning *GetVersionHTTPResponse
@@ -4648,6 +4653,13 @@ func ParseUploadAttachmentHTTPResponse(rsp *http.Response) (*UploadAttachmentHTT
 		}
 		response.JSON409 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
+		var dest ErrorResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON413 = &dest
+
 	}
 
 	return response, nil
@@ -4688,6 +4700,20 @@ func ParseLoginHTTPResponse(rsp *http.Response) (*LoginHTTPResponse, error) {
 		}
 		response.ApplicationproblemJSON401 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
+		var dest ErrorResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON413 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest ErrorResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON429 = &dest
+
 	}
 
 	return response, nil
@@ -4727,6 +4753,20 @@ func ParseRefreshTokenHTTPResponse(rsp *http.Response) (*RefreshTokenHTTPRespons
 			return nil, err
 		}
 		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
+		var dest ErrorResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON413 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest ErrorResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON429 = &dest
 
 	}
 
@@ -5062,15 +5102,15 @@ func ParseCreateUserHTTPResponse(rsp *http.Response) (*CreateUserHTTPResponse, e
 	return response, nil
 }
 
-// ParseResetUserPasswordHTTPResponse parses an HTTP response from a ResetUserPasswordWithResponse call
-func ParseResetUserPasswordHTTPResponse(rsp *http.Response) (*ResetUserPasswordHTTPResponse, error) {
+// ParseDeleteUserHTTPResponse parses an HTTP response from a DeleteUserWithResponse call
+func ParseDeleteUserHTTPResponse(rsp *http.Response) (*DeleteUserHTTPResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
 	}
 
-	response := &ResetUserPasswordHTTPResponse{
+	response := &DeleteUserHTTPResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}
@@ -5118,15 +5158,15 @@ func ParseResetUserPasswordHTTPResponse(rsp *http.Response) (*ResetUserPasswordH
 	return response, nil
 }
 
-// ParseDeleteUserHTTPResponse parses an HTTP response from a DeleteUserWithResponse call
-func ParseDeleteUserHTTPResponse(rsp *http.Response) (*DeleteUserHTTPResponse, error) {
+// ParseResetUserPasswordHTTPResponse parses an HTTP response from a ResetUserPasswordWithResponse call
+func ParseResetUserPasswordHTTPResponse(rsp *http.Response) (*ResetUserPasswordHTTPResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
 	}
 
-	response := &DeleteUserHTTPResponse{
+	response := &ResetUserPasswordHTTPResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}

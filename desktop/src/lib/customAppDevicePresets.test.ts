@@ -7,7 +7,7 @@ import {
   resolveDeviceDimensions,
   resolveDevicePixelRatio,
 } from './customAppDevicePresets';
-import { buildDevicePixelRatioInjectionScript } from './devicePixelRatioStub';
+import { simulatedPixelRatio } from './devicePixelRatioStub';
 
 describe('computeDeviceFitScale', () => {
   it('returns 1 when container is smaller than padding', () => {
@@ -98,15 +98,12 @@ describe('formatDevicePixelRatioLabel', () => {
   });
 });
 
-describe('buildDevicePixelRatioInjectionScript', () => {
-  it('skips injection when DPR is 1', () => {
-    expect(buildDevicePixelRatioInjectionScript(1)).toBe('');
-  });
-
-  it('emits override script for non-unity DPR', () => {
-    const script = buildDevicePixelRatioInjectionScript(3.5);
-    expect(script).toContain('devicePixelRatio');
-    expect(script).toContain('3.5');
+describe('simulatedPixelRatio', () => {
+  it('keeps the native ratio for unity and invalid scales', () => {
+    for (const value of [1, 0, -1, NaN, Infinity]) {
+      expect(simulatedPixelRatio(value)).toBeNull();
+    }
+    expect(simulatedPixelRatio(3.5)).toBe(3.5);
   });
 });
 

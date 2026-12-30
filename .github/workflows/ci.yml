@@ -31,10 +31,14 @@ jobs:
     name: Detect Changes
     runs-on: ubuntu-latest
     outputs:
+      attachments: ${{ steps.filter.outputs.attachments }}
+      general: ${{ steps.filter.outputs.general }}
       formulus: ${{ steps.filter.outputs.formulus }}
       formulus-formplayer: ${{ steps.filter.outputs.formulus-formplayer }}
       synkronus: ${{ steps.filter.outputs.synkronus }}
       synkronus-cli: ${{ steps.filter.outputs.synkronus-cli }}
+      winget: ${{ steps.filter.outputs.winget }}
+      synkronus-portal: ${{ steps.filter.outputs.synkronus-portal }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -46,6 +50,17 @@ jobs:
         id: filter
         with:
           filters: |
+            attachments:
+              - 'formulus-formplayer/**'
+              - 'packages/**'
+              - 'synkronus/**'
+              - 'synkronus-cli/**'
+              - 'formulus/**'
+              - 'e2e/**'
+              - '.github/workflows/e2e-attachments.yml'
+              - '.github/workflows/ci.yml'
+            general:
+              - '.github/workflows/ci.yml'
             formulus:
               - 'formulus/**'
             formulus-formplayer:
@@ -55,12 +70,24 @@ jobs:
               - 'Dockerfile'
             synkronus-cli:
               - 'synkronus-cli/**'
+              - 'scripts/install-synkronus-cli.sh'
+              - 'scripts/test-install-synkronus-cli.sh'
+            winget:
+              - 'scripts/generate-synkronus-winget.py'
+              - 'scripts/test-generate-synkronus-winget.py'
+              - 'scripts/requirements-winget.txt'
+            synkronus-portal:
+              - 'synkronus-portal/**'
+              - 'synkronus/openapi/**'
+              - 'packages/components/**'
+              - 'packages/tokens/**'
+
 
   formulus:
     name: Formulus (React Native)
     runs-on: ubuntu-latest
     needs: changes
-    if: ${{ needs.changes.outputs.formulus == 'true' || github.event_name == 'workflow_dispatch' }}
+    if: ${{ needs.changes.outputs.general == 'true' || needs.changes.outputs.formulus == 'true' || github.event_name == 'workflow_dispatch' }}
 
     defaults:
       run:
@@ -76,7 +103,7 @@ jobs:
           version: 11.29.1
 
       - name: Set up Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
@@ -103,7 +130,7 @@ jobs:
     name: Formulus Formplayer (React Web)
     runs-on: ubuntu-latest
     needs: changes
-    if: ${{ needs.changes.outputs.formulus-formplayer == 'true' || github.event_name == 'workflow_dispatch' }}
+    if: ${{ needs.changes.outputs.general == 'true' || needs.changes.outputs.formulus-formplayer == 'true' || github.event_name == 'workflow_dispatch' }}
 
     defaults:
       run:
@@ -119,7 +146,7 @@ jobs:
           version: 11.29.1
 
       - name: Set up Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
@@ -143,16 +170,27 @@ jobs:
       - name: Run tests
         # Vitest: `run` subcommand = single CI pass (Jest's --watchAll=false does not apply).
         run: pnpm run test run
-        continue-on-error: true
 
       - name: Build
         run: pnpm run build
 
   synkronus:
     name: Synkronus (Go Backend)
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: synkronus_test
+          POSTGRES_DB: synkronus_test
+          POSTGRES_PASSWORD: synkronus_test
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U synkronus_test -d synkronus_test"
+          --health-interval 5s --health-timeout 5s --health-retries 12
     runs-on: ubuntu-latest
     needs: changes
-    if: ${{ needs.changes.outputs.synkronus == 'true' || github.event_name == 'workflow_dispatch' }}
+    if: ${{ needs.changes.outputs.general == 'true' || needs.changes.outputs.synkronus == 'true' || github.event_name == 'workflow_dispatch' }}
 
     defaults:
       run:
@@ -195,7 +233,16 @@ jobs:
         continue-on-error: true
 
       - name: Run tests
-        run: go test -v -race -coverprofile=coverage.out ./...
+        env:
+          TEST_DB_HOST: 127.0.0.1
+          TEST_DB_PORT: ${{ job.services.postgres.ports[5432] }}
+        run: |
+          set -eo pipefail
+          go test -count=1 -v -race -coverprofile=coverage.out ./... | tee "$RUNNER_TEMP/backend.log"
+          if grep -Eq 'Test database not available|Failed to connect to test database|--- SKIP: Test(AttachmentUpload_FollowedByManifest|SyncE2E_|Manifest_|HardReset_WipesAttachmentOps|DatabaseIntegration_|Service_(VersionIncrement|TransactionRollback|ConcurrentAccess))' "$RUNNER_TEMP/backend.log"; then
+            echo "::error::Required PostgreSQL tests did not run"
+            exit 1
+          fi
 
       - name: Build
         run: go build -v ./cmd/synkronus
@@ -204,7 +251,7 @@ jobs:
     name: Synkronus CLI (Go CLI)
     runs-on: ubuntu-latest
     needs: changes
-    if: ${{ needs.changes.outputs.synkronus-cli == 'true' || github.event_name == 'workflow_dispatch' }}
+    if: ${{ needs.changes.outputs.general == 'true' || needs.changes.outputs.synkronus-cli == 'true' || github.event_name == 'workflow_dispatch' }}
 
     defaults:
       run:
@@ -213,6 +260,10 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Run Unix installer regression tests
+        working-directory: .
+        run: bash scripts/test-install-synkronus-cli.sh
 
       - name: Setup Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
@@ -243,10 +294,96 @@ jobs:
       - name: Build
         run: go build -v ./cmd/synkronus
 
+  synkronus-portal:
+    name: Synkronus Portal (React Web)
+    runs-on: ubuntu-latest
+    needs: changes
+    if: ${{ needs.changes.outputs.general == 'true' || needs.changes.outputs.synkronus-portal == 'true' || github.event_name == 'workflow_dispatch' }}
+
+    defaults:
+      run:
+        working-directory: ./synkronus-portal
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        with:
+          version: 11.29.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+          cache-dependency-path: |
+            packages/tokens/pnpm-lock.yaml
+            packages/components/pnpm-lock.yaml
+            synkronus-portal/pnpm-lock.yaml
+
+      - name: Set up Java
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install and build @ode/tokens
+        working-directory: packages/tokens
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm run build
+
+      - name: Install shared components
+        working-directory: packages/components
+        run: pnpm install --frozen-lockfile
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Generate API client
+        run: pnpm run generate:api
+
+      - name: Run linter
+        run: pnpm run lint
+
+      - name: Run tests
+        run: pnpm run test
+
+      - name: Build
+        run: pnpm run build
+
+  attachments:
+    needs: changes
+    if: ${{ needs.changes.outputs.attachments == 'true' || github.event_name == 'workflow_dispatch' }}
+    uses: ./.github/workflows/e2e-attachments.yml
+    permissions:
+      contents: read
+
+  winget:
+    name: Synkronus CLI (WinGet)
+    runs-on: ubuntu-latest
+    needs: changes
+    if: ${{ needs.changes.outputs.general == 'true' || needs.changes.outputs.winget == 'true' || github.event_name == 'workflow_dispatch' }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Install WinGet test dependencies
+        run: |
+          python3 -m venv "$RUNNER_TEMP/winget-venv"
+          "$RUNNER_TEMP/winget-venv/bin/python" -m pip install -r scripts/requirements-winget.txt
+
+      - name: Run WinGet manifest tests
+        run: |
+          "$RUNNER_TEMP/winget-venv/bin/python" scripts/test-generate-synkronus-winget.py -v
+
   ci-summary:
     name: CI Summary
     runs-on: ubuntu-latest
-    needs: [formulus, formulus-formplayer, synkronus, synkronus-cli]
+    needs: [formulus, formulus-formplayer, synkronus, synkronus-cli, synkronus-portal, winget, changes, attachments]
     if: always()
 
     steps:
@@ -255,12 +392,23 @@ jobs:
           echo "## CI Summary" >> $GITHUB_STEP_SUMMARY
           echo "| Component | Status |" >> $GITHUB_STEP_SUMMARY
           echo "|-----------|--------|" >> $GITHUB_STEP_SUMMARY
+          echo "| Attachment recovery | ${{ needs.attachments.result }} |" >> $GITHUB_STEP_SUMMARY
           echo "| Formulus | ${{ needs.formulus.result }} |" >> $GITHUB_STEP_SUMMARY
           echo "| Formulus Formplayer | ${{ needs.formulus-formplayer.result }} |" >> $GITHUB_STEP_SUMMARY
           echo "| Synkronus | ${{ needs.synkronus.result }} |" >> $GITHUB_STEP_SUMMARY
           echo "| Synkronus CLI | ${{ needs.synkronus-cli.result }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Synkronus CLI (WinGet) | ${{ needs.winget.result }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Synkronus Portal | ${{ needs.synkronus-portal.result }} |" >> $GITHUB_STEP_SUMMARY
           if [ "${{ needs.formulus.result }}" == "failure" ]; then exit 1; fi
           if [ "${{ needs.formulus-formplayer.result }}" == "failure" ]; then exit 1; fi
           if [ "${{ needs.synkronus.result }}" == "failure" ]; then exit 1; fi
           if [ "${{ needs.synkronus-cli.result }}" == "failure" ]; then exit 1; fi
+          if [ "${{ needs.synkronus-portal.result }}" == "failure" ]; then exit 1; fi
+          if [ "${{ needs.synkronus-portal.result }}" == "cancelled" ]; then exit 1; fi
+          if [ "${{ needs.changes.result }}" != "success" ]; then exit 1; fi
+          if [ "${{ needs.changes.outputs.attachments == 'true' || github.event_name == 'workflow_dispatch' }}" == "true" ]; then
+            test "${{ needs.attachments.result }}" = "success"
+          fi
+          if [ "${{ needs.winget.result }}" == "failure" ]; then exit 1; fi
+          if [ "${{ needs.winget.result }}" == "cancelled" ]; then exit 1; fi
           echo "✅ All CI checks passed!"

@@ -78,40 +78,29 @@ let mockProfiles = [makeProfile('one', 'First', 'https://one.example', true)];
 let mockActive = mockProfiles[0];
 const notify = () => mockListeners.forEach(listener => listener());
 
-jest.mock(
-  '../../profiles/ProfileRegistry',
-  () => ({
-    profileRegistry: {
-      list: () => mockProfiles,
-      subscribe: (listener: () => void) => {
-        mockListeners.add(listener);
-        return () => mockListeners.delete(listener);
-      },
-      add: jest.fn(),
-      rename: jest.fn(),
-      updateConnection: jest.fn(),
+jest.mock('../../profiles/ProfileRegistry', () => ({
+  profileRegistry: {
+    list: () => mockProfiles,
+    subscribe: (listener: () => void) => {
+      mockListeners.add(listener);
+      return () => mockListeners.delete(listener);
     },
-  }),
-  { virtual: true },
-);
-jest.mock(
-  '../../profiles/ProfileRuntime',
-  () => ({ getActiveProfile: () => mockActive }),
-  { virtual: true },
-);
-jest.mock(
-  '../../profiles/ProfileTransitions',
-  () => ({ switchProfile: jest.fn(), deleteProfile: jest.fn() }),
-  { virtual: true },
-);
-jest.mock(
-  '../../profiles/ProfileKeychain',
-  () => ({
-    setCredentialsForProfile: jest.fn(),
-    resetProfileCredentials: jest.fn(),
-  }),
-  { virtual: true },
-);
+    add: jest.fn(),
+    rename: jest.fn(),
+    updateConnection: jest.fn(),
+  },
+}));
+jest.mock('../../profiles/ProfileRuntime', () => ({
+  getActiveProfile: () => mockActive,
+}));
+jest.mock('../../profiles/ProfileTransitions', () => ({
+  switchProfile: jest.fn(),
+  deleteProfile: jest.fn(),
+}));
+jest.mock('../../profiles/ProfileKeychain', () => ({
+  setCredentialsForProfile: jest.fn(),
+  resetProfileCredentials: jest.fn(),
+}));
 jest.mock('../../navigation/ProfileNavigationIntent', () => ({
   transitionToProfiles: (transition: () => Promise<void>) => transition(),
 }));
@@ -212,6 +201,7 @@ jest.mock('../../components/QRScannerModal', () => ({
 jest.mock('../../api/synkronus/Auth', () => ({
   login: jest.fn(),
   getUserInfo: jest.fn(async () => null),
+  isUnauthorizedError: (error: { status?: number }) => error?.status === 401,
   isRateLimitedError: (error: any) => error?.status === 429,
   isVersionMismatchError: (error: any) =>
     error?.name === 'VersionMismatchError',
@@ -512,6 +502,8 @@ test.each([
     { name: 'VersionMismatchError', message: 'secret raw error' },
     'incompatible versions',
   ],
+  [{ status: 401 }, 'Please check your credentials.'],
+  [{ code: 'ETIMEDOUT' }, 'timed out'],
   [new Error('secret raw error'), 'Login failed.'],
 ])(
   'reports safe login errors without locking an unconfigured profile',

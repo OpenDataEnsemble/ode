@@ -165,6 +165,7 @@ const sidebars: SidebarsConfig = {
             "development/installation",
             "development/installing-formulus-dev",
             "development/building-testing",
+            "development/testflight",
             "development/contributing",
             "development/extending",
             "development/formulus-development",

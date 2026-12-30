@@ -14,7 +14,7 @@ const LINKS = [
   },
 ] as const;
 
-export function AboutPage({ sandboxed = false }: { sandboxed?: boolean }) {
+export function AboutPage() {
   const [version, setVersion] = useState('');
 
   useEffect(() => {
@@ -47,7 +47,7 @@ export function AboutPage({ sandboxed = false }: { sandboxed?: boolean }) {
         Open Data Ensemble is an offline-first ecosystem for field data
         collection, synchronization, and stewardship. ODE Desktop helps you
         manage observations locally and synchronize them with Synkronus.
-        {!sandboxed && ' Workbench lets you test app bundles for Formulus.'}
+        Workbench lets you test app bundles for Formulus.
       </p>
       <div className="page-about-links">
         {LINKS.map(l => (

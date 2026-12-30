@@ -42,3 +42,9 @@ ODE is run by its community through five councils. Read how [governance](./gover
 - **Forum**: [forum.opendataensemble.org](https://forum.opendataensemble.org) - Ask questions and share knowledge
 - **GitHub**: [github.com/OpenDataEnsemble/ode](https://github.com/OpenDataEnsemble/ode) - Contribute code and report issues
 - **Email**: [hello@opendataensemble.org](mailto:hello@opendataensemble.org) - Contact the team directly
+
+## TestFlight beta testing
+
+Contributors can help evaluate approved Apple beta builds through coordinated physical-device testing.
+
+See [Testing with TestFlight](testflight-testing.md) for eligibility, installation, sample synchronization and feedback procedures.

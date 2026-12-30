@@ -3,6 +3,7 @@ import React, {
   useCallback,
   useState,
   useEffect,
+  useLayoutEffect,
   useRef,
   createContext,
   useContext,
@@ -119,6 +120,12 @@ import type { KeyboardPrimaryEnterKeyHint } from './utils/keyboardEnterKeyHint';
 import { additionalErrorsForDisplay } from './utils/additionalErrorsForDisplay';
 
 import ErrorBoundary from './components/ErrorBoundary';
+import {
+  FormOpeningPaintMark,
+  readDraftForOpening,
+  reportFormOpening,
+} from './components/FormOpeningPaintMark';
+import { FormInitialization } from './services/FormInitialization';
 import { draftService } from './services/DraftService';
 import { initializeFormplayerStorage } from './services/ProfileStorage';
 import { DraftFlushQueue } from './services/DraftFlushQueue';
@@ -474,6 +481,8 @@ function App() {
   const [showFinalizeMessage, setShowFinalizeMessage] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [formInitData, setFormInitData] = useState<FormInitData | null>(null);
+  const [initializedOperationId, setInitializedOperationId] =
+    useState<string>();
   /** Local draft identity for new observations only (not sent over the native bridge). */
   const [draftSessionKey, setDraftSessionKey] = useState<string | null>(null);
   const [showDraftSelector, setShowDraftSelector] = useState(false);
@@ -560,13 +569,24 @@ function App() {
     }
   }, []);
 
+  const [initialization] = useState(
+    () => new FormInitialization<FormInitData>(),
+  );
+  const ownsInitialization = useCallback(
+    (operationId: string) => initialization.owns(operationId),
+    [initialization],
+  );
+
   // Separate function to handle actual form initialization
   const initializeForm = useCallback(
     async (
       initData: FormInitData,
       /** When `observationId` is null: explicit session key (resume / start-new); omit to create one. */
       newObservationDraftSessionKey?: string | null,
+      request = initData,
     ) => {
+      const isCurrent = initialization.start(request);
+      if (!isCurrent) return;
       try {
         // A new form in the same document must not inherit the prior submit's
         // write ban or any queued refresh from that session.
@@ -658,6 +678,7 @@ function App() {
         if (extensions) {
           try {
             const extensionResult = await loadExtensions(extensions);
+            if (!isCurrent()) return;
 
             // Merge loaded functions with built-ins (loaded functions take precedence)
             extensionResult.functions.forEach((func, name) => {
@@ -678,6 +699,7 @@ function App() {
               console.warn('Extension loading errors:', extensionResult.errors);
             }
           } catch (error) {
+            if (!isCurrent()) return;
             console.error('Failed to load extensions:', error);
             // Still use built-in functions even if loading fails
             setExtensionRenderers([]);
@@ -698,6 +720,7 @@ function App() {
           try {
             const customQTResult =
               await loadCustomQuestionTypes(customQTManifest);
+            if (!isCurrent()) return;
             setCustomTypeRenderers(customQTResult.renderers);
             setCustomTypeFormats(customQTResult.formats);
             console.log(
@@ -715,6 +738,7 @@ function App() {
               try {
                 const validatorResult =
                   await loadCustomValidators(customQTManifest);
+                if (!isCurrent()) return;
                 customValidatorRegistry.registerAll(validatorResult.validators);
                 console.log(
                   `[Formplayer] Loaded ${validatorResult.validators.size} custom validator(s): ${Array.from(validatorResult.validators.keys()).join(', ')}`,
@@ -726,6 +750,7 @@ function App() {
                   );
                 }
               } catch (error) {
+                if (!isCurrent()) return;
                 console.error(
                   '[Formplayer] Failed to load custom validators:',
                   error,
@@ -733,6 +758,7 @@ function App() {
               }
             }
           } catch (error) {
+            if (!isCurrent()) return;
             console.error(
               '[Formplayer] Failed to load custom question types:',
               error,
@@ -818,14 +844,9 @@ function App() {
             ? (sessionContext as Record<string, unknown>).subObservation
             : null;
 
+        let initialData: Record<string, unknown>;
         if (savedData && Object.keys(savedData).length > 0) {
-          console.log('Preloading saved data:', savedData);
-          setData(
-            await prepareInitialFormData(
-              savedData as Record<string, unknown>,
-              formSchemaTyped,
-            ),
-          );
+          initialData = savedData;
         } else if (!isSubObservationSession(initData)) {
           const formVersion = resolveFormSchemaVersion(formSchemaTyped);
           const layoutRoot = ensureSwipeLayoutRoot(uiSchema as FormUISchema);
@@ -842,19 +863,20 @@ function App() {
             initialFormDataFromParams(params),
             formSchemaTyped,
           );
-          const withSticky = applyStickyDefaults(withTokens, relevantSticky);
-          console.log('Preloading initialization form values:', withSticky);
-          setData(await prepareInitialFormData(withSticky, formSchemaTyped));
+          initialData = applyStickyDefaults(withTokens, relevantSticky);
         } else {
-          const defaultData = applySchemaDefaultTokens(
+          initialData = applySchemaDefaultTokens(
             initialFormDataFromParams(params),
             formSchemaTyped,
           );
-          console.log('Preloading initialization form values:', defaultData);
-          setData(await prepareInitialFormData(defaultData, formSchemaTyped));
         }
 
-        console.log('Form params (if any, beyond schemas/data):', params);
+        const prepared = await prepareInitialFormData(
+          initialData,
+          formSchemaTyped,
+        );
+        if (!isCurrent()) return;
+        setData(prepared);
         setLoadError(null); // Clear any previous load errors
 
         if (
@@ -869,9 +891,13 @@ function App() {
             }),
           );
         }
+        reportFormOpening(initData.operationId, 'initialized');
+        setInitializedOperationId(initData.operationId);
         setIsLoading(false);
         isLoadingRef.current = false;
       } catch (error) {
+        if (!isCurrent()) return;
+        reportFormOpening(initData.operationId, 'failed');
         console.error('Error initializing form:', error);
         const errorMessage =
           error instanceof Error
@@ -888,6 +914,7 @@ function App() {
       }
     },
     [
+      initialization,
       setFormInitData,
       setDraftSessionKey,
       setSchema,
@@ -902,8 +929,7 @@ function App() {
   // Handler for data received via window.onFormInit
   const handleFormInitByNative = useCallback(
     (initData: FormInitData) => {
-      console.log('Received onFormInit event with data:', initData);
-
+      if (!initialization.accept(initData)) return { status: 'ignored' };
       try {
         initializeFormplayerStorage(initData.params?.profileId);
         const { formType: receivedFormType, savedData, formSchema } = initData;
@@ -931,6 +957,7 @@ function App() {
               }),
             );
           }
+          reportFormOpening(initData.operationId, 'failed');
           return; // Exit early
         }
 
@@ -967,6 +994,7 @@ function App() {
             if (params?.themeColors && typeof params.themeColors === 'object') {
               setCustomThemeColors(params.themeColors as CustomThemeColors);
             }
+            reportFormOpening(initData.operationId, 'pickerPending');
             setPendingFormInit(initData);
             setShowDraftSelector(true);
             setIsLoading(false);
@@ -979,6 +1007,7 @@ function App() {
         initializeForm(initData);
         return { status: 'ok' };
       } catch (error) {
+        reportFormOpening(initData.operationId, 'failed');
         console.error('Error processing onFormInit data:', error);
         const errorMessage =
           error instanceof Error
@@ -1005,11 +1034,11 @@ function App() {
         return { status: 'error' };
       }
     },
-    [initializeForm],
+    [initialization, initializeForm],
   );
 
   // Effect for initializing form via window.onFormInit
-  useEffect(() => {
+  useLayoutEffect(() => {
     // Ensure we only register onFormInit and signal readiness once per WebView lifecycle
     const globalAny = window as any;
     if (globalAny.__formplayerOnInitRegistered) {
@@ -1020,6 +1049,7 @@ function App() {
     }
 
     globalAny.__formplayerOnInitRegistered = true;
+    initialization.activate();
 
     // isLoading / isLoadingRef already start true (see useState/useRef above).
 
@@ -1053,6 +1083,7 @@ function App() {
     // Timeout logic: if onFormInit is not called by native side
     // Note: This timeout often fires as a false positive when the form is actually loading successfully.
     // We use a longer timeout (20s) and only show error after additional delay to reduce false positives.
+    let finalInitTimeout: ReturnType<typeof setTimeout> | undefined;
     const initTimeout = setTimeout(() => {
       if (isLoadingRef.current) {
         // Only log a debug message - don't show warning to user yet
@@ -1064,7 +1095,7 @@ function App() {
         }
         // Only show error if we're still loading after an additional delay
         // This prevents false positives when form loads successfully but slightly delayed
-        setTimeout(() => {
+        finalInitTimeout = setTimeout(() => {
           if (isLoadingRef.current) {
             // Only now show error - form truly failed to load
             console.warn(
@@ -1096,17 +1127,23 @@ function App() {
       }
     }, 20000); // Increased to 20 seconds to reduce false positives
 
-    // Cleanup function when component unmounts
-    return () => {
+    const retireInitialization = () => {
       clearTimeout(initTimeout);
-      // Intentionally do not clear __formplayerOnInitRegistered so that we do not
-      // re-register handlers or resend readiness within the same WebView lifecycle.
+      clearTimeout(finalInitTimeout);
+      initialization.retire();
+    };
+    window.addEventListener('pagehide', retireInitialization);
+
+    return () => {
+      window.removeEventListener('pagehide', retireInitialization);
+      retireInitialization();
       if (globalAny.onFormInit === handleFormInitByNative) {
         globalAny.onFormInit = undefined;
+        globalAny.__formplayerOnInitRegistered = false;
         console.log('Unregistered window.onFormInit handler.');
       }
     };
-  }, [handleFormInitByNative]);
+  }, [handleFormInitByNative, initialization]);
 
   // Attachment handling is now fully encapsulated within individual components
   // using the Promise-based media/action APIs exposed by Formulus.
@@ -1169,10 +1206,11 @@ function App() {
   // Handler for resuming a draft
   const handleResumeDraft = useCallback(
     (draftId: string) => {
-      const draft = draftService.getDraft(draftId);
-      if (draft && pendingFormInit) {
-        console.log('Resuming draft:', draftId, draft);
-
+      if (!pendingFormInit || !initialization.canStart(pendingFormInit)) return;
+      const draft = readDraftForOpening(pendingFormInit?.operationId, () =>
+        draftService.getDraft(draftId),
+      );
+      if (draft) {
         // Create new FormInitData with draft data as savedData
         const initDataWithDraft: FormInitData = {
           ...pendingFormInit,
@@ -1183,6 +1221,7 @@ function App() {
         initializeForm(
           initDataWithDraft,
           draft.draftSessionKey ?? `legacy_${draft.id}`,
+          pendingFormInit,
         );
 
         // Hide draft selector
@@ -1190,18 +1229,19 @@ function App() {
         setPendingFormInit(null);
       }
     },
-    [pendingFormInit, initializeForm],
+    [initialization, pendingFormInit, initializeForm],
   );
 
   // Handler for starting a new form (ignoring drafts)
   const handleStartNewForm = useCallback(() => {
-    if (pendingFormInit) {
+    if (pendingFormInit && initialization.canStart(pendingFormInit)) {
+      reportFormOpening(pendingFormInit.operationId, 'choice', 0);
       console.log('Starting new form, ignoring drafts');
       initializeForm(pendingFormInit, newDraftSessionKey());
       setShowDraftSelector(false);
       setPendingFormInit(null);
     }
-  }, [pendingFormInit, initializeForm]);
+  }, [initialization, pendingFormInit, initializeForm]);
 
   const refreshFormData = useCallback(
     async (newData: Record<string, unknown>, isCurrent?: () => boolean) => {
@@ -1299,6 +1339,37 @@ function App() {
   // Stable handle for timers / global listeners so they always call the latest.
   const flushRefreshAndPersistRef = useRef(flushRefreshAndPersist);
   flushRefreshAndPersistRef.current = flushRefreshAndPersist;
+  const discardRef = useRef<() => Promise<void>>(async () => {
+    throw new Error('Draft unavailable');
+  });
+  discardRef.current = async () => {
+    if (
+      !formInitData ||
+      isSubObservationSession(formInitData) ||
+      submittedRef.current
+    )
+      throw new Error('Draft unavailable');
+    const epoch = draftFlushQueue.current.currentEpoch();
+    await draftFlushQueue.current.run(async () => {
+      if (!draftFlushQueue.current.isCurrent(epoch) || submittedRef.current)
+        throw new Error('Session changed');
+      if (formInitData.observationId != null) {
+        draftService.deleteDraftsForFormInstance(
+          formInitData.formType,
+          formInitData.observationId,
+        );
+      } else if (draftSessionKey) {
+        draftService.deleteDraftForNewObservationSession(
+          formInitData.formType,
+          draftSessionKey,
+        );
+      } else throw new Error('Missing draft session');
+      clearRefreshTimers();
+      refreshPendingRef.current = false;
+      submittedRef.current = true;
+      draftFlushQueue.current.retire();
+    });
+  };
   const persistDraftNowRef = useRef(persistDraftNow);
   persistDraftNowRef.current = persistDraftNow;
 
@@ -1378,6 +1449,10 @@ function App() {
     (
       window as unknown as { __formulusFlushDraft?: () => Promise<void> }
     ).__formulusFlushDraft = () => persistDraftNowRef.current();
+    const draftWindow = window as unknown as {
+      __formulusDiscardDraft?: () => Promise<void>;
+    };
+    draftWindow.__formulusDiscardDraft = () => discardRef.current();
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') {
         flush();
@@ -1390,6 +1465,7 @@ function App() {
       delete (
         window as unknown as { __formulusFlushDraft?: () => Promise<void> }
       ).__formulusFlushDraft;
+      delete draftWindow.__formulusDiscardDraft;
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('pagehide', flush);
       window.removeEventListener('beforeunload', flush);
@@ -1709,6 +1785,11 @@ function App() {
     return (
       <ThemeProvider theme={currentTheme}>
         <FormplayerLocaleContext.Provider value={uiLocale}>
+          <FormOpeningPaintMark
+            operationId={pendingFormInit.operationId}
+            stage="picker"
+            isCurrent={ownsInitialization}
+          />
           <DraftSelector
             formType={pendingFormInit.formType}
             formVersion={resolveFormSchemaVersion(pendingFormInit.formSchema)}
@@ -1852,6 +1933,13 @@ function App() {
                   </Box>
                 ) : (
                   <>
+                    {initializedOperationId === formInitData?.operationId && (
+                      <FormOpeningPaintMark
+                        operationId={initializedOperationId}
+                        stage="render"
+                        isCurrent={ownsInitialization}
+                      />
+                    )}
                     <FormEvaluationProvider functions={extensionFunctions}>
                       <JsonForms
                         schema={schema}

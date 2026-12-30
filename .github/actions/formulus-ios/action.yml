@@ -1,0 +1,36 @@
+name: Prepare Formulus for a device archive
+description: Bundle Formplayer and resolve the same dependencies used by the iPhone simulator checks.
+runs:
+  using: composite
+  steps:
+    - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+      with:
+        version: 11.29.1
+    - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+      with:
+        node-version: '24'
+    - name: Build the embedded form and install Formulus
+      shell: bash
+      run: |
+        pnpm --dir packages/tokens install --frozen-lockfile
+        pnpm --dir packages/tokens run build
+        pnpm --dir formulus-formplayer install --frozen-lockfile
+        pnpm --dir formulus-formplayer run build:copy
+        test -s formulus/ios/formplayer_dist/index.html
+        pnpm --dir packages/components install --frozen-lockfile
+        pnpm --dir formulus install --frozen-lockfile
+        pnpm --dir formulus run generate
+    - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973
+      with:
+        working-directory: formulus
+        ruby-version: '3.4'
+        bundler: '4.0.16'
+        bundler-cache: true
+    - name: Resolve Pods and check MapLibre integration
+      shell: bash
+      working-directory: formulus/ios
+      run: |
+        bundle exec pod install
+        grep -q 'MapLibreReactNative (' Podfile.lock
+        grep -q 'maplibre-gl-native-distribution' Formulus.xcodeproj/project.pbxproj
+        shasum -a 256 Podfile.lock >> "$GITHUB_STEP_SUMMARY"

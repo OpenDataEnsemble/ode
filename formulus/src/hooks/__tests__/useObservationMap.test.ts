@@ -64,3 +64,22 @@ test('a slow response cannot replace the active selection', async () => {
   await act(async () => finish(resultA));
   expect(result.current.points).toEqual([]);
 });
+
+test('refresh retains markers and indicates only a slow request', async () => {
+  let finish!: (value: typeof resultA) => void;
+  mockList.mockResolvedValueOnce(resultA).mockReturnValueOnce(
+    new Promise(resolve => {
+      finish = resolve;
+    }),
+  );
+  const { result } = await renderHook(render, { initialProps: 'A' });
+  await tick();
+  await act(() => result.current.refresh());
+  await tick();
+  expect(result.current.points).toEqual(resultA.points);
+  expect(result.current.refreshing).toBe(false);
+  await tick();
+  expect(result.current.refreshing).toBe(true);
+  await act(async () => finish(resultA));
+  expect(result.current.refreshing).toBe(false);
+});

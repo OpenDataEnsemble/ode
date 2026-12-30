@@ -7,7 +7,16 @@
 import React, { useCallback, useContext, useMemo, useState } from 'react';
 import { withJsonFormsControlProps, useJsonForms } from '@jsonforms/react';
 import { ControlProps, rankWith, schemaMatches } from '@jsonforms/core';
-import { Box, Typography, Button, IconButton, Tooltip } from '@mui/material';
+import {
+  Dialog,
+  DialogTitle,
+  DialogActions,
+  Box,
+  Typography,
+  Button,
+  IconButton,
+  Tooltip,
+} from '@mui/material';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import QuestionShell from '../components/QuestionShell';
@@ -171,6 +180,11 @@ const SubObservationQuestionRendererInner: React.FC<ControlProps> = ({
   const rows = sortedFromProps;
 
   const [error, setError] = useState<string | null>(null);
+  const [deletion, setDeletion] = useState<{
+    row: Record<string, unknown>;
+    index: number;
+    title: string;
+  } | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const getCurrentRows = useCallback((): Record<string, unknown>[] => {
@@ -458,28 +472,9 @@ const SubObservationQuestionRendererInner: React.FC<ControlProps> = ({
           : undefined;
       const v = df ? readDataPath(rowData, df) : undefined;
       const rowTitle = v != null && v !== '' ? String(v) : deleteFallbackLabel;
-      if (
-        typeof window !== 'undefined' &&
-        !window.confirm(`Delete "${rowTitle}"?`)
-      ) {
-        return;
-      }
-      try {
-        pushSorted(getCurrentRows().filter((_, i) => i !== index));
-      } catch (e) {
-        setError(
-          e instanceof Error ? e.message : 'Unable to delete sub-observation',
-        );
-      }
+      setDeletion({ row, index, title: rowTitle });
     },
-    [
-      enabled,
-      allowDelete,
-      config.displayField,
-      getCurrentRows,
-      pushSorted,
-      deleteFallbackLabel,
-    ],
+    [enabled, allowDelete, config.displayField, deleteFallbackLabel],
   );
 
   useClearOnHide({ visible, path, data, handleChange });
@@ -499,6 +494,33 @@ const SubObservationQuestionRendererInner: React.FC<ControlProps> = ({
       required={required}
       error={shellError}>
       <Box sx={{ width: '100%', mb: 2 }}>
+        <Dialog open={!!deletion} onClose={() => setDeletion(null)}>
+          <DialogTitle>Delete “{deletion?.title}”?</DialogTitle>
+          <DialogActions>
+            <Button autoFocus onClick={() => setDeletion(null)}>
+              Cancel
+            </Button>
+            <Button
+              disabled={!enabled || !allowDelete}
+              color="error"
+              onClick={() => {
+                if (!deletion) return;
+                setDeletion(null);
+                try {
+                  const current = getCurrentRows();
+                  if (current[deletion.index] !== deletion.row) {
+                    setError('This entry changed. Select it again.');
+                    return;
+                  }
+                  pushSorted(current.filter((_, i) => i !== deletion.index));
+                } catch {
+                  setError('Unable to delete this entry.');
+                }
+              }}>
+              Delete
+            </Button>
+          </DialogActions>
+        </Dialog>
         <Box sx={{ mb: 1.5, display: 'flex', justifyContent: 'flex-start' }}>
           <Button
             variant="outlined"

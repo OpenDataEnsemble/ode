@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/desktop-windows-store.yml'
       - 'desktop/windows/**'
+      - 'desktop/windows-store-version.txt'
       - 'desktop/scripts/*windows-store.ps1'
       - 'desktop/scripts/*windows-store.mjs'
   release:
@@ -80,6 +81,8 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
+      - name: Stage the Windows Store version before compilation
+        run: node scripts/prepare-windows-store.mjs
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           targets: ${{ matrix.target }}
@@ -123,6 +126,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Stage the same Windows Store version for MSIX packaging
+        run: node desktop/scripts/prepare-windows-store.mjs
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: msix-input-*

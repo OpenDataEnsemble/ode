@@ -378,16 +378,18 @@ const SwipeLayoutRenderer = ({
 
   // ----- Navigation -----
 
+  useEffect(() => {
+    if (!isNavigating) return;
+    const timer = window.setTimeout(() => setIsNavigating(false), 100);
+    return () => window.clearTimeout(timer);
+  }, [isNavigating]);
+
   const performNavigation = useCallback(
     (newPage: number) => {
       if (isNavigating) return;
 
       setIsNavigating(true);
       onPageChange(newPage);
-
-      setTimeout(() => {
-        setIsNavigating(false);
-      }, 100);
     },
     [isNavigating, onPageChange],
   );

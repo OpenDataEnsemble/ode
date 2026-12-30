@@ -6,15 +6,15 @@ import {
   useState,
 } from 'react';
 import { postFormplayerBridgeReply } from '../lib/formPreviewBridge';
-import { buildDevicePixelRatioInjectionScript } from '../lib/devicePixelRatioStub';
 import type { FormInitData } from '../lib/formplayerHost';
-import { buildProfileStorageInjection } from '../lib/profileStorageInjection';
+import {
+  buildProfileStorageInjection,
+  desktopScript,
+} from '../lib/profileStorageInjection';
 import { tauriClient } from '../lib/tauriClient';
 import { useCustodianStore } from '../store/useCustodianStore';
 
 const FORMSPLAYER_INDEX = `${import.meta.env.BASE_URL}formplayer_dist/index.html`;
-const INJECTION_SCRIPT = `${import.meta.env.BASE_URL}formulus-injection.js`;
-const HOST_STUB_SCRIPT = `${import.meta.env.BASE_URL}formplayer-host-stub.js`;
 
 /**
  * When `public/formplayer_dist/index.html` is missing, the Vite dev server can fall
@@ -121,7 +121,10 @@ export const FormplayerEmbed = forwardRef<
         if (signal.aborted) return;
         if (settings.activeProfileId !== profileId)
           throw new Error('Active profile changed while loading Formplayer');
-        const profileStub = buildProfileStorageInjection(settings);
+        const profileStub = buildProfileStorageInjection(
+          settings,
+          devicePixelRatio,
+        );
         const res = await fetch(FORMSPLAYER_INDEX, { signal });
         if (signal.aborted) {
           return;
@@ -148,11 +151,11 @@ export const FormplayerEmbed = forwardRef<
             profileId: settings.activeProfileId,
           },
         }).replace(/</g, '\\u003c');
-        const dprStub = buildDevicePixelRatioInjectionScript(devicePixelRatio);
         const stub = `<!--ode-formplayer-host-stub-->
-${profileStub}${dprStub}<script id="ode-formplayer-init-data" type="application/json">${initJson}</script>
-<script src="${HOST_STUB_SCRIPT}"></script>
-<script src="${INJECTION_SCRIPT}"></script>`;
+${profileStub}${desktopScript('desktop-bootstrap.js')}
+<script id="ode-formplayer-init-data" type="application/json">${initJson}</script>
+${desktopScript('formplayer-host-stub.js')}
+${desktopScript('formulus-injection.js')}`;
         html = html.replace(
           /<head[^>]*>/i,
           match => `${match}<base href="${baseHref}">${stub}`,

@@ -41,20 +41,18 @@ export function clearHiddenControlData(
   if (!uischema || !ajv) return data;
 
   let next = data;
-  let changed = false;
+  let snapshot = data;
 
   const omitHidden = (controlPath: string, current: unknown) => {
     if (!hasPresentHiddenValue(current)) return;
-    if (!changed) {
-      next = { ...data };
-      changed = true;
-    }
-    next = omitDataPath(next, controlPath);
+    const stripped = omitDataPath(next, controlPath);
+    // Only count a real deletion as progress, including for nested paths.
+    if (Resolve.data(stripped, controlPath) === undefined) next = stripped;
   };
 
   const visit = (element: WalkEl, path: string, ancestorVisible: boolean) => {
     const selfVisible =
-      ancestorVisible && isVisible(element, data, path, ajv, config);
+      ancestorVisible && isVisible(element, snapshot, path, ajv, config);
 
     if (isControl(element)) {
       if (!selfVisible) {
@@ -76,7 +74,12 @@ export function clearHiddenControlData(
     }
   };
 
-  visit(uischema as WalkEl, dispatchPath, true);
+  // Evaluate each pass against one snapshot so declaration order cannot
+  // affect a chain. A pass either deletes an answer or terminates.
+  do {
+    snapshot = next;
+    visit(uischema as WalkEl, dispatchPath, true);
+  } while (next !== snapshot);
   return next;
 }
 

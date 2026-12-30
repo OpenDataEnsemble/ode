@@ -13,6 +13,10 @@ import {
   type SharedChoiceSchemaDoc,
 } from '../utils/sharedChoiceSchema';
 import { logger } from '../diagnostics/logger';
+import {
+  isCurrentFormBundleGeneration,
+  readStableFormBundle,
+} from './FormExtensionSources';
 import type {
   ObservationListPage,
   ObservationListQuery,
@@ -56,12 +60,8 @@ export class FormService {
   private formSpecs: FormSpec[] = [];
   private static initializationPromise: Promise<void> | null = null;
   private static cacheGeneration = 0;
+  private static initializedBundleGeneration: number | undefined;
   private cacheInvalidationCallbacks: Set<() => void> = new Set();
-  private sharedChoiceSchemaByDir = new Map<
-    string,
-    SharedChoiceSchemaDoc | null
-  >();
-
   private constructor() {}
 
   /** Drop in-memory form definitions; next getInstance reloads the active profile. */
@@ -70,7 +70,6 @@ export class FormService {
     FormService.initializationPromise = null;
     if (FormService.instance) {
       FormService.instance.formSpecs = [];
-      FormService.instance.sharedChoiceSchemaByDir.clear();
       FormService.instance.cacheInvalidationCallbacks.forEach(callback => {
         try {
           callback();
@@ -84,31 +83,35 @@ export class FormService {
     }
   }
 
-  private async _initialize(): Promise<void> {
+  private async _initialize(bundleGeneration: number): Promise<void> {
     const generation = FormService.cacheGeneration;
     try {
       const specs = await this.getFormspecsFromStorage();
-      if (generation === FormService.cacheGeneration) this.formSpecs = specs;
+      if (
+        generation === FormService.cacheGeneration &&
+        isCurrentFormBundleGeneration(bundleGeneration)
+      )
+        this.formSpecs = specs;
     } catch (error) {
       console.error(
         'Failed to load default form types during FormService construction:',
         error,
       );
-      if (generation === FormService.cacheGeneration) this.formSpecs = []; // Initialize with empty array if loading fails
+      if (
+        generation === FormService.cacheGeneration &&
+        isCurrentFormBundleGeneration(bundleGeneration)
+      )
+        this.formSpecs = [];
     }
   }
 
   private async loadSharedChoiceSchema(
     formsDir: string,
   ): Promise<SharedChoiceSchemaDoc | null> {
-    if (this.sharedChoiceSchemaByDir.has(formsDir)) {
-      return this.sharedChoiceSchemaByDir.get(formsDir) ?? null;
-    }
     const filePath = `${formsDir}/shared-choice-defs.schema.json`;
     try {
       const exists = await RNFS.exists(filePath);
       if (!exists) {
-        this.sharedChoiceSchemaByDir.set(formsDir, null);
         return null;
       }
       const raw = await RNFS.readFile(filePath, 'utf8');
@@ -117,27 +120,24 @@ export class FormService {
         console.warn(
           'FormService: shared-choice-defs.schema.json missing $defs',
         );
-        this.sharedChoiceSchemaByDir.set(formsDir, null);
         return null;
       }
       if (!doc.$id) {
         doc.$id = SHARED_CHOICE_SCHEMA_ID;
       }
-      this.sharedChoiceSchemaByDir.set(formsDir, doc);
       return doc;
     } catch (error) {
       console.warn(
         'FormService: failed to load shared-choice-defs.schema.json',
         error,
       );
-      this.sharedChoiceSchemaByDir.set(formsDir, null);
       return null;
     }
   }
 
   private async loadFormspec(
     formDir: RNFS.ReadDirItem,
-    formsParentDir: string,
+    getSharedChoice: () => Promise<SharedChoiceSchemaDoc | null>,
   ): Promise<FormSpec | null> {
     if (!formDir.isDirectory()) {
       return null;
@@ -156,7 +156,7 @@ export class FormService {
       return null;
     }
 
-    const sharedChoice = await this.loadSharedChoiceSchema(formsParentDir);
+    const sharedChoice = await getSharedChoice();
     if (sharedChoice && schema && typeof schema === 'object') {
       try {
         schema = resolveSharedChoiceRefs(
@@ -222,9 +222,12 @@ export class FormService {
             f.name !== 'question_types',
         );
 
+        let sharedChoice: Promise<SharedChoiceSchemaDoc | null> | undefined;
+        const getSharedChoice = () =>
+          (sharedChoice ??= this.loadSharedChoiceSchema(formSpecsDir));
         for (const formDir of formDirs) {
           if (seenIds.has(formDir.name)) continue;
-          const spec = await this.loadFormspec(formDir, formSpecsDir);
+          const spec = await this.loadFormspec(formDir, getSharedChoice);
           if (spec) {
             allFormSpecs.push(spec);
             seenIds.add(spec.id);
@@ -264,18 +267,19 @@ export class FormService {
       FormService.instance = new FormService();
     }
 
-    if (!FormService.initializationPromise) {
-      FormService.initializationPromise = FormService.instance
-        ._initialize()
-        .catch(error => {
-          // Reset initializationPromise on error to allow retry
-          FormService.initializationPromise = null;
-          throw error;
-        });
-    }
-
-    await FormService.initializationPromise;
-    return FormService.instance;
+    return readStableFormBundle(async bundleGeneration => {
+      const instance = FormService.instance;
+      if (
+        !FormService.initializationPromise ||
+        FormService.initializedBundleGeneration !== bundleGeneration
+      ) {
+        FormService.initializedBundleGeneration = bundleGeneration;
+        FormService.initializationPromise =
+          instance._initialize(bundleGeneration);
+      }
+      await FormService.initializationPromise;
+      return instance;
+    });
   }
 
   /**
@@ -308,8 +312,11 @@ export class FormService {
 
   private async invalidateCacheImpl(): Promise<void> {
     try {
-      const specs = await this.getFormspecsFromStorage();
-      this.formSpecs = specs;
+      await readStableFormBundle(async bundleGeneration => {
+        const specs = await this.getFormspecsFromStorage();
+        if (isCurrentFormBundleGeneration(bundleGeneration))
+          this.formSpecs = specs;
+      });
 
       // Notify all subscribers that cache has been invalidated
       this.cacheInvalidationCallbacks.forEach(callback => {

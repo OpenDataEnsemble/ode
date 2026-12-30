@@ -2,6 +2,14 @@
 
 The [Windows Store workflow](../../.github/workflows/desktop-windows-store.yml) builds an unsigned MSIX bundle for the Store. It uses the existing Tauri app, embedded Formplayer and local tools CLI. The EXE and MSI downloads on GitHub Releases have a separate signing and update path.
 
+## Build a Store update before the next GitHub release
+
+Set `desktop/windows-store-version.txt` to the desired three-part version in a reviewed PR. Run [the Windows Store workflow](https://github.com/OpenDataEnsemble/ode/actions/workflows/desktop-windows-store.yml) on `dev` after all intended fixes have merged. The workflow uses the higher of the Desktop source version and the Windows Store version. For example, source `1.4.0` and Store version `1.4.1` produce `ODEDesktop_1.4.1.0_x64_arm64.msixbundle`. Once the source reaches `1.5.0`, the same setting produces `1.5.0.0`.
+
+Each Windows build and packaging job stages the version in its own checkout. The app, CLI, Synkronus client and MSIX package stay in sync. The workflow leaves the repository, TestFlight version and direct downloads unchanged. Packaging PRs exercise the same version selection. Manual builds outside `dev` and stable releases use the source version.
+
+Before uploading, compare the bundle version with the latest package in Partner Center. Repeating a build keeps the same version. For a new Store update, increase the three-part version and leave the fourth component to Microsoft. Manual runs only create an artifact. Follow the manual submission checklist below to send it for certification.
+
 ## Build and verify
 
 Pull requests that touch Windows packaging files exercise the workflow. For a build without submission, open [ODE Desktop for Windows](https://github.com/OpenDataEnsemble/ode/actions/workflows/desktop-windows-store.yml) and select **Run workflow** from the reviewed source revision. Check the commit and both architecture jobs before using the result. No Partner Center credentials are needed in GitHub.

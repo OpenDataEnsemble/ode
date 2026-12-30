@@ -1,3 +1,4 @@
+import { connectionErrorKey } from './connectionErrorKey';
 import React, { useCallback, useRef, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
@@ -21,6 +22,7 @@ import { getActiveProfile } from '../profiles/ProfileRuntime';
 import {
   login,
   isRateLimitedError,
+  isUnauthorizedError,
   isVersionMismatchError,
 } from '../api/synkronus/Auth';
 import {
@@ -168,6 +170,7 @@ const ProfileConnection = ({
 
   const signIn = async (url: string, user: string, pass: string) => {
     assertCurrent();
+    setShowPassword(false);
     if (!(await serverConfigService.isHealthEndpointOk(url))) {
       throw new ProfileUIError('profiles.healthFailed');
     }
@@ -180,7 +183,9 @@ const ProfileConnection = ({
           ? 'profiles.versionMismatch'
           : isRateLimitedError(error)
             ? 'settings.loginThrottled'
-            : 'profiles.loginFailed',
+            : isUnauthorizedError(error)
+              ? 'settings.loginFailedCredentials'
+              : connectionErrorKey(error),
       );
     }
     assertCurrent();
