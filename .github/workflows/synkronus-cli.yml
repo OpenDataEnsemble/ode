@@ -151,3 +151,29 @@ jobs:
             synkronus-cli/dist/synkronus-cli-*
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  update-homebrew:
+    name: Start Homebrew update
+    # Skipped until the GitHub App is set up. See .github/CICD.md.
+    if: github.event_name == 'release' && !github.event.release.prerelease && vars.HOMEBREW_APP_CLIENT_ID != ''
+    needs: release-cli
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: homebrew-tap
+    permissions: {}
+
+    steps:
+      - name: Create a token for the tap
+        id: tap-token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.HOMEBREW_APP_CLIENT_ID }}
+          private-key: ${{ secrets.HOMEBREW_APP_PRIVATE_KEY }}
+          owner: OpenDataEnsemble
+          repositories: homebrew-tap
+          permission-actions: write
+
+      - name: Start the formula update
+        env:
+          GH_TOKEN: ${{ steps.tap-token.outputs.token }}
+        run: gh workflow run update.yml --repo OpenDataEnsemble/homebrew-tap --ref main

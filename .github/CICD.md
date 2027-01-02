@@ -118,6 +118,29 @@ Release assets: `synkronus-cli-{os}-{arch}.tar.gz` attached to GitHub Releases. 
 
 Non-interactive CI login: `synk login -u USER --password "$SYNK_PASSWORD"` (v1.1.2+).
 
+### Synkronus CLI Homebrew Update
+
+When a stable release is published, the `update-homebrew` job in
+`.github/workflows/synkronus-cli.yml` waits for the CLI binaries to be uploaded,
+then starts the update workflow in
+[homebrew-tap](https://github.com/OpenDataEnsemble/homebrew-tap). That workflow
+checks the binaries and opens a pull request with the new version. Release
+candidates are skipped.
+
+The job uses a GitHub App instead of a personal token. An organization owner
+sets it up once:
+
+1. Create a GitHub App owned by OpenDataEnsemble. Turn off its webhook and give
+   it one repository permission: **Actions: Read and write**.
+2. Install it on `homebrew-tap` only.
+3. In this repository, add the App's client ID as the repository variable
+   `HOMEBREW_APP_CLIENT_ID`. Without it, the job is skipped.
+4. Create an environment named `homebrew-tap`, limit it to tags matching `v*`,
+   and add the App's private key as the secret `HOMEBREW_APP_PRIVATE_KEY`.
+
+If the job fails or is skipped, start **Update formula** from the Actions tab in
+`homebrew-tap`.
+
 ### Synkronus CLI WinGet Validation
 
 **Workflow File**: `.github/workflows/ci.yml`

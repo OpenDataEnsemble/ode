@@ -184,6 +184,7 @@ Triggered by the `release: published` event:
 - **Synkronus CLI (`synkronus-cli.yml`)**
   - Builds all CLI binaries (Linux/Windows/macOS, amd64/arm64)
   - Attaches them to the `v1.2.0` GitHub Release
+  - Starts the [Homebrew update](.github/CICD.md#synkronus-cli-homebrew-update), which opens a pull request in [homebrew-tap](https://github.com/OpenDataEnsemble/homebrew-tap). Review and merge it, then check `brew upgrade synk`.
 
 - **Formulus Android (`formulus-android.yml`)**
   - Builds a signed **universal release APK** and **AAB**
